@@ -1,3 +1,4 @@
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { DesignElement, DesignProject } from '../types/karta.ts';
 
 export interface PreflightReport {
@@ -124,41 +125,58 @@ export async function compressUploadedImage(file: File): Promise<{
 function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!src.startsWith('data:') && !src.startsWith('blob:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = reject;
     img.src = src;
   });
 }
 
-export async function renderProjectToDataUrl(
-  project: DesignProject,
-  options: {
-    format: 'png' | 'jpeg';
-    dpi: number;
-    includeBleed3mm: boolean;
-    includeWatermark: boolean;
-    cmykSimulation?: boolean;
-    personalizedGuestName?: string;
-    qrDataUrl?: string;
+async function waitForFontsWithTimeout(timeoutMs = 800): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts?.ready) return;
+  try {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+  } catch {
+    // proceed with system fallback fonts if font loading fails
   }
-): Promise<string> {
-  if (typeof document !== 'undefined' && document.fonts) {
-    await document.fonts.ready;
-  }
+}
 
-  // Cap canvas dimensions safely for low-end mobile devices while preserving aspect & print sharpness
+export interface RenderProjectOptions {
+  format: 'png' | 'jpeg';
+  dpi: number;
+  includeBleed3mm: boolean;
+  includeWatermark: boolean;
+  cmykSimulation?: boolean;
+  personalizedGuestName?: string;
+  qrDataUrl?: string;
+}
+
+async function renderProjectToCanvas(
+  project: DesignProject,
+  options: RenderProjectOptions
+): Promise<HTMLCanvasElement> {
+  await waitForFontsWithTimeout(800);
+
+  const safeWidthCm = Math.max(5, Math.min(40, Number(project.widthCm) || 14.8));
+  const safeHeightCm = Math.max(4, Math.min(50, Number(project.heightCm) || 21.0));
+
+  // Cap canvas dimensions safely for mobile devices while preserving aspect & print sharpness
   const bleedCm = options.includeBleed3mm ? 0.6 : 0; // 3mm each side
-  const totalWcm = project.widthCm + bleedCm;
-  const totalHcm = project.heightCm + bleedCm;
+  const totalWcm = safeWidthCm + bleedCm;
+  const totalHcm = safeHeightCm + bleedCm;
 
   const rawW = Math.round((totalWcm / 2.54) * options.dpi);
   const rawH = Math.round((totalHcm / 2.54) * options.dpi);
-  const maxPx = 2600;
+  const maxPx = 2400;
   const scaleDown = Math.max(rawW, rawH) > maxPx ? maxPx / Math.max(rawW, rawH) : 1;
 
-  const widthPx = Math.round(rawW * scaleDown);
-  const heightPx = Math.round(rawH * scaleDown);
+  const widthPx = Math.max(100, Math.round(rawW * scaleDown));
+  const heightPx = Math.max(100, Math.round(rawH * scaleDown));
   const bleedPx = options.includeBleed3mm
     ? Math.round((0.3 / totalWcm) * widthPx)
     : 0;
@@ -171,12 +189,16 @@ export async function renderProjectToDataUrl(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D indisponible');
 
-  if (options.cmykSimulation) {
-    ctx.filter = 'saturate(0.82) contrast(0.95)';
+  try {
+    if (options.cmykSimulation && 'filter' in ctx) {
+      ctx.filter = 'saturate(0.82) contrast(0.95)';
+    }
+  } catch {
+    // ignore unsupported filter on older mobile browsers
   }
 
   // Background fills full bleed area
-  ctx.fillStyle = project.palette.background;
+  ctx.fillStyle = project.palette.background || '#FAF7F0';
   ctx.fillRect(0, 0, widthPx, heightPx);
 
   // Ornamental border inside trim area
@@ -185,7 +207,7 @@ export async function renderProjectToDataUrl(
   const bw = trimW * 0.91;
   const bh = trimH * 0.91;
 
-  ctx.strokeStyle = project.palette.accent;
+  ctx.strokeStyle = project.palette.accent || '#B45309';
   if (project.palette.borderStyle === 'double-gold') {
     ctx.lineWidth = Math.max(2, trimW * 0.004);
     ctx.strokeRect(bx, by, bw, bh);
@@ -216,7 +238,7 @@ export async function renderProjectToDataUrl(
   }
 
   // Render elements
-  const ptScale = trimW / (project.widthCm * 28.3465);
+  const ptScale = trimW / (safeWidthCm * 28.3465);
   const isRtl = project.language === 'ar';
 
   for (const el of project.elements) {
@@ -268,8 +290,143 @@ export async function renderProjectToDataUrl(
     ctx.restore();
   }
 
-  ctx.filter = 'none';
+  try {
+    if ('filter' in ctx) ctx.filter = 'none';
+  } catch {
+    // ignore
+  }
+  return canvas;
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = header?.match(/data:([^;]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+  const binary = atob(base64 ?? '');
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+export async function renderProjectToBlob(
+  project: DesignProject,
+  options: RenderProjectOptions
+): Promise<Blob> {
+  const canvas = await renderProjectToCanvas(project, options);
+  const mime = options.format === 'jpeg' ? 'image/jpeg' : 'image/png';
+  const blob = await new Promise<Blob | null>((resolve) => {
+    try {
+      canvas.toBlob((b) => resolve(b), mime, 0.92);
+    } catch {
+      resolve(null);
+    }
+  });
+  if (blob) return blob;
+  return dataUrlToBlob(canvas.toDataURL(mime, 0.92));
+}
+
+export async function renderProjectToDataUrl(
+  project: DesignProject,
+  options: RenderProjectOptions
+): Promise<string> {
+  const canvas = await renderProjectToCanvas(project, options);
   return canvas.toDataURL(options.format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.92);
+}
+
+export async function renderProjectToPrintPdfBlob(
+  project: DesignProject,
+  options: {
+    includeWatermark: boolean;
+    cmykSimulation?: boolean;
+  }
+): Promise<Blob> {
+  const pngBlob = await renderProjectToBlob(project, {
+    format: 'png',
+    dpi: 300,
+    includeBleed3mm: true,
+    includeWatermark: options.includeWatermark,
+    cmykSimulation: options.cmykSimulation,
+  });
+  const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+
+  const CM_TO_PT = 28.3464567;
+  const MM_TO_PT = 2.83464567;
+  const trimW = Math.max(5, Math.min(40, Number(project.widthCm) || 14.8)) * CM_TO_PT;
+  const trimH = Math.max(4, Math.min(50, Number(project.heightCm) || 21.0)) * CM_TO_PT;
+  const bleedPt = 3 * MM_TO_PT;
+  const markMarginPt = 12;
+
+  const mediaW = trimW + bleedPt * 2 + markMarginPt * 2;
+  const mediaH = trimH + bleedPt * 2 + markMarginPt * 2;
+
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle(project.title || 'Karta Service Print Export 300 DPI');
+  pdfDoc.setCreator('Karta Service Print Engine (300 DPI - Fond perdu 3mm)');
+
+  const page = pdfDoc.addPage([mediaW, mediaH]);
+  page.setBleedBox(markMarginPt, markMarginPt, trimW + bleedPt * 2, trimH + bleedPt * 2);
+  page.setTrimBox(markMarginPt + bleedPt, markMarginPt + bleedPt, trimW, trimH);
+
+  const pngImage = await pdfDoc.embedPng(pngBytes);
+  page.drawImage(pngImage, {
+    x: markMarginPt,
+    y: markMarginPt,
+    width: trimW + bleedPt * 2,
+    height: trimH + bleedPt * 2,
+  });
+
+  const x0 = markMarginPt + bleedPt;
+  const x1 = x0 + trimW;
+  const y0 = markMarginPt + bleedPt;
+  const y1 = y0 + trimH;
+  const markLen = 10;
+  const markColor = rgb(0.1, 0.1, 0.1);
+
+  const lines: Array<[number, number, number, number]> = [
+    [x0 - bleedPt - markLen, y0, x0 - bleedPt - 2, y0],
+    [x0, y0 - bleedPt - markLen, x0, y0 - bleedPt - 2],
+    [x1 + bleedPt + 2, y0, x1 + bleedPt + markLen, y0],
+    [x1, y0 - bleedPt - markLen, x1, y0 - bleedPt - 2],
+    [x0 - bleedPt - markLen, y1, x0 - bleedPt - 2, y1],
+    [x0, y1 + bleedPt + 2, x0, y1 + bleedPt + markLen],
+    [x1 + bleedPt + 2, y1, x1 + bleedPt + markLen, y1],
+    [x1, y1 + bleedPt + 2, x1, y1 + bleedPt + markLen],
+  ];
+
+  for (const [sx, sy, ex, ey] of lines) {
+    page.drawLine({
+      start: { x: sx, y: sy },
+      end: { x: ex, y: ey },
+      thickness: 0.5,
+      color: markColor,
+    });
+  }
+
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  page.drawText('KARTA SERVICE - 300 DPI - FOND PERDU 3MM', {
+    x: x0,
+    y: 3,
+    size: 6,
+    font,
+    color: rgb(0.4, 0.4, 0.4),
+  });
+
+  if (options.includeWatermark) {
+    page.drawText('KARTA SERVICE - APERCU GRATUIT', {
+      x: x0 + trimW * 0.14,
+      y: y0 + trimH * 0.5,
+      size: 16,
+      font,
+      color: rgb(0.4, 0.4, 0.4),
+      opacity: 0.22,
+    });
+  }
+
+  const pdfBytes = await pdfDoc.save();
+  return new Blob([pdfBytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
 }
 
 async function drawDesignElement(

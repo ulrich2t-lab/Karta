@@ -250,7 +250,7 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
             className="rotate-[-20deg] text-[10px] sm:text-xs font-bold tracking-widest uppercase px-2 py-1"
             style={{ color: 'rgba(100,116,139,0.42)' }}
           >
-            KARTA · APERÇU GRATUIT
+            KARTA SERVICE · APERÇU GRATUIT
           </span>
         </div>
       )}
