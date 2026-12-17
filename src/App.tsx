@@ -1,0 +1,623 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  CreditCard,
+  LayoutGrid,
+  PenTool,
+  Printer,
+  QrCode,
+  User,
+} from 'lucide-react';
+import { CatalogView } from './components/CatalogView.tsx';
+import { templateToProject } from './components/DesignPreviewCard.tsx';
+import { EditorView } from './components/EditorView.tsx';
+import { EventsAndScanView } from './components/EventsAndScanView.tsx';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton.tsx';
+import {
+  HelpAndContactView,
+  PricingView,
+  PrintOrderView,
+} from './components/PrintAndPricingView.tsx';
+import {
+  PublicEventCheckoutView,
+  PublicInvitationView,
+} from './components/PublicPagesView.tsx';
+import { WorkspaceAndAdminView } from './components/WorkspaceAndAdminView.tsx';
+import { INITIAL_TEMPLATES } from './data/templates.ts';
+import type {
+  DesignProject,
+  EventRecord,
+  PaymentRecord,
+  PricingConfig,
+  PrintOrder,
+  PrintShop,
+  TemplateItem,
+  UserAccount,
+} from './types/karta.ts';
+
+type AppTab =
+  | 'catalog'
+  | 'editor'
+  | 'events'
+  | 'print'
+  | 'pricing'
+  | 'workspace'
+  | 'help';
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<AppTab>('catalog');
+  const [templates, setTemplates] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
+  const [pricing, setPricing] = useState<PricingConfig>({
+    proEventXof: 2500,
+    proMonthlyXof: 9500,
+    megaProEventXof: 7500,
+    megaProMonthlyXof: 24000,
+    ticketCommissionPct: 5,
+    printCommissionPct: 12,
+  });
+  const [printShops, setPrintShops] = useState<PrintShop[]>([]);
+  const [publicEvents, setPublicEvents] = useState<EventRecord[]>([]);
+  const [fedapayConfigured, setFedapayConfigured] = useState<boolean>(false);
+  const [fedaPayNotice, setFedaPayNotice] = useState<{
+    message: string;
+    ok: boolean;
+    ticketSerial?: string;
+    qrDataUrl?: string;
+  } | null>(null);
+
+  // Auth token kept strictly in JS memory
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [user, setUser] = useState<UserAccount | null>(null);
+  const [savedProjects, setSavedProjects] = useState<DesignProject[]>([]);
+  const [orders, setOrders] = useState<PrintOrder[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+
+  // Public shared links (?invite=...&guest=... or ?event=...)
+  const [publicInvite, setPublicInvite] = useState<{
+    projectId: string;
+    guestToken?: string;
+  } | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const inv = params.get('invite');
+    if (inv) {
+      return { projectId: inv, guestToken: params.get('guest') ?? undefined };
+    }
+    return null;
+  });
+
+  const [publicEventId, setPublicEventId] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('event');
+  });
+
+  const [adminPortalRequested, setAdminPortalRequested] = useState<boolean>(false);
+  const tapCountRef = useRef(0);
+  const tapTimerRef = useRef<number | null>(null);
+
+  const handleSecretFooterTap = () => {
+    if (tapTimerRef.current !== null) {
+      window.clearTimeout(tapTimerRef.current);
+    }
+    tapCountRef.current += 1;
+    if (tapCountRef.current >= 3) {
+      tapCountRef.current = 0;
+      tapTimerRef.current = null;
+      setPublicInvite(null);
+      setPublicEventId(null);
+      setAdminPortalRequested(true);
+      setActiveTab('workspace');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      tapTimerRef.current = window.setTimeout(() => {
+        tapCountRef.current = 0;
+        tapTimerRef.current = null;
+      }, 1500);
+    }
+  };
+
+  // Active draft project with automatic localStorage persistence
+  const [activeProject, setActiveProject] = useState<DesignProject>(() => {
+    try {
+      const cached = localStorage.getItem('karta_active_draft');
+      if (cached) return JSON.parse(cached) as DesignProject;
+    } catch {
+      // ignore
+    }
+    return templateToProject(INITIAL_TEMPLATES[0]);
+  });
+
+  const handleProjectChange = (next: DesignProject) => {
+    setActiveProject(next);
+    try {
+      localStorage.setItem('karta_active_draft', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const fetchBootstrap = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/bootstrap', {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data.templates?.length) setTemplates(data.templates);
+      if (data.pricing) setPricing(data.pricing);
+      if (data.printShops) setPrintShops(data.printShops);
+      if (data.publicEvents) setPublicEvents(data.publicEvents);
+      if (typeof data.fedapayConfigured === 'boolean') {
+        setFedapayConfigured(data.fedapayConfigured);
+      }
+      if (data.user) setUser(data.user);
+    } catch {
+      // offline fallback uses initial bundled templates
+    }
+  }, [authToken]);
+
+  useEffect(() => {
+    fetchBootstrap();
+  }, [fetchBootstrap]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const isReturn = params.get('fedapay_return');
+    const txId = params.get('id');
+    if (!isReturn || !txId) return;
+
+    window.history.replaceState({}, '', window.location.pathname);
+    fetch('/api/fedapay/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transactionId: txId }),
+    })
+      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+      .then(async ({ ok, d }) => {
+        if (!ok) {
+          setFedaPayNotice({
+            ok: false,
+            message: d.error ?? 'Vérification FedaPay impossible.',
+          });
+          return;
+        }
+        if (d.status === 'approved') {
+          if (d.user) setUser(d.user);
+          if (d.payment) setPayments((prev) => [d.payment, ...prev]);
+          if (d.order) setOrders((prev) => [d.order, ...prev]);
+          let qrDataUrl: string | undefined;
+          if (d.ticket?.qrPayload) {
+            const qrResp = await fetch('/api/qr/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ data: d.ticket.qrPayload }),
+            });
+            if (qrResp.ok) {
+              const q = await qrResp.json();
+              qrDataUrl = q.dataUrl;
+            }
+          }
+          setFedaPayNotice({
+            ok: true,
+            message: d.payment
+              ? `Paiement FedaPay confirmé (${d.payment.invoiceNumber}) · ${d.payment.label}`
+              : 'Paiement FedaPay confirmé.',
+            ticketSerial: d.ticket?.serial,
+            qrDataUrl,
+          });
+        } else {
+          setFedaPayNotice({
+            ok: false,
+            message: `Paiement FedaPay non finalisé (statut : ${d.status}).`,
+          });
+        }
+      })
+      .catch(() => {
+        setFedaPayNotice({
+          ok: false,
+          message: 'Erreur réseau lors de la vérification FedaPay.',
+        });
+      });
+  }, []);
+
+  const loadAccountData = useCallback(async (token: string) => {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [pResp, oResp, payResp] = await Promise.all([
+        fetch('/api/projects', { headers }),
+        fetch('/api/orders', { headers }),
+        fetch('/api/payments/my', { headers }),
+      ]);
+      if (pResp.ok) {
+        const d = await pResp.json();
+        setSavedProjects(d.projects ?? []);
+      }
+      if (oResp.ok) {
+        const d = await oResp.json();
+        setOrders(d.orders ?? []);
+      }
+      if (payResp.ok) {
+        const d = await payResp.json();
+        setPayments(d.payments ?? []);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleAuthSuccess = (token: string, nextUser: UserAccount) => {
+    setAuthToken(token);
+    setUser(nextUser);
+    loadAccountData(token);
+  };
+
+  const handleLogout = () => {
+    setAuthToken(null);
+    setUser(null);
+    setAdminPortalRequested(false);
+    setSavedProjects([]);
+    setOrders([]);
+    setPayments([]);
+  };
+
+  const handleSelectTemplate = (tpl: TemplateItem) => {
+    const draft = templateToProject(tpl);
+    handleProjectChange(draft);
+    setActiveTab('editor');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveToAccount = async (proj: DesignProject) => {
+    if (!authToken) {
+      setActiveTab('workspace');
+      return;
+    }
+    const resp = await fetch('/api/projects', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify(proj),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error ?? 'Erreur d’enregistrement');
+    handleProjectChange(data.project);
+    await loadAccountData(authToken);
+  };
+
+  const handleDuplicateProject = (proj: DesignProject) => {
+    const copy: DesignProject = {
+      ...proj,
+      id: `draft_${Date.now()}`,
+      title: `${proj.title} (Copie)`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    handleProjectChange(copy);
+    setActiveTab('editor');
+  };
+
+  const handleDeleteProject = async (id: string) => {
+    if (!authToken) return;
+    const resp = await fetch(`/api/projects/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    if (resp.ok) {
+      setSavedProjects((list) => list.filter((p) => p.id !== id));
+    }
+  };
+
+  const clearPublicQuery = () => {
+    setPublicInvite(null);
+    setPublicEventId(null);
+    if (window.location.search) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
+          {/* Zone 1: Single text element wordmark */}
+          <button
+            type="button"
+            onClick={() => {
+              clearPublicQuery();
+              setActiveTab('catalog');
+            }}
+            className="text-xl font-bold tracking-tight text-slate-900 font-display whitespace-nowrap shrink-0"
+          >
+            Karta
+          </button>
+
+          {/* Zone 2: 5 concise single-line text nav links (Desktop) */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+            {(
+              [
+                { id: 'catalog', label: 'Modèles' },
+                { id: 'editor', label: 'Éditeur' },
+                { id: 'events', label: 'Événements' },
+                { id: 'print', label: 'Impression' },
+                { id: 'pricing', label: 'Tarifs' },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  clearPublicQuery();
+                  setActiveTab(item.id);
+                }}
+                className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
+                  activeTab === item.id && !publicInvite && !publicEventId
+                    ? 'border-indigo-800 text-slate-950 font-semibold'
+                    : 'border-transparent hover:text-slate-900'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Zone 3: 1 primary action */}
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                clearPublicQuery();
+                setActiveTab('workspace');
+              }}
+              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+            >
+              {user ? user.name.split(' ')[0] : 'Mon espace'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-20 md:pb-8">
+        {fedaPayNotice && (
+          <div
+            className={`mb-6 rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              fedaPayNotice.ok
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                : 'border-amber-200 bg-amber-50 text-amber-950'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1">
+                <div className="font-bold">{fedaPayNotice.message}</div>
+                {fedaPayNotice.ticketSerial && (
+                  <div className="font-mono font-semibold">
+                    Billet généré : {fedaPayNotice.ticketSerial}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              {fedaPayNotice.qrDataUrl && (
+                <img
+                  src={fedaPayNotice.qrDataUrl}
+                  alt="QR Code Billet"
+                  className="w-16 h-16 rounded-lg bg-white p-1 border border-emerald-200"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => setFedaPayNotice(null)}
+                className="text-xs font-semibold underline"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        )}
+
+        {publicInvite ? (
+          <PublicInvitationView
+            projectId={publicInvite.projectId}
+            guestToken={publicInvite.guestToken}
+            onBack={clearPublicQuery}
+          />
+        ) : publicEventId ? (
+          <PublicEventCheckoutView
+            eventId={publicEventId}
+            fedapayConfigured={fedapayConfigured}
+            onBack={clearPublicQuery}
+          />
+        ) : activeTab === 'catalog' ? (
+          <CatalogView
+            templates={templates}
+            onSelectTemplate={handleSelectTemplate}
+            onNavigate={(tab) => setActiveTab(tab)}
+          />
+        ) : activeTab === 'editor' ? (
+          <EditorView
+            project={activeProject}
+            user={user}
+            authToken={authToken}
+            onChangeProject={handleProjectChange}
+            onSaveToAccount={handleSaveToAccount}
+            onDuplicateProject={handleDuplicateProject}
+            onOpenPrintOrder={(proj) => {
+              handleProjectChange(proj);
+              setActiveTab('print');
+            }}
+            onOpenPricing={() => setActiveTab('pricing')}
+            onOpenAuth={() => setActiveTab('workspace')}
+            onOpenPublicPreview={(projectId, guestToken) =>
+              setPublicInvite({ projectId, guestToken })
+            }
+          />
+        ) : activeTab === 'events' ? (
+          <EventsAndScanView
+            authToken={authToken}
+            user={user}
+            publicEvents={publicEvents}
+            onOpenAuth={() => setActiveTab('workspace')}
+            onOpenPublicEvent={(eventId) => setPublicEventId(eventId)}
+          />
+        ) : activeTab === 'print' ? (
+          <PrintOrderView
+            project={activeProject}
+            printShops={printShops}
+            orders={orders}
+            authToken={authToken}
+            fedapayConfigured={fedapayConfigured}
+            onOpenAuth={() => setActiveTab('workspace')}
+            onOrderCreated={(ord) => {
+              setOrders((prev) => [ord, ...prev]);
+              if (authToken) loadAccountData(authToken);
+            }}
+            onOrderUpdated={(ord) =>
+              setOrders((prev) => prev.map((o) => (o.id === ord.id ? ord : o)))
+            }
+          />
+        ) : activeTab === 'pricing' ? (
+          <PricingView
+            pricing={pricing}
+            user={user}
+            authToken={authToken}
+            fedapayConfigured={fedapayConfigured}
+            onOpenAuth={() => setActiveTab('workspace')}
+            onPlanActivated={(updatedUser, payment) => {
+              if (updatedUser) setUser(updatedUser);
+              setPayments((prev) => [payment, ...prev]);
+            }}
+          />
+        ) : activeTab === 'help' ? (
+          <HelpAndContactView />
+        ) : (
+          <WorkspaceAndAdminView
+            user={user}
+            authToken={authToken}
+            projects={savedProjects}
+            orders={orders}
+            payments={payments}
+            onAuthSuccess={handleAuthSuccess}
+            onLogout={handleLogout}
+            onOpenProjectInEditor={(proj) => {
+              handleProjectChange(proj);
+              setActiveTab('editor');
+            }}
+            onDuplicateProject={handleDuplicateProject}
+            onDeleteProject={handleDeleteProject}
+            onOrderUpdated={(ord) =>
+              setOrders((prev) => prev.map((o) => (o.id === ord.id ? ord : o)))
+            }
+            onRefreshBootstrap={fetchBootstrap}
+            adminPortalRequested={adminPortalRequested}
+          />
+        )}
+      </main>
+
+      {/* Quiet Footer (Desktop) */}
+      <footer className="hidden md:block border-t border-slate-200 bg-white">
+        <div className="max-w-7xl mx-auto px-6 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+          <div className="flex items-center gap-4">
+            <span
+              onClick={handleSecretFooterTap}
+              className="font-semibold text-slate-800 select-none py-1 px-1 cursor-default"
+            >
+              Karta
+            </span>
+            <span>Invitations, Tickets QR & Impression 300 DPI</span>
+          </div>
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => {
+                clearPublicQuery();
+                setActiveTab('pricing');
+              }}
+              className="hover:text-slate-900"
+            >
+              Tarifs
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearPublicQuery();
+                setActiveTab('help');
+              }}
+              className="hover:text-slate-900"
+            >
+              Aide & Contact
+            </button>
+            <PWAInstallButton />
+          </div>
+        </div>
+      </footer>
+
+      {/* Mobile Fixed Bottom Thumb Navigation (< md, <= 15% sticky height cap) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe">
+        <div className="grid grid-cols-5 h-16 items-center">
+          {(
+            [
+              { id: 'catalog', label: 'Modèles', Icon: LayoutGrid },
+              { id: 'editor', label: 'Éditeur', Icon: PenTool },
+              { id: 'events', label: 'Tickets', Icon: QrCode },
+              { id: 'print', label: 'Imprimer', Icon: Printer },
+              { id: 'workspace', label: 'Espace', Icon: User },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const active = activeTab === id && !publicInvite && !publicEventId;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  clearPublicQuery();
+                  setActiveTab(id);
+                }}
+                className={`flex flex-col items-center justify-center h-full min-h-[44px] ${
+                  active ? 'text-indigo-800' : 'text-slate-500'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className="text-[10px] font-medium mt-1">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Mobile quick link to Help & Pricing via subtle bottom-above bar? No sticky bloat; let's ensure Pricing/Help are reachable on mobile via Workspace or Catalog */}
+      <div className="md:hidden px-4 pb-20 text-center text-xs text-slate-500 flex items-center justify-center gap-4">
+        <button
+          type="button"
+          onClick={() => {
+            clearPublicQuery();
+            setActiveTab('pricing');
+          }}
+          className="inline-flex items-center gap-1 py-2 font-medium text-slate-700"
+        >
+          <CreditCard className="w-3.5 h-3.5" />
+          Tarifs
+        </button>
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          onClick={() => {
+            clearPublicQuery();
+            setActiveTab('help');
+          }}
+          className="py-2 font-medium text-slate-700"
+        >
+          Aide & Contact
+        </button>
+        <span onClick={handleSecretFooterTap} className="select-none py-2">
+          · Karta
+        </span>
+        <PWAInstallButton />
+      </div>
+
+      <OfflineIndicator />
+    </div>
+  );
+}

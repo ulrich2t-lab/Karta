@@ -1,0 +1,1129 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  HelpCircle,
+  MessageCircle,
+  Printer,
+  RefreshCw,
+  ShieldCheck,
+  Star,
+  Truck,
+} from 'lucide-react';
+import type {
+  DesignProject,
+  FinishType,
+  PaperType,
+  PaymentProvider,
+  PaymentRecord,
+  PricingConfig,
+  PrintOrder,
+  PrintShop,
+  UserAccount,
+} from '../types/karta.ts';
+import { runPreflightChecks } from '../utils/canvasRenderer.ts';
+
+interface PricingViewProps {
+  pricing: PricingConfig;
+  user: UserAccount | null;
+  authToken: string | null;
+  fedapayConfigured: boolean;
+  onOpenAuth: () => void;
+  onPlanActivated: (user: UserAccount | null, payment: PaymentRecord) => void;
+}
+
+export const PricingView: React.FC<PricingViewProps> = ({
+  pricing,
+  user,
+  authToken,
+  fedapayConfigured,
+  onOpenAuth,
+  onPlanActivated,
+}) => {
+  const [cadence, setCadence] = useState<'event' | 'monthly'>('event');
+  const [checkoutTarget, setCheckoutTarget] = useState<'pro' | 'mega_pro' | null>(null);
+  const [provider, setProvider] = useState<PaymentProvider>(
+    fedapayConfigured ? 'fedapay' : 'orange_money'
+  );
+  const [phoneOrLast4, setPhoneOrLast4] = useState('');
+  const [promoCode, setPromoCode] = useState('');
+  const [receipt, setReceipt] = useState<PaymentRecord | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [pendingFedaPay, setPendingFedaPay] = useState<{
+    transactionId: string;
+    checkoutUrl: string;
+    amountXof: number;
+  } | null>(null);
+
+  const proPrice = cadence === 'event' ? pricing.proEventXof : pricing.proMonthlyXof;
+  const megaPrice = cadence === 'event' ? pricing.megaProEventXof : pricing.megaProMonthlyXof;
+
+  const handleCheckout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken) {
+      onOpenAuth();
+      return;
+    }
+    if (!checkoutTarget) return;
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      if (provider === 'fedapay') {
+        const resp = await fetch('/api/fedapay/create-transaction', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            kind: 'plan_upgrade',
+            planTarget: checkoutTarget,
+            cadence,
+            phoneOrLast4,
+            promoCode,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          setError(data.error ?? 'Impossible d’initialiser FedaPay.');
+          return;
+        }
+        setPendingFedaPay({
+          transactionId: data.transactionId,
+          checkoutUrl: data.checkoutUrl,
+          amountXof: data.amountXof,
+        });
+        return;
+      }
+
+      const resp = await fetch('/api/payments/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          planTarget: checkoutTarget,
+          cadence,
+          provider,
+          phoneOrLast4: phoneOrLast4 || 'Mobile Money',
+          promoCode,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setError(data.error ?? 'Échec du paiement.');
+        return;
+      }
+      setReceipt(data.payment);
+      setCheckoutTarget(null);
+      onPlanActivated(data.user, data.payment);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyFedaPay = async () => {
+    if (!pendingFedaPay) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const resp = await fetch('/api/fedapay/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transactionId: pendingFedaPay.transactionId }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setError(data.error ?? 'Erreur lors de la vérification FedaPay.');
+        return;
+      }
+      if (data.status === 'approved' && data.payment) {
+        setReceipt(data.payment);
+        setPendingFedaPay(null);
+        setCheckoutTarget(null);
+        onPlanActivated(data.user ?? null, data.payment);
+      } else {
+        setError(
+          `Statut FedaPay actuel : ${data.status}. Finalisez le paiement sur la page FedaPay puis réessayez.`
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-10 pb-16">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">Offres & Tarification</h2>
+          <p className="text-sm text-slate-600 mt-1">
+            Gratuit pour créer et partager. Payez uniquement pour l’export 300 DPI sans filigrane
+            ou les tickets QR sécurisés.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCadence('event')}
+            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] ${
+              cadence === 'event' ? 'bg-white text-indigo-900 shadow-sm' : 'text-slate-700'
+            }`}
+          >
+            Par événement
+          </button>
+          <button
+            type="button"
+            onClick={() => setCadence('monthly')}
+            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] ${
+              cadence === 'monthly' ? 'bg-white text-indigo-900 shadow-sm' : 'text-slate-700'
+            }`}
+          >
+            Abonnement mensuel
+          </button>
+        </div>
+      </div>
+
+      {receipt && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div className="text-xs text-emerald-950 space-y-1">
+              <div className="font-bold text-sm">
+                Paiement confirmé · Facture {receipt.invoiceNumber}
+              </div>
+              <div>
+                {receipt.label} · {receipt.amountXof.toLocaleString('fr-FR')} FCFA via{' '}
+                {receipt.provider.replace('_', ' ')}
+              </div>
+            </div>
+          </div>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(
+              `Reçu Karta ${receipt.invoiceNumber} : ${receipt.label} (${receipt.amountXof} FCFA)`
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shrink-0"
+          >
+            <MessageCircle className="w-4 h-4" />
+            Reçu WhatsApp
+          </a>
+        </div>
+      )}
+
+      {/* 3 Plan Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col justify-between space-y-6">
+          <div className="space-y-3">
+            <div className="text-xs font-semibold text-slate-500">Particuliers & Découverte</div>
+            <h3 className="text-xl font-bold text-slate-900">Gratuit</h3>
+            <div className="font-mono text-2xl font-bold text-slate-900">0 FCFA</div>
+            <ul className="space-y-2 text-xs text-slate-600 pt-2">
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                Modèles de base & personnalisation complète
+              </li>
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                Partage WhatsApp & page invitation basique
+              </li>
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                Export PNG/JPG standard avec filigrane Karta
+              </li>
+            </ul>
+          </div>
+          <div className="text-xs font-semibold text-slate-500">
+            {user?.plan === 'gratuit' || !user ? 'Offre active par défaut' : 'Inclus'}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border-2 border-indigo-800 bg-white p-6 flex flex-col justify-between space-y-6">
+          <div className="space-y-3">
+            <div className="text-xs font-semibold text-indigo-800">
+              Mariages, Baptêmes & Cérémonies
+            </div>
+            <h3 className="text-xl font-bold text-slate-900">Pro</h3>
+            <div className="font-mono text-2xl font-bold text-slate-900">
+              {proPrice.toLocaleString('fr-FR')} FCFA
+              <span className="text-xs font-sans font-normal text-slate-500">
+                {' '}
+                / {cadence === 'event' ? 'événement' : 'mois'}
+              </span>
+            </div>
+            <ul className="space-y-2 text-xs text-slate-600 pt-2">
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                Tous les modèles premium & logo personnalisé
+              </li>
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                Export HD sans filigrane + PDF 300 DPI fond perdu 3 mm
+              </li>
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                Page personnalisée par invité & suivi RSVP
+              </li>
+            </ul>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!authToken) onOpenAuth();
+              else setCheckoutTarget('pro');
+            }}
+            className="w-full rounded-xl bg-indigo-800 py-3 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+          >
+            {user?.plan === 'pro' ? 'Offre Pro active' : 'Activer Pro par Mobile Money'}
+          </button>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-slate-950 text-white p-6 flex flex-col justify-between space-y-6">
+          <div className="space-y-3">
+            <div className="text-xs font-semibold text-amber-400">
+              Concerts, Galas, Agences & Salles
+            </div>
+            <h3 className="text-xl font-bold">Mega Pro</h3>
+            <div className="font-mono text-2xl font-bold">
+              {megaPrice.toLocaleString('fr-FR')} FCFA
+              <span className="text-xs font-sans font-normal text-slate-400">
+                {' '}
+                / {cadence === 'event' ? 'événement' : 'mois'}
+              </span>
+            </div>
+            <ul className="space-y-2 text-xs text-slate-300 pt-2">
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                Tout l’espace Pro + gestion complète des invités
+              </li>
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                Tickets QR chiffrés, validation unique & scan hors ligne
+              </li>
+              <li className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                Billetterie en ligne & assistance WhatsApp prioritaire
+              </li>
+            </ul>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!authToken) onOpenAuth();
+              else setCheckoutTarget('mega_pro');
+            }}
+            className="w-full rounded-xl bg-amber-500 py-3 text-xs font-semibold text-slate-950 hover:bg-amber-400 min-h-[44px]"
+          >
+            {user?.plan === 'mega_pro' ? 'Offre Mega Pro active' : 'Activer Mega Pro'}
+          </button>
+        </div>
+      </div>
+
+      {/* Checkout Drawer / Panel */}
+      {checkoutTarget && (
+        <form
+          onSubmit={handleCheckout}
+          className="rounded-2xl border border-indigo-200 bg-white p-6 space-y-4 max-w-xl"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold text-slate-900">
+              Paiement sécurisé · Offre {checkoutTarget === 'mega_pro' ? 'Mega Pro' : 'Pro'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setCheckoutTarget(null)}
+              className="text-xs text-slate-500 hover:text-slate-900"
+            >
+              Annuler
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+            {(
+              [
+                { id: 'fedapay', label: 'FedaPay' },
+                { id: 'orange_money', label: 'Orange Money' },
+                { id: 'airtel_money', label: 'Airtel Money' },
+                { id: 'moov_money', label: 'Moov Money' },
+                { id: 'nita', label: 'Nita' },
+                { id: 'carte', label: 'Carte' },
+              ] as const
+            ).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setProvider(p.id);
+                  setPendingFedaPay(null);
+                  setError(null);
+                }}
+                className={`rounded-lg border py-2 px-2 text-xs font-semibold ${
+                  provider === p.id
+                    ? 'border-indigo-800 bg-indigo-50 text-indigo-900'
+                    : 'border-slate-200 text-slate-700'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input
+              required={provider !== 'fedapay'}
+              type="text"
+              placeholder={
+                provider === 'fedapay'
+                  ? 'Téléphone Mobile Money (optionnel)'
+                  : provider === 'carte'
+                    ? '4 derniers chiffres ou titulaire'
+                    : 'Numéro Mobile Money (+227...)'
+              }
+              value={phoneOrLast4}
+              onChange={(e) => setPhoneOrLast4(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+            />
+            <input
+              type="text"
+              placeholder="Code promo (ex: BIENVENUE20)"
+              value={promoCode}
+              onChange={(e) => setPromoCode(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-mono uppercase min-h-[44px]"
+            />
+          </div>
+
+          <div className="rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600 flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+            <span>
+              Déblocage immédiat dès confirmation. Remboursement garanti sous 48h en cas de défaut
+              technique. Aucune donnée de carte conservée par Karta.
+            </span>
+          </div>
+
+          {error && <div className="text-xs font-semibold text-rose-700">{error}</div>}
+
+          {pendingFedaPay ? (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-3">
+              <div className="text-xs font-semibold text-indigo-950">
+                Transaction FedaPay #{pendingFedaPay.transactionId} créée (
+                {pendingFedaPay.amountXof.toLocaleString('fr-FR')} FCFA)
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <a
+                  href={pendingFedaPay.checkoutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-800 px-4 py-3 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Ouvrir le paiement FedaPay
+                </a>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleVerifyFedaPay}
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-700 bg-emerald-700 px-4 py-3 text-xs font-semibold text-white hover:bg-emerald-800 min-h-[44px]"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Vérifier la confirmation
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-xl bg-indigo-800 py-3 text-sm font-semibold text-white hover:bg-indigo-900 min-h-[48px] disabled:opacity-60"
+            >
+              {provider === 'fedapay'
+                ? `Continuer vers FedaPay (${(checkoutTarget === 'mega_pro' ? megaPrice : proPrice).toLocaleString('fr-FR')} FCFA)`
+                : `Confirmer le paiement (${(checkoutTarget === 'mega_pro' ? megaPrice : proPrice).toLocaleString('fr-FR')} FCFA)`}
+            </button>
+          )}
+        </form>
+      )}
+
+      {/* Detailed Comparison Matrix */}
+      <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+            <tr>
+              <th className="p-3.5 font-semibold">Fonction</th>
+              <th className="p-3.5 font-semibold">Gratuit</th>
+              <th className="p-3.5 font-semibold">Pro</th>
+              <th className="p-3.5 font-semibold">Mega Pro</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-slate-700">
+            {[
+              ['Modèles', 'Sélection de base', 'Tous les modèles', 'Tous les modèles'],
+              ['Personnalisation', 'Textes, couleurs, photos', 'Oui + logo & polices', 'Oui + logo & polices'],
+              ['Export', 'Standard avec filigrane', 'HD + PDF 300 DPI imprimable', 'HD + PDF 300 DPI imprimable'],
+              ['Partage WhatsApp & lien', 'Oui', 'Oui', 'Oui'],
+              ['Page d’invitation numérique', 'Basique', 'Personnalisée par invité', 'Personnalisée par invité'],
+              ['RSVP et liste d’invités', 'Non', 'Limité', 'Complet + import Excel'],
+              ['Tickets QR sécurisés & scan', 'Non', 'Non', 'Oui (hors connexion inclus)'],
+              ['Vente de billets & stats', 'Non', 'Non', 'Oui'],
+              ['Assistance', 'Aide en ligne', 'Standard', 'Prioritaire par WhatsApp'],
+            ].map(([fn, g, p, m]) => (
+              <tr key={fn}>
+                <td className="p-3.5 font-medium text-slate-900">{fn}</td>
+                <td className="p-3.5">{g}</td>
+                <td className="p-3.5">{p}</td>
+                <td className="p-3.5 font-medium text-indigo-900">{m}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+interface PrintOrderViewProps {
+  project: DesignProject;
+  printShops: PrintShop[];
+  orders: PrintOrder[];
+  authToken: string | null;
+  fedapayConfigured: boolean;
+  onOpenAuth: () => void;
+  onOrderCreated: (order: PrintOrder) => void;
+  onOrderUpdated: (order: PrintOrder) => void;
+}
+
+export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
+  project,
+  printShops,
+  orders,
+  authToken,
+  fedapayConfigured,
+  onOpenAuth,
+  onOrderCreated,
+  onOrderUpdated,
+}) => {
+  const [paper, setPaper] = useState<PaperType>('couche_mat');
+  const [finish, setFinish] = useState<FinishType>('standard');
+  const [quantity, setQuantity] = useState<number>(100);
+  const [isTestPrint, setIsTestPrint] = useState(false);
+  const [deliveryMode, setDeliveryMode] = useState<'retrait' | 'livraison'>('retrait');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PrintOrder['paymentMethod']>(
+    fedapayConfigured ? 'fedapay' : 'orange_money'
+  );
+  const [shopId, setShopId] = useState(printShops[0]?.id ?? '');
+  const [ratingTargetId, setRatingTargetId] = useState<string | null>(null);
+  const [ratingScore, setRatingScore] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [pendingOrderFedaPay, setPendingOrderFedaPay] = useState<{
+    transactionId: string;
+    checkoutUrl: string;
+    amountXof: number;
+  } | null>(null);
+
+  const preflight = useMemo(() => runPreflightChecks(project), [project]);
+
+  const estimatedTotal = useMemo(() => {
+    if (isTestPrint) return 2500;
+    const unitBase = quantity >= 250 ? 150 : quantity >= 100 ? 200 : 280;
+    const paperExtra =
+      paper === 'carton_epais' ? 80 : paper === 'texture' ? 60 : paper === 'couche_brillant' ? 20 : 0;
+    const finishExtra =
+      finish === 'dorure' ? 90 : finish === 'pelliculage' ? 40 : finish === 'coins_arrondis' ? 30 : 0;
+    const deliveryFee = deliveryMode === 'livraison' ? 2000 : 0;
+    return quantity * (unitBase + paperExtra + finishExtra) + deliveryFee;
+  }, [quantity, isTestPrint, paper, finish, deliveryMode]);
+
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken) {
+      onOpenAuth();
+      return;
+    }
+    setStatusMsg(null);
+    if (paymentMethod === 'fedapay') {
+      const resp = await fetch('/api/fedapay/create-transaction', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          kind: 'print_order',
+          projectId: project.id,
+          projectTitle: project.title,
+          formatLabel: `${project.widthCm} × ${project.heightCm} cm`,
+          paper,
+          finish,
+          quantity: isTestPrint ? 5 : quantity,
+          isTestPrint,
+          deliveryMode,
+          deliveryAddress,
+          printShopId: shopId,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setStatusMsg(data.error ?? 'Impossible d’initialiser le paiement FedaPay.');
+        return;
+      }
+      setPendingOrderFedaPay({
+        transactionId: data.transactionId,
+        checkoutUrl: data.checkoutUrl,
+        amountXof: data.amountXof,
+      });
+      return;
+    }
+
+    const resp = await fetch('/api/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({
+        projectId: project.id,
+        projectTitle: project.title,
+        formatLabel: `${project.widthCm} × ${project.heightCm} cm`,
+        paper,
+        finish,
+        quantity: isTestPrint ? 5 : quantity,
+        isTestPrint,
+        deliveryMode,
+        deliveryAddress,
+        paymentMethod,
+        printShopId: shopId,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      setStatusMsg(data.error ?? 'Impossible de créer la commande.');
+      return;
+    }
+    onOrderCreated(data.order);
+    setStatusMsg(`Commande ${data.order.id} transmise à ${data.order.printShopName}.`);
+  };
+
+  const handleVerifyOrderFedaPay = async () => {
+    if (!pendingOrderFedaPay) return;
+    const resp = await fetch('/api/fedapay/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transactionId: pendingOrderFedaPay.transactionId }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      setStatusMsg(data.error ?? 'Erreur de vérification FedaPay.');
+      return;
+    }
+    if (data.status === 'approved' && data.order) {
+      setPendingOrderFedaPay(null);
+      onOrderCreated(data.order);
+      setStatusMsg(
+        `Paiement FedaPay confirmé · Commande ${data.order.id} transmise à ${data.order.printShopName}.`
+      );
+    } else {
+      setStatusMsg(
+        `Statut FedaPay : ${data.status}. Complétez le paiement puis cliquez sur Vérifier.`
+      );
+    }
+  };
+
+  const handleSubmitRating = async (orderId: string) => {
+    if (!authToken) return;
+    const resp = await fetch(`/api/orders/${encodeURIComponent(orderId)}/rate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({ rating: ratingScore, comment: ratingComment }),
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      onOrderUpdated(data.order);
+      setRatingTargetId(null);
+      setRatingComment('');
+      setStatusMsg('Merci pour votre évaluation du partenaire.');
+    }
+  };
+
+  return (
+    <div className="space-y-8 pb-16">
+      <div>
+        <h2 className="text-2xl font-bold text-slate-900">Commander l’impression</h2>
+        <p className="text-sm text-slate-600 mt-1">
+          Du fichier contrôlé à 300 DPI jusqu’au retrait ou à la livraison sans quitter Karta.
+        </p>
+      </div>
+
+      {statusMsg && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900">
+          {statusMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form
+          onSubmit={handlePlaceOrder}
+          className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 space-y-5"
+        >
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between text-xs">
+            <div>
+              <div className="font-semibold text-slate-900">{project.title}</div>
+              <div className="text-slate-600">
+                Format {project.widthCm} × {project.heightCm} cm · Fond perdu 3 mm inclus
+              </div>
+            </div>
+            <span
+              className={`font-semibold ${
+                preflight.safeZoneOk && preflight.imageResOk ? 'text-emerald-700' : 'text-amber-700'
+              }`}
+            >
+              {preflight.safeZoneOk && preflight.imageResOk
+                ? 'Fichier conforme'
+                : 'Vérifier repères'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Papier</label>
+              <select
+                value={paper}
+                onChange={(e) => setPaper(e.target.value as PaperType)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
+              >
+                <option value="couche_mat">Couché mat (300 g)</option>
+                <option value="couche_brillant">Couché brillant</option>
+                <option value="texture">Papier texturé création</option>
+                <option value="carton_epais">Carton épais (400 g)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Finitions haut de gamme
+              </label>
+              <select
+                value={finish}
+                onChange={(e) => setFinish(e.target.value as FinishType)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
+              >
+                <option value="standard">Coupe droite standard</option>
+                <option value="pelliculage">Pelliculage mat / doux</option>
+                <option value="dorure">Dorure à chaud</option>
+                <option value="coins_arrondis">Coins arrondis</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700">
+                Quantité (paliers dégressifs)
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={isTestPrint}
+                  onChange={(e) => setIsTestPrint(e.target.checked)}
+                />
+                Tirage test (5 exemplaires)
+              </label>
+            </div>
+            {!isTestPrint && (
+              <div className="grid grid-cols-4 gap-2">
+                {[50, 100, 250, 500].map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => setQuantity(q)}
+                    className={`rounded-xl border py-2.5 text-xs font-mono font-semibold min-h-[44px] ${
+                      quantity === q
+                        ? 'border-indigo-800 bg-indigo-50 text-indigo-900'
+                        : 'border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {q} ex.
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Imprimerie partenaire
+            </label>
+            <div className="grid grid-cols-1 gap-2">
+              {printShops.map((shop) => (
+                <button
+                  key={shop.id}
+                  type="button"
+                  onClick={() => setShopId(shop.id)}
+                  className={`flex items-center justify-between rounded-xl border p-3 text-left text-xs ${
+                    shopId === shop.id
+                      ? 'border-indigo-800 bg-indigo-50/60'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <div>
+                    <div className="font-semibold text-slate-900">{shop.name}</div>
+                    <div className="text-slate-500">
+                      {shop.city} · Délai ~{shop.turnaroundHours}h
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 font-mono font-semibold text-amber-700">
+                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                    {shop.ratingAvg} ({shop.ratingCount})
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setDeliveryMode('retrait')}
+              className={`rounded-xl border p-3 text-left text-xs ${
+                deliveryMode === 'retrait'
+                  ? 'border-indigo-800 bg-indigo-50'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="font-semibold text-slate-900">Retrait chez l’imprimeur</div>
+              <div className="text-slate-500">Gratuit</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeliveryMode('livraison')}
+              className={`rounded-xl border p-3 text-left text-xs ${
+                deliveryMode === 'livraison'
+                  ? 'border-indigo-800 bg-indigo-50'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="font-semibold text-slate-900">Livraison locale</div>
+              <div className="text-slate-500">+ 2 000 FCFA</div>
+            </button>
+          </div>
+
+          {deliveryMode === 'livraison' && (
+            <input
+              required
+              type="text"
+              placeholder="Quartier, rue et repère de livraison"
+              value={deliveryAddress}
+              onChange={(e) => setDeliveryAddress(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+            />
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Paiement
+            </label>
+              <select
+              value={paymentMethod}
+              onChange={(e) => {
+                setPaymentMethod(e.target.value as PrintOrder['paymentMethod']);
+                setPendingOrderFedaPay(null);
+              }}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
+            >
+              <option value="fedapay">FedaPay (Mobile Money & Carte bancaire)</option>
+              <option value="orange_money">Orange Money</option>
+              <option value="airtel_money">Airtel Money</option>
+              <option value="moov_money">Moov Money</option>
+              <option value="nita">Nita</option>
+              <option value="carte">Carte bancaire</option>
+              <option value="livraison">Paiement à la livraison / au retrait</option>
+            </select>
+          </div>
+
+          {pendingOrderFedaPay && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-3">
+              <div className="text-xs font-semibold text-indigo-950">
+                Paiement FedaPay #{pendingOrderFedaPay.transactionId} ·{' '}
+                {pendingOrderFedaPay.amountXof.toLocaleString('fr-FR')} FCFA
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <a
+                  href={pendingOrderFedaPay.checkoutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Payer sur FedaPay
+                </a>
+                <button
+                  type="button"
+                  onClick={handleVerifyOrderFedaPay}
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 min-h-[44px]"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Vérifier et envoyer
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-xs text-slate-500">Total estimé TTC</div>
+              <div className="font-mono text-2xl font-bold text-slate-900">
+                {estimatedTotal.toLocaleString('fr-FR')} FCFA
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-800 px-6 py-3.5 text-sm font-semibold text-white hover:bg-indigo-900 min-h-[48px]"
+            >
+              <Printer className="w-4 h-4" />
+              {paymentMethod === 'fedapay' ? 'Payer avec FedaPay' : 'Valider la commande'}
+            </button>
+          </div>
+        </form>
+
+        {/* Orders Tracking */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Truck className="w-4 h-4 text-indigo-700" />
+              Suivi de vos commandes ({orders.length})
+            </div>
+
+            {orders.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                Aucune commande d’impression enregistrée pour l’instant.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {orders.map((ord) => (
+                  <div
+                    key={ord.id}
+                    className="rounded-xl border border-slate-200 p-3.5 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-900">{ord.projectTitle}</span>
+                      <span className="font-mono font-bold text-indigo-900">
+                        {ord.totalXof.toLocaleString('fr-FR')} FCFA
+                      </span>
+                    </div>
+                    <div className="text-slate-600">
+                      {ord.quantity} ex. · {ord.printShopName}
+                    </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="font-semibold text-emerald-700">
+                        État : {ord.status.replace('_', ' ')}
+                      </span>
+                      {!ord.rating && authToken && (
+                        <button
+                          type="button"
+                          onClick={() => setRatingTargetId(ord.id)}
+                          className="text-indigo-800 font-semibold hover:underline"
+                        >
+                          Évaluer
+                        </button>
+                      )}
+                      {ord.rating && (
+                        <span className="text-amber-700 font-semibold">
+                          Note : {ord.rating}/5
+                        </span>
+                      )}
+                    </div>
+
+                    {ratingTargetId === ord.id && (
+                      <div className="pt-2 border-t border-slate-100 space-y-2">
+                        <div className="flex items-center gap-2">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setRatingScore(n)}
+                              className={`px-2 py-1 rounded border ${
+                                ratingScore >= n
+                                  ? 'bg-amber-100 border-amber-400 text-amber-900'
+                                  : 'border-slate-200'
+                              }`}
+                            >
+                              {n}★
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Commentaire sur la qualité d'impression"
+                          value={ratingComment}
+                          onChange={(e) => setRatingComment(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSubmitRating(ord.id)}
+                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                        >
+                          Envoyer l’avis
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const HelpAndContactView: React.FC = () => {
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [subject, setSubject] = useState('Question sur un export ou une commande');
+  const [message, setMessage] = useState('');
+  const [sent, setSent] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const resp = await fetch('/api/support', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, contact, subject, message }),
+    });
+    if (resp.ok) {
+      setSent(true);
+      setMessage('');
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-8 pb-16">
+      <div>
+        <h2 className="text-2xl font-bold text-slate-900">Aide, Tutoriels & Contact</h2>
+        <p className="text-sm text-slate-600 mt-1">
+          Guides rapides pour réussir votre création dès la première visite et assistance directe.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {[
+          {
+            step: '01. Créer en 5 minutes',
+            desc: 'Choisissez un modèle, touchez un texte pour le modifier, sélectionnez votre langue (FR, EN, Haoussa, Zarma, Arabe RTL) et sauvegardez.',
+          },
+          {
+            step: '02. Exporter pour imprimerie',
+            desc: 'Vérifiez la zone de sécurité verte et l’aperçu CMJN, puis téléchargez votre PDF 300 DPI avec fond perdu 3 mm et traits de coupe.',
+          },
+          {
+            step: '03. Contrôler vos tickets',
+            desc: 'Générez des QR codes signés, téléchargez la liste hors connexion avant l’événement et scannez à l’entrée sur téléphone.',
+          },
+        ].map((t) => (
+          <div key={t.step} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
+            <div className="text-sm font-bold text-indigo-900">{t.step}</div>
+            <p className="text-xs text-slate-600 leading-relaxed">{t.desc}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
+        >
+          <div className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <HelpCircle className="w-4 h-4 text-indigo-700" />
+            Écrire au support Karta
+          </div>
+
+          {sent ? (
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs font-semibold text-emerald-900">
+              Votre message a été transmis à notre équipe. Nous vous répondons rapidement.
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  required
+                  type="text"
+                  placeholder="Votre nom"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+                />
+                <input
+                  required
+                  type="text"
+                  placeholder="Téléphone WhatsApp ou e-mail"
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+                />
+              </div>
+              <input
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+              />
+              <textarea
+                required
+                rows={4}
+                placeholder="Décrivez votre besoin..."
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 p-3 text-xs"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-indigo-800 px-5 py-3 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+              >
+                Envoyer le message
+              </button>
+            </>
+          )}
+        </form>
+
+        <div className="lg:col-span-5 space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
+            <div className="text-sm font-bold text-slate-900">Assistance WhatsApp directe</div>
+            <p className="text-xs text-slate-600">
+              Besoin d’un design sur mesure ou d’une aide urgente le jour d’un événement ?
+            </p>
+            <a
+              href="https://wa.me/?text=Bonjour%20l'%C3%A9quipe%20Karta%2C%20j'ai%20besoin%20d'assistance."
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 py-3 text-xs font-semibold text-white hover:bg-emerald-800 min-h-[44px]"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Ouvrir WhatsApp Support
+            </a>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 text-[11px] text-slate-600 space-y-2">
+            <div className="font-semibold text-slate-900">
+              Confidentialité & conditions d’utilisation
+            </div>
+            <p>
+              Les listes d’invités et données personnelles restent strictement isolées par compte
+              utilisateur. Les paiements par Mobile Money et carte sont traités sans conservation
+              des numéros de carte bancaire sur Karta.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

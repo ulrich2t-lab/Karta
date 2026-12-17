@@ -1,0 +1,6 @@
+{
+  "name": "Karta — Invitations & Tickets Sécurisés",
+  "description": "Plateforme mobile-first pour créer, partager par WhatsApp, imprimer à 300 DPI avec fond perdu et contrôler vos invitations et tickets QR sécurisés.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
