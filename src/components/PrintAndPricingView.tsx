@@ -205,7 +205,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
           </div>
           <a
             href={`https://wa.me/?text=${encodeURIComponent(
-              `Reçu Karta ${receipt.invoiceNumber} : ${receipt.label} (${receipt.amountXof} FCFA)`
+              `Reçu Karta Service ${receipt.invoiceNumber} : ${receipt.label} (${receipt.amountXof} FCFA)`
             )}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -219,12 +219,12 @@ export const PricingView: React.FC<PricingViewProps> = ({
 
       {/* 3 Plan Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col justify-between space-y-6">
+        <div className="rounded-2xl border border-stone-200 bg-white p-6 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
-            <div className="text-xs font-semibold text-slate-500">Particuliers & Découverte</div>
-            <h3 className="text-xl font-bold text-slate-900">Gratuit</h3>
-            <div className="font-mono text-2xl font-bold text-slate-900">0 FCFA</div>
-            <ul className="space-y-2 text-xs text-slate-600 pt-2">
+            <div className="text-xs font-semibold text-stone-500">Particuliers & Découverte</div>
+            <h3 className="text-xl font-bold text-stone-900">Gratuit</h3>
+            <div className="font-mono text-2xl font-bold text-stone-900 tabular-nums">0 FCFA</div>
+            <ul className="space-y-2 text-xs text-stone-600 pt-2">
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
                 Modèles de base & personnalisation complète
@@ -235,29 +235,29 @@ export const PricingView: React.FC<PricingViewProps> = ({
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                Export PNG/JPG standard avec filigrane Karta
+                Export PNG/JPG standard avec filigrane Karta Service
               </li>
             </ul>
           </div>
-          <div className="text-xs font-semibold text-slate-500">
+          <div className="text-xs font-semibold text-stone-500">
             {user?.plan === 'gratuit' || !user ? 'Offre active par défaut' : 'Inclus'}
           </div>
         </div>
 
-        <div className="rounded-2xl border-2 border-indigo-800 bg-white p-6 flex flex-col justify-between space-y-6">
+        <div className="rounded-2xl border-2 border-[#231B6B] bg-white p-6 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
-            <div className="text-xs font-semibold text-indigo-800">
+            <div className="text-xs font-semibold text-[#231B6B]">
               Mariages, Baptêmes & Cérémonies
             </div>
-            <h3 className="text-xl font-bold text-slate-900">Pro</h3>
-            <div className="font-mono text-2xl font-bold text-slate-900">
+            <h3 className="text-xl font-bold text-stone-900">Pro</h3>
+            <div className="font-mono text-2xl font-bold text-stone-900 tabular-nums">
               {proPrice.toLocaleString('fr-FR')} FCFA
-              <span className="text-xs font-sans font-normal text-slate-500">
+              <span className="text-xs font-sans font-normal text-stone-500">
                 {' '}
                 / {cadence === 'event' ? 'événement' : 'mois'}
               </span>
             </div>
-            <ul className="space-y-2 text-xs text-slate-600 pt-2">
+            <ul className="space-y-2 text-xs text-stone-600 pt-2">
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
                 Tous les modèles premium & logo personnalisé
@@ -278,36 +278,36 @@ export const PricingView: React.FC<PricingViewProps> = ({
               if (!authToken) onOpenAuth();
               else setCheckoutTarget('pro');
             }}
-            className="w-full rounded-xl bg-indigo-800 py-3 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+            className="w-full rounded-xl bg-[#231B6B] py-3 text-xs font-semibold text-white hover:bg-[#1A1452] transition-colors min-h-[44px]"
           >
-            {user?.plan === 'pro' ? 'Offre Pro active' : 'Activer Pro par Mobile Money'}
+            {user?.plan === 'pro' ? 'Offre Pro active' : 'Activer Pro'}
           </button>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-slate-950 text-white p-6 flex flex-col justify-between space-y-6">
+        <div className="rounded-2xl border border-stone-800 bg-[#151226] text-white p-6 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
-            <div className="text-xs font-semibold text-amber-400">
+            <div className="text-xs font-semibold text-[#E8B24A]">
               Concerts, Galas, Agences & Salles
             </div>
             <h3 className="text-xl font-bold">Mega Pro</h3>
-            <div className="font-mono text-2xl font-bold">
+            <div className="font-mono text-2xl font-bold tabular-nums">
               {megaPrice.toLocaleString('fr-FR')} FCFA
-              <span className="text-xs font-sans font-normal text-slate-400">
+              <span className="text-xs font-sans font-normal text-stone-400">
                 {' '}
                 / {cadence === 'event' ? 'événement' : 'mois'}
               </span>
             </div>
-            <ul className="space-y-2 text-xs text-slate-300 pt-2">
+            <ul className="space-y-2 text-xs text-stone-300 pt-2">
               <li className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                <Check className="w-4 h-4 text-[#E8B24A] shrink-0" />
                 Tout l’espace Pro + gestion complète des invités
               </li>
               <li className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                <Check className="w-4 h-4 text-[#E8B24A] shrink-0" />
                 Tickets QR chiffrés, validation unique & scan hors ligne
               </li>
               <li className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                <Check className="w-4 h-4 text-[#E8B24A] shrink-0" />
                 Billetterie en ligne & assistance WhatsApp prioritaire
               </li>
             </ul>
@@ -318,7 +318,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
               if (!authToken) onOpenAuth();
               else setCheckoutTarget('mega_pro');
             }}
-            className="w-full rounded-xl bg-amber-500 py-3 text-xs font-semibold text-slate-950 hover:bg-amber-400 min-h-[44px]"
+            className="w-full rounded-xl bg-[#D99B26] py-3 text-xs font-semibold text-stone-950 hover:bg-[#E8B24A] transition-colors min-h-[44px]"
           >
             {user?.plan === 'mega_pro' ? 'Offre Mega Pro active' : 'Activer Mega Pro'}
           </button>
@@ -402,7 +402,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
             <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <span>
               Déblocage immédiat dès confirmation. Remboursement garanti sous 48h en cas de défaut
-              technique. Aucune donnée de carte conservée par Karta.
+              technique. Aucune donnée de carte conservée par Karta Service.
             </span>
           </div>
 
@@ -659,7 +659,7 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Commander l’impression</h2>
         <p className="text-sm text-slate-600 mt-1">
-          Du fichier contrôlé à 300 DPI jusqu’au retrait ou à la livraison sans quitter Karta.
+          Du fichier contrôlé à 300 DPI jusqu’au retrait ou à la livraison sans quitter Karta Service.
         </p>
       </div>
 
@@ -1042,9 +1042,9 @@ export const HelpAndContactView: React.FC = () => {
           onSubmit={handleSubmit}
           className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
         >
-          <div className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <div className="flex items-center gap-2 text-base font-bold text-slate-900">
             <HelpCircle className="w-4 h-4 text-indigo-700" />
-            Écrire au support Karta
+            Écrire au support Karta Service
           </div>
 
           {sent ? (
@@ -1102,7 +1102,7 @@ export const HelpAndContactView: React.FC = () => {
               Besoin d’un design sur mesure ou d’une aide urgente le jour d’un événement ?
             </p>
             <a
-              href="https://wa.me/?text=Bonjour%20l'%C3%A9quipe%20Karta%2C%20j'ai%20besoin%20d'assistance."
+              href="https://wa.me/?text=Bonjour%20l'%C3%A9quipe%20Karta%20Service%2C%20j'ai%20besoin%20d'assistance."
               target="_blank"
               rel="noopener noreferrer"
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 py-3 text-xs font-semibold text-white hover:bg-emerald-800 min-h-[44px]"
@@ -1119,7 +1119,7 @@ export const HelpAndContactView: React.FC = () => {
             <p>
               Les listes d’invités et données personnelles restent strictement isolées par compte
               utilisateur. Les paiements par Mobile Money et carte sont traités sans conservation
-              des numéros de carte bancaire sur Karta.
+              des numéros de carte bancaire sur Karta Service.
             </p>
           </div>
         </div>

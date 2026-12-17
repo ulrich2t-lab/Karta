@@ -1070,7 +1070,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
                   <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="text-xs text-indigo-950">
                       <span className="font-semibold">Offre Gratuite :</span> export avec
-                      filigrane Karta. Passez à <strong>Pro</strong> pour le PDF 300 DPI sans
+                      filigrane Karta Service. Passez à <strong>Pro</strong> pour le PDF 300 DPI sans
                       filigrane.
                     </div>
                     <button

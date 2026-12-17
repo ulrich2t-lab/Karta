@@ -274,7 +274,7 @@ export const WorkspaceAndAdminView: React.FC<WorkspaceAndAdminViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-slate-900">
-                  {authMode === 'login' ? 'Connexion à votre compte' : 'Créer un compte Karta'}
+                  {authMode === 'login' ? 'Connexion à votre compte' : 'Créer un compte Karta Service'}
                 </h3>
                 <button
                   type="button"

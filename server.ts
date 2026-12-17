@@ -6,7 +6,6 @@ import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import QRCode from 'qrcode';
-import { createServer as createViteServer } from 'vite';
 import { INITIAL_TEMPLATES } from './src/data/templates.ts';
 import type {
   AuditLog,
@@ -34,8 +33,10 @@ import type {
 
 dotenv.config();
 
-const PORT = 3000;
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const PORT = Number(process.env.PORT) || 3000;
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'karta-data')
+  : path.resolve(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'karta-db.json');
 
 const SESSION_SECRET =
@@ -759,7 +760,7 @@ function fulfillFedaPayIntent(intent: PendingFedaPayIntent): {
   };
 }
 
-async function startServer() {
+export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '15mb' }));
@@ -1217,7 +1218,7 @@ async function startServer() {
       }
 
       const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      page.drawText('KARTA · 300 DPI · FOND PERDU 3MM', {
+      page.drawText('KARTA SERVICE · 300 DPI · FOND PERDU 3MM', {
         x: x0,
         y: 3,
         size: 6,
@@ -1226,7 +1227,7 @@ async function startServer() {
       });
 
       if (includeWatermark) {
-        page.drawText('CRÉÉ AVEC KARTA · APERÇU GRATUIT', {
+        page.drawText('CRÉÉ AVEC KARTA SERVICE · APERÇU GRATUIT', {
           x: x0 + trimW * 0.14,
           y: y0 + trimH * 0.5,
           size: 16,
@@ -1240,7 +1241,7 @@ async function startServer() {
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="karta-impression-300dpi.pdf"`
+        `attachment; filename="karta-service-impression-300dpi.pdf"`
       );
       res.send(Buffer.from(pdfBytes));
     } catch (err) {
@@ -1760,8 +1761,8 @@ async function startServer() {
 
     const { kind } = req.body ?? {};
     let amountXof = 0;
-    let description = 'Paiement Karta';
-    let customerName = 'Client Karta';
+    let description = 'Paiement Karta Service';
+    let customerName = 'Client Karta Service';
     let customerEmail = 'client@karta.app';
     let customerPhone = '';
     let intentPayload: Record<string, unknown> = {};
@@ -1803,7 +1804,7 @@ async function startServer() {
       customerName = req.auth.name;
       if (user?.contact.includes('@')) customerEmail = user.contact;
       else customerPhone = String(phoneOrLast4 ?? user?.contact ?? '');
-      description = `Karta · Offre ${planTarget === 'mega_pro' ? 'Mega Pro' : 'Pro'} (${cadence === 'monthly' ? 'Mensuel' : 'Événement'})`;
+      description = `Karta Service · Offre ${planTarget === 'mega_pro' ? 'Mega Pro' : 'Pro'} (${cadence === 'monthly' ? 'Mensuel' : 'Événement'})`;
       intentPayload = {
         planTarget,
         cadence: cadence === 'monthly' ? 'monthly' : 'event',
@@ -1876,7 +1877,7 @@ async function startServer() {
       customerName = req.auth.name;
       if (user?.contact.includes('@')) customerEmail = user.contact;
       else customerPhone = user?.contact ?? '';
-      description = `Impression Karta · ${safeQty}× ${String(formatLabel ?? 'A5').slice(0, 40)}`;
+      description = `Impression Karta Service · ${safeQty}× ${String(formatLabel ?? 'A5').slice(0, 40)}`;
       intentPayload = {
         projectId: String(projectId ?? 'custom'),
         projectTitle: String(projectTitle ?? 'Création Karta').slice(0, 120),
@@ -2473,10 +2474,16 @@ async function startServer() {
     res.json({ supportMessage: msg });
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
   const httpServer = http.createServer(app);
 
   // Vite Dev Middleware or Static Production Build
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -2494,11 +2501,13 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Karta server listening on http://localhost:${PORT}`);
+    console.log(`Karta Service server listening on http://localhost:${PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

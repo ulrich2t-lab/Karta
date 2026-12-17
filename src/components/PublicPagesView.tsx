@@ -71,7 +71,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       <div className="p-10 text-center space-y-3">
         <p className="text-sm text-slate-700">Invitation introuvable.</p>
         <button type="button" onClick={onBack} className="rounded-lg bg-slate-900 px-4 py-2 text-xs text-white">
-          Retour à Karta
+          Retour à Karta Service
         </button>
       </div>
     );
@@ -395,7 +395,7 @@ export const PublicEventCheckoutView: React.FC<PublicEventCheckoutViewProps> = (
           </div>
           <a
             href={`https://wa.me/?text=${encodeURIComponent(
-              `Mon billet Karta pour ${event.title} · N° ${issuedTicket.serial}`
+              `Mon billet Karta Service pour ${event.title} · N° ${issuedTicket.serial}`
             )}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -493,7 +493,7 @@ export const PublicEventCheckoutView: React.FC<PublicEventCheckoutViewProps> = (
 
           <p className="text-[11px] text-slate-500">
             Politique de remboursement : remboursement intégral possible jusqu’à 48h avant
-            l’événement en cas d’annulation. Aucune donnée bancaire conservée par Karta.
+            l’événement en cas d’annulation. Aucune donnée bancaire conservée par Karta Service.
           </p>
 
           {error && <div className="text-xs font-semibold text-rose-700">{error}</div>}

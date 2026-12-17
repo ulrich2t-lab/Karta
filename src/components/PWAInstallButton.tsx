@@ -37,7 +37,7 @@ export const PWAInstallButton: React.FC = () => {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
             <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl border border-slate-200">
               <h3 className="text-lg font-semibold text-slate-900">
-                Installer Karta sur iPhone / iPad
+                Installer Karta Service sur iPhone / iPad
               </h3>
               <p className="mt-2 text-sm text-slate-600 leading-relaxed">
                 1. Touchez le bouton <strong>Partager</strong> dans la barre Safari.

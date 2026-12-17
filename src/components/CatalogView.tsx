@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, QrCode, Printer, Share2, Sparkles } from 'lucide-react';
+import { ArrowRight, QrCode } from 'lucide-react';
 import type {
   ContentLanguage,
   CreationType,
@@ -76,29 +76,38 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const featured = templates[0];
 
   return (
-    <div className="space-y-12 pb-12">
-      {/* Hero Section: Mobile-first, 1 dominant primary CTA, full 1440px grid */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch pt-2">
+    <div className="space-y-14 pb-12">
+      {/* Hero Section: Editorial Studio Aesthetic */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch pt-3 sm:pt-6">
         <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
-          <div className="text-xs font-semibold tracking-wide text-indigo-800">
-            Invitations, Tickets QR & Impression 300 DPI
+          <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#9A630D]">
+            <span>Karta Service</span>
+            <span aria-hidden="true">·</span>
+            <span>Invitations, Tickets QR & Impression 300 DPI</span>
           </div>
-          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.1] max-w-2xl [text-wrap:balance]">
-            Créez votre invitation ou ticket sécurisé en moins de 5 minutes.
+
+          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-stone-950 leading-[1.08] max-w-2xl [text-wrap:balance]">
+            Des invitations & tickets{' '}
+            <span className="font-editorial italic font-semibold text-[#231B6B]">
+              prêts pour l’imprimerie
+            </span>{' '}
+            en 5 minutes.
           </h1>
-          <p className="text-base sm:text-lg text-slate-600 max-w-xl leading-relaxed">
-            Conçue pour le téléphone, en français et en langues locales. Partagez par WhatsApp,
-            suivez vos invités en un clic ou exportez un PDF 300 DPI prêt pour l’imprimerie.
+
+          <p className="text-base sm:text-lg text-stone-600 max-w-xl leading-relaxed">
+            Conçu pour le téléphone en français et en langues locales. Partagez en un lien
+            WhatsApp, confirmez les présences en 1 clic ou exportez un PDF 300 DPI avec fond perdu
+            de 3 mm.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
               onClick={() => {
                 if (featured) onSelectTemplate(featured);
                 else onNavigate('editor');
               }}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-800 px-6 py-3.5 text-sm font-semibold text-white hover:bg-indigo-900 transition-colors min-h-[48px] whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#231B6B] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#1A1452] transition-colors duration-150 min-h-[48px] whitespace-nowrap shrink-0"
             >
               Créer gratuitement
               <ArrowRight className="w-4 h-4" />
@@ -106,67 +115,79 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('events')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors min-h-[48px] whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-5 py-3.5 text-sm font-semibold text-stone-800 hover:bg-stone-50 transition-colors duration-150 min-h-[48px] whitespace-nowrap shrink-0"
             >
-              <QrCode className="w-4 h-4 text-indigo-700" />
+              <QrCode className="w-4 h-4 text-[#231B6B]" />
               Tickets QR & Scan
             </button>
           </div>
 
           {/* Quick occasion buttons */}
           <div className="pt-2">
-            <div className="text-xs font-medium text-slate-500 mb-2.5">
+            <div className="text-xs font-medium text-stone-500 mb-2.5">
               Démarrer par occasion
             </div>
             <div className="flex flex-wrap gap-2">
-              {(['mariage', 'bapteme', 'anniversaire', 'tabaski', 'concert_gala'] as OccasionType[]).map(
-                (occ) => (
-                  <button
-                    key={occ}
-                    type="button"
-                    onClick={() => {
-                      setOccasionFilter(occ);
-                      document.getElementById('catalogue-section')?.scrollIntoView({
-                        behavior: 'smooth',
-                      });
-                    }}
-                    className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-900 transition-colors min-h-[40px]"
-                  >
-                    {OCCASION_LABELS[occ]}
-                  </button>
-                )
-              )}
+              {(
+                ['mariage', 'bapteme', 'anniversaire', 'tabaski', 'concert_gala'] as OccasionType[]
+              ).map((occ) => (
+                <button
+                  key={occ}
+                  type="button"
+                  onClick={() => {
+                    setOccasionFilter(occ);
+                    document.getElementById('catalogue-section')?.scrollIntoView({
+                      behavior: 'smooth',
+                    });
+                  }}
+                  className="rounded-lg border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-700 hover:border-[#231B6B] hover:text-[#231B6B] transition-colors duration-150 min-h-[40px] whitespace-nowrap shrink-0"
+                >
+                  {OCCASION_LABELS[occ]}
+                </button>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Hero Visual Anchor: Realistic preview of featured invitation */}
+        {/* Hero Visual Anchor: Press-sheet studio stage with registration crop marks */}
         <div className="lg:col-span-5 flex flex-col justify-center">
           {featured && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <div className="flex items-center justify-between text-xs text-slate-500 mb-4">
-                <span>Aperçu réaliste · Format A5</span>
+            <div className="relative rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-7 shadow-[0_1px_4px_rgba(28,25,23,0.05)]">
+              <div className="flex items-center justify-between text-xs text-stone-500 mb-4">
+                <span>Aperçu atelier · Format A5</span>
                 <span className="font-mono">300 DPI · Fond perdu 3 mm</span>
               </div>
-              <DesignPreviewCard
-                widthCm={14.8}
-                heightCm={21.0}
-                language={featured.language}
-                palette={featured.palette}
-                elements={featured.elements}
-                realisticMockup="table"
-                compact
-              />
+
+              <div className="relative rounded-xl bg-[#F3EFE6] p-5 sm:p-6">
+                {/* Subtle print-shop corner crop marks */}
+                <span className="pointer-events-none absolute top-2.5 left-2.5 w-3 h-3 border-t border-l border-stone-400/70" />
+                <span className="pointer-events-none absolute top-2.5 right-2.5 w-3 h-3 border-t border-r border-stone-400/70" />
+                <span className="pointer-events-none absolute bottom-2.5 left-2.5 w-3 h-3 border-b border-l border-stone-400/70" />
+                <span className="pointer-events-none absolute bottom-2.5 right-2.5 w-3 h-3 border-b border-r border-stone-400/70" />
+
+                <DesignPreviewCard
+                  widthCm={14.8}
+                  heightCm={21.0}
+                  language={featured.language}
+                  palette={featured.palette}
+                  elements={featured.elements}
+                  realisticMockup="table"
+                  compact
+                />
+              </div>
+
               <div className="mt-4 flex items-center justify-between gap-4">
-                <div className="text-xs text-slate-600">
-                  <span className="font-semibold text-slate-900">{featured.title}</span>
-                  <span className="mx-1.5">·</span>
+                <div className="text-xs text-stone-600">
+                  <span className="font-semibold text-stone-900">{featured.title}</span>
+                  <span className="mx-1.5" aria-hidden="true">
+                    ·
+                  </span>
                   <span>Gratuit</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => onSelectTemplate(featured)}
-                  className="text-xs font-semibold text-indigo-800 hover:underline whitespace-nowrap shrink-0"
+                  className="text-xs font-semibold text-[#231B6B] hover:underline whitespace-nowrap shrink-0"
                 >
                   Personnaliser ce modèle
                 </button>
@@ -176,73 +197,67 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </div>
       </section>
 
-      {/* Proof / Trust Strip (4-column full-width row below hero) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 border-y border-slate-200 py-6">
-        <div className="flex items-start gap-3">
-          <Printer className="w-5 h-5 text-indigo-800 shrink-0 mt-0.5" />
-          <div>
-            <div className="text-sm font-semibold text-slate-900">Qualité imprimerie garantie</div>
-            <p className="text-xs text-slate-600 mt-0.5">
-              PDF 300 DPI, fond perdu 3 mm, traits de coupe et contrôle CMJN avant export.
-            </p>
+      {/* Proof / Capabilities Strip (Editorial numbered 4-column row) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 border-y border-stone-200/90 py-7">
+        {[
+          {
+            num: '01.',
+            title: 'Qualité imprimerie garantie',
+            desc: 'PDF 300 DPI, fond perdu 3 mm, traits de coupe vectoriels et contrôle CMJN.',
+          },
+          {
+            num: '02.',
+            title: 'Tickets QR anti-fraude',
+            desc: 'Signature cryptographique, validation unique et scan hors connexion à l’entrée.',
+          },
+          {
+            num: '03.',
+            title: 'Partage WhatsApp & RSVP',
+            desc: 'Lien personnalisé par invité, confirmation en 1 clic et plan Google Maps.',
+          },
+          {
+            num: '04.',
+            title: 'Paiement Mobile Money & FedaPay',
+            desc: 'Encaissement sécurisé Mobile Money, carte bancaire ou paiement à la livraison.',
+          },
+        ].map((item) => (
+          <div key={item.num} className="space-y-1.5">
+            <div className="font-mono text-xs font-semibold text-[#9A630D]">{item.num}</div>
+            <div className="text-sm font-semibold text-stone-900">{item.title}</div>
+            <p className="text-xs text-stone-600 leading-relaxed">{item.desc}</p>
           </div>
-        </div>
-        <div className="flex items-start gap-3">
-          <QrCode className="w-5 h-5 text-indigo-800 shrink-0 mt-0.5" />
-          <div>
-            <div className="text-sm font-semibold text-slate-900">Tickets QR anti-fraude</div>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Signature cryptographique, validation unique et scan hors connexion à l’entrée.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-start gap-3">
-          <Share2 className="w-5 h-5 text-indigo-800 shrink-0 mt-0.5" />
-          <div>
-            <div className="text-sm font-semibold text-slate-900">Partage WhatsApp & RSVP</div>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Lien personnalisé par invité, confirmation en 1 clic et itinéraire Google Maps.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-start gap-3">
-          <CheckCircle2 className="w-5 h-5 text-indigo-800 shrink-0 mt-0.5" />
-          <div>
-            <div className="text-sm font-semibold text-slate-900">Paiement Mobile Money</div>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Orange Money, Airtel Money, Moov Money, Nita ou paiement à la livraison.
-            </p>
-          </div>
-        </div>
+        ))}
       </section>
 
       {/* Catalogue de modèles */}
       <section id="catalogue-section" className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-slate-900">Catalogue de modèles</h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Modèles dessinés par nos graphistes, adaptés aux cérémonies et événements locaux.
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-950">
+              Catalogue de modèles
+            </h2>
+            <p className="text-sm text-stone-600 mt-1">
+              Créations dessinées par nos graphistes, adaptées aux cérémonies et galas locaux.
             </p>
           </div>
-          <div className="text-xs text-slate-500 tabular-nums">
+          <div className="text-xs text-stone-500 tabular-nums">
             {filtered.length} modèle{filtered.length > 1 ? 's' : ''} affiché
             {filtered.length > 1 ? 's' : ''}
           </div>
         </div>
 
         {/* Filter Bar */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(Object.keys(TYPE_LABELS) as Array<CreationType | 'all'>).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTypeFilter(t)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors min-h-[40px] ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors duration-150 min-h-[40px] whitespace-nowrap shrink-0 ${
                   typeFilter === t
-                    ? 'bg-indigo-800 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-[#231B6B] text-white'
+                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200/80'
                 }`}
               >
                 {TYPE_LABELS[t]}
@@ -255,7 +270,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               aria-label="Filtrer par occasion"
               value={occasionFilter}
               onChange={(e) => setOccasionFilter(e.target.value as OccasionType | 'all')}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-800 min-h-[44px]"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-medium text-stone-800 min-h-[44px]"
             >
               {(Object.keys(OCCASION_LABELS) as Array<OccasionType | 'all'>).map((k) => (
                 <option key={k} value={k}>
@@ -268,7 +283,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               aria-label="Filtrer par style"
               value={styleFilter}
               onChange={(e) => setStyleFilter(e.target.value as StyleType | 'all')}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-800 min-h-[44px]"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-medium text-stone-800 min-h-[44px]"
             >
               {(Object.keys(STYLE_LABELS) as Array<StyleType | 'all'>).map((k) => (
                 <option key={k} value={k}>
@@ -281,7 +296,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               aria-label="Filtrer par langue"
               value={langFilter}
               onChange={(e) => setLangFilter(e.target.value as ContentLanguage | 'all')}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-800 min-h-[44px]"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-medium text-stone-800 min-h-[44px]"
             >
               {(Object.keys(LANG_LABELS) as Array<ContentLanguage | 'all'>).map((k) => (
                 <option key={k} value={k}>
@@ -294,7 +309,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               aria-label="Filtrer par offre"
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value as 'all' | 'gratuit' | 'premium')}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-800 min-h-[44px]"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-medium text-stone-800 min-h-[44px]"
             >
               <option value="all">Gratuit & Premium</option>
               <option value="gratuit">Gratuit uniquement</option>
@@ -305,8 +320,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
         {/* Grid of templates */}
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center space-y-3">
-            <p className="text-sm font-medium text-slate-800">
+          <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center space-y-3">
+            <p className="text-sm font-medium text-stone-800">
               Aucun modèle ne correspond à ces filtres.
             </p>
             <button
@@ -318,7 +333,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 setLangFilter('all');
                 setTierFilter('all');
               }}
-              className="rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white"
+              className="rounded-xl bg-[#231B6B] px-4 py-2.5 text-xs font-semibold text-white"
             >
               Réinitialiser les filtres
             </button>
@@ -340,11 +355,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               return (
                 <article
                   key={tpl.id}
-                  className="group rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between hover:border-indigo-300 transition-colors"
+                  className="group rounded-2xl border border-stone-200/90 bg-white p-4 flex flex-col justify-between hover:border-stone-300 hover:-translate-y-0.5 transition-all duration-200"
                 >
                   <div>
-                    <div className="rounded-xl bg-slate-100 p-4 flex items-center justify-center min-h-[220px]">
-                      <div className={dims.w > dims.h ? 'w-full' : 'w-[140px]'}>
+                    <div className="rounded-xl bg-[#F4F1EA] p-5 flex items-center justify-center min-h-[224px]">
+                      <div className={dims.w > dims.h ? 'w-full' : 'w-[144px]'}>
                         <DesignPreviewCard
                           widthCm={dims.w}
                           heightCm={dims.h}
@@ -357,8 +372,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     </div>
 
                     <div className="mt-4">
-                      <h3 className="text-base font-semibold text-slate-900">{tpl.title}</h3>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <h3 className="text-base font-semibold text-stone-900">{tpl.title}</h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
                         <span>{TYPE_LABELS[tpl.type]}</span>
                         <span aria-hidden="true">·</span>
                         <span>{OCCASION_LABELS[tpl.occasion]}</span>
@@ -368,7 +383,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         <span
                           className={
                             tpl.tier === 'premium'
-                              ? 'font-semibold text-amber-700'
+                              ? 'font-semibold text-[#9A630D]'
                               : 'font-semibold text-emerald-700'
                           }
                         >
@@ -381,10 +396,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectTemplate(tpl)}
-                    className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white group-hover:bg-indigo-800 transition-colors min-h-[44px]"
+                    className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-xs font-semibold text-white group-hover:bg-[#231B6B] transition-colors duration-150 min-h-[44px]"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
                     Personnaliser
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </article>
               );

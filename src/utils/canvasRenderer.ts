@@ -264,7 +264,7 @@ export async function renderProjectToDataUrl(
     const wmPx = Math.max(18, Math.round(trimW * 0.045));
     ctx.font = `700 ${wmPx}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('KARTA · APERÇU GRATUIT', 0, 0);
+    ctx.fillText('KARTA SERVICE · APERÇU GRATUIT', 0, 0);
     ctx.restore();
   }
 
