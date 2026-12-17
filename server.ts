@@ -90,13 +90,18 @@ function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-function signTicketPayload(ticketId: string, eventId: string, nonce: string): {
+function signTicketPayload(
+  ticketId: string,
+  eventId: string,
+  nonce: string,
+  secretOverride?: string
+): {
   qrPayload: string;
   payloadHash: string;
 } {
   const body = `${ticketId}.${eventId}.${nonce}`;
   const sig = crypto
-    .createHmac('sha256', getTicketSecret())
+    .createHmac('sha256', secretOverride || getTicketSecret())
     .update(body)
     .digest('hex')
     .slice(0, 20);
@@ -172,10 +177,13 @@ function verifyBearerToken(token: string): TokenPayload | null {
   }
 }
 
-function createInitialDb(): DatabaseSchema {
+function createInitialDb(existingTicketSecret?: string): DatabaseSchema {
   const now = new Date().toISOString();
   const demoEventId = 'evt_nuit_sahel';
   const demoProjectId = 'prj_mariage_amina';
+  const initialSessionSecret = ENV_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+  const initialTicketSecret =
+    existingTicketSecret || ENV_TICKET_SECRET || crypto.randomBytes(32).toString('hex');
 
   const demoTickets: SecureTicket[] = [
     { name: 'Fatima Zahra', cat: 'VIP', price: 15000, phone: '+227 90 11 22 33' },
@@ -184,7 +192,12 @@ function createInitialDb(): DatabaseSchema {
   ].map((item, idx) => {
     const ticketId = `tkt_demo_${idx + 1}`;
     const nonce = crypto.randomBytes(6).toString('hex');
-    const { qrPayload, payloadHash } = signTicketPayload(ticketId, demoEventId, nonce);
+    const { qrPayload, payloadHash } = signTicketPayload(
+      ticketId,
+      demoEventId,
+      nonce,
+      initialTicketSecret
+    );
     return {
       id: ticketId,
       eventId: demoEventId,
@@ -205,6 +218,8 @@ function createInitialDb(): DatabaseSchema {
 
   return {
     adminCredentialHash: null,
+    sessionSecret: initialSessionSecret,
+    ticketSecret: initialTicketSecret,
     users: [
       {
         id: 'usr_demo_imprimerie',
@@ -397,7 +412,7 @@ function loadDb(): DatabaseSchema {
     const raw = fs.readFileSync(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
     return {
-      ...createInitialDb(),
+      ...createInitialDb(parsed.ticketSecret),
       ...parsed,
       pendingFedaPay: parsed.pendingFedaPay ?? {},
     };

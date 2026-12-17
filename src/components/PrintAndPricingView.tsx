@@ -158,21 +158,26 @@ export const PricingView: React.FC<PricingViewProps> = ({
 
   return (
     <div className="space-y-10 pb-16">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/80 pb-6">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">Offres & Tarification</h2>
-          <p className="text-sm text-slate-600 mt-1">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B47914] mb-1.5">
+            Tarification transparente
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+            Offres &amp; Licences Studio
+          </h2>
+          <p className="text-sm text-stone-600 mt-1.5 max-w-2xl">
             Gratuit pour créer et partager. Payez uniquement pour l’export 300 DPI sans filigrane
             ou les tickets QR sécurisés.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 shrink-0">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-200/75 p-1 shrink-0">
           <button
             type="button"
             onClick={() => setCadence('event')}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] ${
-              cadence === 'event' ? 'bg-white text-indigo-900 shadow-sm' : 'text-slate-700'
+            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] whitespace-nowrap transition-colors ${
+              cadence === 'event' ? 'bg-white text-[#1F1863] shadow-sm' : 'text-stone-700 hover:text-stone-900'
             }`}
           >
             Par événement
@@ -180,8 +185,8 @@ export const PricingView: React.FC<PricingViewProps> = ({
           <button
             type="button"
             onClick={() => setCadence('monthly')}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] ${
-              cadence === 'monthly' ? 'bg-white text-indigo-900 shadow-sm' : 'text-slate-700'
+            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] whitespace-nowrap transition-colors ${
+              cadence === 'monthly' ? 'bg-white text-[#1F1863] shadow-sm' : 'text-stone-700 hover:text-stone-900'
             }`}
           >
             Abonnement mensuel
@@ -244,9 +249,9 @@ export const PricingView: React.FC<PricingViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl border-2 border-[#231B6B] bg-white p-6 flex flex-col justify-between space-y-6">
+        <div className="rounded-2xl border-2 border-[#1F1863] bg-white p-6 flex flex-col justify-between space-y-6 shadow-[0_14px_34px_-18px_rgba(31,24,99,0.22)]">
           <div className="space-y-3">
-            <div className="text-xs font-semibold text-[#231B6B]">
+            <div className="text-xs font-semibold text-[#1F1863]">
               Mariages, Baptêmes & Cérémonies
             </div>
             <h3 className="text-xl font-bold text-stone-900">Pro</h3>
@@ -278,18 +283,18 @@ export const PricingView: React.FC<PricingViewProps> = ({
               if (!authToken) onOpenAuth();
               else setCheckoutTarget('pro');
             }}
-            className="w-full rounded-xl bg-[#231B6B] py-3 text-xs font-semibold text-white hover:bg-[#1A1452] transition-colors min-h-[44px]"
+            className="w-full rounded-xl bg-[#1F1863] py-3 text-xs font-semibold text-white hover:bg-[#16104B] transition-colors min-h-[44px]"
           >
             {user?.plan === 'pro' ? 'Offre Pro active' : 'Activer Pro'}
           </button>
         </div>
 
-        <div className="rounded-2xl border border-stone-800 bg-[#151226] text-white p-6 flex flex-col justify-between space-y-6">
+        <div className="rounded-2xl border border-stone-800 bg-[#141126] text-white p-6 flex flex-col justify-between space-y-6 shadow-[0_20px_44px_-22px_rgba(20,17,38,0.6)]">
           <div className="space-y-3">
             <div className="text-xs font-semibold text-[#E8B24A]">
               Concerts, Galas, Agences & Salles
             </div>
-            <h3 className="text-xl font-bold">Mega Pro</h3>
+            <h3 className="text-xl font-bold tracking-[0.01em]">Mega Pro</h3>
             <div className="font-mono text-2xl font-bold tabular-nums">
               {megaPrice.toLocaleString('fr-FR')} FCFA
               <span className="text-xs font-sans font-normal text-stone-400">
@@ -329,16 +334,16 @@ export const PricingView: React.FC<PricingViewProps> = ({
       {checkoutTarget && (
         <form
           onSubmit={handleCheckout}
-          className="rounded-2xl border border-indigo-200 bg-white p-6 space-y-4 max-w-xl"
+          className="rounded-2xl border border-[#1F1863]/25 bg-white p-6 space-y-4 max-w-xl shadow-sm"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-stone-900">
               Paiement sécurisé · Offre {checkoutTarget === 'mega_pro' ? 'Mega Pro' : 'Pro'}
             </h3>
             <button
               type="button"
               onClick={() => setCheckoutTarget(null)}
-              className="text-xs text-slate-500 hover:text-slate-900"
+              className="text-xs text-stone-500 hover:text-stone-900"
             >
               Annuler
             </button>
@@ -363,10 +368,10 @@ export const PricingView: React.FC<PricingViewProps> = ({
                   setPendingFedaPay(null);
                   setError(null);
                 }}
-                className={`rounded-lg border py-2 px-2 text-xs font-semibold ${
+                className={`rounded-lg border py-2 px-2 text-xs font-semibold transition-colors ${
                   provider === p.id
-                    ? 'border-indigo-800 bg-indigo-50 text-indigo-900'
-                    : 'border-slate-200 text-slate-700'
+                    ? 'border-[#1F1863] bg-[#F3EFE6] text-[#1F1863]'
+                    : 'border-stone-200 text-stone-700 hover:bg-stone-50'
                 }`}
               >
                 {p.label}
@@ -387,18 +392,18 @@ export const PricingView: React.FC<PricingViewProps> = ({
               }
               value={phoneOrLast4}
               onChange={(e) => setPhoneOrLast4(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+              className="rounded-xl border border-stone-300 px-3 py-2.5 text-xs min-h-[44px]"
             />
             <input
               type="text"
               placeholder="Code promo (ex: BIENVENUE20)"
               value={promoCode}
               onChange={(e) => setPromoCode(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-mono uppercase min-h-[44px]"
+              className="rounded-xl border border-stone-300 px-3 py-2.5 text-xs font-mono uppercase min-h-[44px]"
             />
           </div>
 
-          <div className="rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600 flex items-start gap-2">
+          <div className="rounded-xl bg-[#F6F3EC] p-3 text-[11px] text-stone-600 flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <span>
               Déblocage immédiat dès confirmation. Remboursement garanti sous 48h en cas de défaut
@@ -409,8 +414,8 @@ export const PricingView: React.FC<PricingViewProps> = ({
           {error && <div className="text-xs font-semibold text-rose-700">{error}</div>}
 
           {pendingFedaPay ? (
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-3">
-              <div className="text-xs font-semibold text-indigo-950">
+            <div className="rounded-xl border border-[#1F1863]/20 bg-[#F3EFE6] p-4 space-y-3">
+              <div className="text-xs font-semibold text-[#141126]">
                 Transaction FedaPay #{pendingFedaPay.transactionId} créée (
                 {pendingFedaPay.amountXof.toLocaleString('fr-FR')} FCFA)
               </div>
@@ -419,7 +424,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
                   href={pendingFedaPay.checkoutUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-800 px-4 py-3 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F1863] px-4 py-3 text-xs font-semibold text-white hover:bg-[#16104B] min-h-[44px]"
                 >
                   <ExternalLink className="w-4 h-4" />
                   Ouvrir le paiement FedaPay
@@ -439,7 +444,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-xl bg-indigo-800 py-3 text-sm font-semibold text-white hover:bg-indigo-900 min-h-[48px] disabled:opacity-60"
+              className="w-full rounded-xl bg-[#1F1863] py-3 text-sm font-semibold text-white hover:bg-[#16104B] min-h-[48px] disabled:opacity-60 transition-colors"
             >
               {provider === 'fedapay'
                 ? `Continuer vers FedaPay (${(checkoutTarget === 'mega_pro' ? megaPrice : proPrice).toLocaleString('fr-FR')} FCFA)`
@@ -450,9 +455,9 @@ export const PricingView: React.FC<PricingViewProps> = ({
       )}
 
       {/* Detailed Comparison Matrix */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+      <div className="rounded-2xl border border-stone-200/90 bg-white overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+          <thead className="bg-[#F6F3EC] border-b border-stone-200 text-stone-700">
             <tr>
               <th className="p-3.5 font-semibold">Fonction</th>
               <th className="p-3.5 font-semibold">Gratuit</th>
@@ -460,7 +465,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
               <th className="p-3.5 font-semibold">Mega Pro</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-slate-700">
+          <tbody className="divide-y divide-stone-100 text-stone-700">
             {[
               ['Modèles', 'Sélection de base', 'Tous les modèles', 'Tous les modèles'],
               ['Personnalisation', 'Textes, couleurs, photos', 'Oui + logo & polices', 'Oui + logo & polices'],
@@ -473,10 +478,10 @@ export const PricingView: React.FC<PricingViewProps> = ({
               ['Assistance', 'Aide en ligne', 'Standard', 'Prioritaire par WhatsApp'],
             ].map(([fn, g, p, m]) => (
               <tr key={fn}>
-                <td className="p-3.5 font-medium text-slate-900">{fn}</td>
+                <td className="p-3.5 font-medium text-stone-900">{fn}</td>
                 <td className="p-3.5">{g}</td>
                 <td className="p-3.5">{p}</td>
-                <td className="p-3.5 font-medium text-indigo-900">{m}</td>
+                <td className="p-3.5 font-medium text-[#1F1863]">{m}</td>
               </tr>
             ))}
           </tbody>
@@ -656,9 +661,14 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
 
   return (
     <div className="space-y-8 pb-16">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">Commander l’impression</h2>
-        <p className="text-sm text-slate-600 mt-1">
+      <div className="border-b border-stone-200/80 pb-5">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B47914] mb-1">
+          Atelier Print 300 DPI
+        </div>
+        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+          Commander l’impression
+        </h2>
+        <p className="text-sm text-stone-600 mt-1">
           Du fichier contrôlé à 300 DPI jusqu’au retrait ou à la livraison sans quitter Karta Service.
         </p>
       </div>
@@ -672,12 +682,12 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form
           onSubmit={handlePlaceOrder}
-          className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 space-y-5"
+          className="lg:col-span-7 rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 space-y-5"
         >
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between text-xs">
+          <div className="rounded-xl bg-atelier-stage border border-stone-200/90 p-3.5 flex items-center justify-between text-xs">
             <div>
-              <div className="font-semibold text-slate-900">{project.title}</div>
-              <div className="text-slate-600">
+              <div className="font-semibold text-stone-900">{project.title}</div>
+              <div className="text-stone-600 tabular-nums">
                 Format {project.widthCm} × {project.heightCm} cm · Fond perdu 3 mm inclus
               </div>
             </div>
@@ -694,11 +704,11 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Papier</label>
+              <label className="block text-xs font-semibold text-stone-700 mb-1.5">Papier</label>
               <select
                 value={paper}
                 onChange={(e) => setPaper(e.target.value as PaperType)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
+                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
               >
                 <option value="couche_mat">Couché mat (300 g)</option>
                 <option value="couche_brillant">Couché brillant</option>
@@ -707,13 +717,13 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 mb-1.5">
                 Finitions haut de gamme
               </label>
               <select
                 value={finish}
                 onChange={(e) => setFinish(e.target.value as FinishType)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
+                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
               >
                 <option value="standard">Coupe droite standard</option>
                 <option value="pelliculage">Pelliculage mat / doux</option>
@@ -725,10 +735,10 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-700">
+              <label className="text-xs font-semibold text-stone-700">
                 Quantité (paliers dégressifs)
               </label>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+              <label className="inline-flex items-center gap-2 text-xs text-stone-700">
                 <input
                   type="checkbox"
                   checked={isTestPrint}
@@ -744,10 +754,10 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
                     key={q}
                     type="button"
                     onClick={() => setQuantity(q)}
-                    className={`rounded-xl border py-2.5 text-xs font-mono font-semibold min-h-[44px] ${
+                    className={`rounded-xl border py-2.5 text-xs font-mono font-semibold tabular-nums min-h-[44px] transition-colors ${
                       quantity === q
-                        ? 'border-indigo-800 bg-indigo-50 text-indigo-900'
-                        : 'border-slate-200 text-slate-700'
+                        ? 'border-[#1F1863] bg-[#F3EFE6] text-[#1F1863]'
+                        : 'border-stone-200 text-stone-700 hover:bg-stone-50'
                     }`}
                   >
                     {q} ex.
@@ -758,7 +768,7 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-stone-700 mb-1.5">
               Imprimerie partenaire
             </label>
             <div className="grid grid-cols-1 gap-2">
@@ -767,20 +777,20 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
                   key={shop.id}
                   type="button"
                   onClick={() => setShopId(shop.id)}
-                  className={`flex items-center justify-between rounded-xl border p-3 text-left text-xs ${
+                  className={`flex items-center justify-between rounded-xl border p-3 text-left text-xs transition-colors ${
                     shopId === shop.id
-                      ? 'border-indigo-800 bg-indigo-50/60'
-                      : 'border-slate-200 hover:bg-slate-50'
+                      ? 'border-[#1F1863] bg-[#F3EFE6]/80'
+                      : 'border-stone-200 hover:bg-stone-50'
                   }`}
                 >
                   <div>
-                    <div className="font-semibold text-slate-900">{shop.name}</div>
-                    <div className="text-slate-500">
+                    <div className="font-semibold text-stone-900">{shop.name}</div>
+                    <div className="text-stone-500">
                       {shop.city} · Délai ~{shop.turnaroundHours}h
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 font-mono font-semibold text-amber-700">
-                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                  <div className="flex items-center gap-1 font-mono font-semibold tabular-nums text-[#B47914]">
+                    <Star className="w-3.5 h-3.5 fill-[#C5891E] text-[#C5891E]" />
                     {shop.ratingAvg} ({shop.ratingCount})
                   </div>
                 </button>
@@ -792,26 +802,26 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
             <button
               type="button"
               onClick={() => setDeliveryMode('retrait')}
-              className={`rounded-xl border p-3 text-left text-xs ${
+              className={`rounded-xl border p-3 text-left text-xs transition-colors ${
                 deliveryMode === 'retrait'
-                  ? 'border-indigo-800 bg-indigo-50'
-                  : 'border-slate-200'
+                  ? 'border-[#1F1863] bg-[#F3EFE6]'
+                  : 'border-stone-200 hover:bg-stone-50'
               }`}
             >
-              <div className="font-semibold text-slate-900">Retrait chez l’imprimeur</div>
-              <div className="text-slate-500">Gratuit</div>
+              <div className="font-semibold text-stone-900">Retrait chez l’imprimeur</div>
+              <div className="text-stone-500">Gratuit</div>
             </button>
             <button
               type="button"
               onClick={() => setDeliveryMode('livraison')}
-              className={`rounded-xl border p-3 text-left text-xs ${
+              className={`rounded-xl border p-3 text-left text-xs transition-colors ${
                 deliveryMode === 'livraison'
-                  ? 'border-indigo-800 bg-indigo-50'
-                  : 'border-slate-200'
+                  ? 'border-[#1F1863] bg-[#F3EFE6]'
+                  : 'border-stone-200 hover:bg-stone-50'
               }`}
             >
-              <div className="font-semibold text-slate-900">Livraison locale</div>
-              <div className="text-slate-500">+ 2 000 FCFA</div>
+              <div className="font-semibold text-stone-900">Livraison locale</div>
+              <div className="text-stone-500 tabular-nums">+ 2 000 FCFA</div>
             </button>
           </div>
 
@@ -822,21 +832,21 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
               placeholder="Quartier, rue et repère de livraison"
               value={deliveryAddress}
               onChange={(e) => setDeliveryAddress(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+              className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-xs min-h-[44px]"
             />
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-stone-700 mb-1.5">
               Paiement
             </label>
-              <select
+            <select
               value={paymentMethod}
               onChange={(e) => {
                 setPaymentMethod(e.target.value as PrintOrder['paymentMethod']);
                 setPendingOrderFedaPay(null);
               }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs min-h-[44px]"
             >
               <option value="fedapay">FedaPay (Mobile Money & Carte bancaire)</option>
               <option value="orange_money">Orange Money</option>
@@ -849,8 +859,8 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
           </div>
 
           {pendingOrderFedaPay && (
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-3">
-              <div className="text-xs font-semibold text-indigo-950">
+            <div className="rounded-xl border border-[#1F1863]/25 bg-[#F3EFE6] p-4 space-y-3">
+              <div className="text-xs font-semibold text-[#141126]">
                 Paiement FedaPay #{pendingOrderFedaPay.transactionId} ·{' '}
                 {pendingOrderFedaPay.amountXof.toLocaleString('fr-FR')} FCFA
               </div>
@@ -859,7 +869,7 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
                   href={pendingOrderFedaPay.checkoutUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F1863] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#16104B] min-h-[44px]"
                 >
                   <ExternalLink className="w-4 h-4" />
                   Payer sur FedaPay
@@ -876,16 +886,16 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
             </div>
           )}
 
-          <div className="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="border-t border-stone-200/80 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="text-xs text-slate-500">Total estimé TTC</div>
-              <div className="font-mono text-2xl font-bold text-slate-900">
+              <div className="text-xs text-stone-500">Total estimé TTC</div>
+              <div className="font-mono text-2xl font-bold text-stone-900 tabular-nums">
                 {estimatedTotal.toLocaleString('fr-FR')} FCFA
               </div>
             </div>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-800 px-6 py-3.5 text-sm font-semibold text-white hover:bg-indigo-900 min-h-[48px]"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F1863] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#16104B] min-h-[48px] transition-colors"
             >
               <Printer className="w-4 h-4" />
               {paymentMethod === 'fedapay' ? 'Payer avec FedaPay' : 'Valider la commande'}
@@ -895,14 +905,14 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
 
         {/* Orders Tracking */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Truck className="w-4 h-4 text-indigo-700" />
+          <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
+              <Truck className="w-4 h-4 text-[#1F1863]" />
               Suivi de vos commandes ({orders.length})
             </div>
 
             {orders.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-stone-500">
                 Aucune commande d’impression enregistrée pour l’instant.
               </p>
             ) : (
@@ -910,15 +920,15 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
                 {orders.map((ord) => (
                   <div
                     key={ord.id}
-                    className="rounded-xl border border-slate-200 p-3.5 space-y-2 text-xs"
+                    className="rounded-xl border border-stone-200/90 p-3.5 space-y-2 text-xs"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-900">{ord.projectTitle}</span>
-                      <span className="font-mono font-bold text-indigo-900">
+                      <span className="font-semibold text-stone-900">{ord.projectTitle}</span>
+                      <span className="font-mono font-bold tabular-nums text-[#1F1863]">
                         {ord.totalXof.toLocaleString('fr-FR')} FCFA
                       </span>
                     </div>
-                    <div className="text-slate-600">
+                    <div className="text-stone-600 tabular-nums">
                       {ord.quantity} ex. · {ord.printShopName}
                     </div>
                     <div className="flex items-center justify-between pt-1">
@@ -929,20 +939,20 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setRatingTargetId(ord.id)}
-                          className="text-indigo-800 font-semibold hover:underline"
+                          className="text-[#1F1863] font-semibold hover:underline"
                         >
                           Évaluer
                         </button>
                       )}
                       {ord.rating && (
-                        <span className="text-amber-700 font-semibold">
+                        <span className="text-[#B47914] font-semibold tabular-nums">
                           Note : {ord.rating}/5
                         </span>
                       )}
                     </div>
 
                     {ratingTargetId === ord.id && (
-                      <div className="pt-2 border-t border-slate-100 space-y-2">
+                      <div className="pt-2 border-t border-stone-100 space-y-2">
                         <div className="flex items-center gap-2">
                           {[1, 2, 3, 4, 5].map((n) => (
                             <button
@@ -952,7 +962,7 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
                               className={`px-2 py-1 rounded border ${
                                 ratingScore >= n
                                   ? 'bg-amber-100 border-amber-400 text-amber-900'
-                                  : 'border-slate-200'
+                                  : 'border-stone-200'
                               }`}
                             >
                               {n}★
@@ -964,12 +974,12 @@ export const PrintOrderView: React.FC<PrintOrderViewProps> = ({
                           placeholder="Commentaire sur la qualité d'impression"
                           value={ratingComment}
                           onChange={(e) => setRatingComment(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                          className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs"
                         />
                         <button
                           type="button"
                           onClick={() => handleSubmitRating(ord.id)}
-                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                          className="rounded-lg bg-[#141126] px-3 py-1.5 text-xs font-semibold text-white"
                         >
                           Envoyer l’avis
                         </button>
@@ -1008,9 +1018,14 @@ export const HelpAndContactView: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-16">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">Aide, Tutoriels & Contact</h2>
-        <p className="text-sm text-slate-600 mt-1">
+      <div className="border-b border-stone-200/80 pb-5">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B47914] mb-1">
+          Guides & Support
+        </div>
+        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+          Aide, Tutoriels &amp; Contact
+        </h2>
+        <p className="text-sm text-stone-600 mt-1">
           Guides rapides pour réussir votre création dès la première visite et assistance directe.
         </p>
       </div>
@@ -1030,9 +1045,9 @@ export const HelpAndContactView: React.FC = () => {
             desc: 'Générez des QR codes signés, téléchargez la liste hors connexion avant l’événement et scannez à l’entrée sur téléphone.',
           },
         ].map((t) => (
-          <div key={t.step} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
-            <div className="text-sm font-bold text-indigo-900">{t.step}</div>
-            <p className="text-xs text-slate-600 leading-relaxed">{t.desc}</p>
+          <div key={t.step} className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-2">
+            <div className="text-sm font-bold text-[#1F1863]">{t.step}</div>
+            <p className="text-xs text-stone-600 leading-relaxed">{t.desc}</p>
           </div>
         ))}
       </div>
@@ -1040,10 +1055,10 @@ export const HelpAndContactView: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
+          className="lg:col-span-7 rounded-2xl border border-stone-200/90 bg-white p-6 space-y-4"
         >
-            <div className="flex items-center gap-2 text-base font-bold text-slate-900">
-            <HelpCircle className="w-4 h-4 text-indigo-700" />
+          <div className="flex items-center gap-2 text-base font-bold text-stone-900">
+            <HelpCircle className="w-4 h-4 text-[#1F1863]" />
             Écrire au support Karta Service
           </div>
 
@@ -1060,7 +1075,7 @@ export const HelpAndContactView: React.FC = () => {
                   placeholder="Votre nom"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+                  className="rounded-xl border border-stone-300 px-3 py-2.5 text-xs min-h-[44px]"
                 />
                 <input
                   required
@@ -1068,14 +1083,14 @@ export const HelpAndContactView: React.FC = () => {
                   placeholder="Téléphone WhatsApp ou e-mail"
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
-                  className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+                  className="rounded-xl border border-stone-300 px-3 py-2.5 text-xs min-h-[44px]"
                 />
               </div>
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+                className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-xs min-h-[44px]"
               />
               <textarea
                 required
@@ -1083,11 +1098,11 @@ export const HelpAndContactView: React.FC = () => {
                 placeholder="Décrivez votre besoin..."
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 p-3 text-xs"
+                className="w-full rounded-xl border border-stone-300 p-3 text-xs"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-indigo-800 px-5 py-3 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+                className="rounded-xl bg-[#1F1863] px-5 py-3 text-xs font-semibold text-white hover:bg-[#16104B] min-h-[44px] transition-colors"
               >
                 Envoyer le message
               </button>
@@ -1096,25 +1111,25 @@ export const HelpAndContactView: React.FC = () => {
         </form>
 
         <div className="lg:col-span-5 space-y-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
-            <div className="text-sm font-bold text-slate-900">Assistance WhatsApp directe</div>
-            <p className="text-xs text-slate-600">
+          <div className="rounded-2xl border border-stone-200/90 bg-[#F3EFE6] p-6 space-y-3">
+            <div className="text-sm font-bold text-stone-900">Assistance WhatsApp directe</div>
+            <p className="text-xs text-stone-600">
               Besoin d’un design sur mesure ou d’une aide urgente le jour d’un événement ?
             </p>
             <a
               href="https://wa.me/?text=Bonjour%20l'%C3%A9quipe%20Karta%20Service%2C%20j'ai%20besoin%20d'assistance."
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 py-3 text-xs font-semibold text-white hover:bg-emerald-800 min-h-[44px]"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 py-3 text-xs font-semibold text-white hover:bg-emerald-800 min-h-[44px] transition-colors"
             >
               <MessageCircle className="w-4 h-4" />
               Ouvrir WhatsApp Support
             </a>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 text-[11px] text-slate-600 space-y-2">
-            <div className="font-semibold text-slate-900">
-              Confidentialité & conditions d’utilisation
+          <div className="rounded-2xl border border-stone-200/90 bg-white p-5 text-[11px] text-stone-600 space-y-2">
+            <div className="font-semibold text-stone-900">
+              Confidentialité &amp; conditions d’utilisation
             </div>
             <p>
               Les listes d’invités et données personnelles restent strictement isolées par compte

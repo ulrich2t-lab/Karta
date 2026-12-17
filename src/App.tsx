@@ -405,7 +405,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-stone-900">
       {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-white/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-[#FAF9F6]/90 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single text element wordmark */}
           <button
@@ -414,13 +414,13 @@ export default function App() {
               clearPublicQuery();
               setActiveTab('catalog');
             }}
-            className="text-lg sm:text-xl font-bold tracking-tight text-[#231B6B] font-display whitespace-nowrap shrink-0"
+            className="text-lg sm:text-xl font-bold tracking-tight text-[#1F1863] font-display whitespace-nowrap shrink-0"
           >
             Karta Service
           </button>
 
           {/* Zone 2: 5 concise single-line text nav links (Desktop) */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600">
             {(
               [
                 { id: 'catalog', label: 'Modèles' },
@@ -439,7 +439,7 @@ export default function App() {
                 }}
                 className={`whitespace-nowrap shrink-0 py-1.5 transition-colors duration-150 border-b-2 ${
                   activeTab === item.id && !publicInvite && !publicEventId
-                    ? 'border-[#231B6B] text-stone-950 font-semibold'
+                    ? 'border-[#1F1863] text-stone-950 font-semibold'
                     : 'border-transparent hover:text-stone-950'
                 }`}
               >
@@ -456,7 +456,7 @@ export default function App() {
                 clearPublicQuery();
                 setActiveTab('workspace');
               }}
-              className="rounded-xl bg-[#231B6B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1A1452] transition-colors duration-150 whitespace-nowrap shrink-0 min-h-[40px]"
+              className="rounded-xl bg-[#1F1863] px-4 py-2 text-xs font-semibold text-white hover:bg-[#16104B] transition-colors duration-150 whitespace-nowrap shrink-0 min-h-[40px]"
             >
               {user ? user.name.split(' ')[0] : 'Mon espace'}
             </button>
@@ -465,7 +465,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-20 md:pb-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-20 md:pb-12">
         {fedaPayNotice && (
           <div
             className={`mb-6 rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
@@ -610,12 +610,12 @@ export default function App() {
       </main>
 
       {/* Quiet Footer (Desktop) */}
-      <footer className="hidden md:block border-t border-stone-200/90 bg-white/80">
-        <div className="max-w-7xl mx-auto px-6 py-7 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-500">
+      <footer className="hidden md:block border-t border-stone-200/80 bg-[#F6F3EC]/70">
+        <div className="max-w-7xl mx-auto px-6 py-7 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-600">
           <div className="flex items-center gap-4">
             <span
               onClick={handleSecretFooterTap}
-              className="font-semibold text-[#231B6B] font-display select-none py-1 px-1 cursor-default"
+              className="font-semibold text-[#1F1863] font-display select-none py-1 px-1 cursor-default"
             >
               Karta Service
             </span>
@@ -629,7 +629,7 @@ export default function App() {
                 clearPublicQuery();
                 setActiveTab('pricing');
               }}
-              className="hover:text-stone-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-stone-950 transition-colors whitespace-nowrap shrink-0"
             >
               Tarifs
             </button>
@@ -639,7 +639,7 @@ export default function App() {
                 clearPublicQuery();
                 setActiveTab('help');
               }}
-              className="hover:text-stone-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-stone-950 transition-colors whitespace-nowrap shrink-0"
             >
               Aide & Contact
             </button>
@@ -649,7 +649,7 @@ export default function App() {
       </footer>
 
       {/* Mobile Fixed Bottom Thumb Navigation (< md, <= 15% sticky height cap) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 pb-safe">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-md border-t border-stone-200 pb-safe">
         <div className="grid grid-cols-5 h-16 items-center">
           {(
             [
@@ -670,7 +670,7 @@ export default function App() {
                   setActiveTab(id);
                 }}
                 className={`flex flex-col items-center justify-center h-full min-h-[44px] transition-colors ${
-                  active ? 'text-[#231B6B]' : 'text-stone-500'
+                  active ? 'text-[#1F1863]' : 'text-stone-500'
                 }`}
               >
                 <Icon className="w-5 h-5" />

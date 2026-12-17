@@ -488,23 +488,28 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
   return (
     <div className="space-y-6 pb-16">
       {/* Sub-view Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/80 pb-6">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Événements, Tickets QR & Scan</h2>
-          <p className="text-sm text-slate-600 mt-1">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B47914] mb-1">
+            Billetterie &amp; Contrôle d’accès
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+            Événements, Tickets QR &amp; Scan
+          </h2>
+          <p className="text-sm text-stone-600 mt-1">
             Générez des billets signés cryptographiquement et contrôlez les entrées sur téléphone.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 shrink-0">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-200/75 p-1 shrink-0">
           <button
             type="button"
             onClick={() => {
               stopCamera();
               setSubView('dashboard');
             }}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] ${
-              subView === 'dashboard' ? 'bg-white text-indigo-900 shadow-sm' : 'text-slate-700'
+            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] whitespace-nowrap transition-colors ${
+              subView === 'dashboard' ? 'bg-white text-[#1F1863] shadow-sm' : 'text-stone-700 hover:text-stone-900'
             }`}
           >
             Organisateur
@@ -512,8 +517,8 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
           <button
             type="button"
             onClick={() => setSubView('scanner')}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] ${
-              subView === 'scanner' ? 'bg-white text-indigo-900 shadow-sm' : 'text-slate-700'
+            className={`rounded-lg px-4 py-2 text-xs font-semibold min-h-[40px] whitespace-nowrap transition-colors ${
+              subView === 'scanner' ? 'bg-white text-[#1F1863] shadow-sm' : 'text-stone-700 hover:text-stone-900'
             }`}
           >
             Contrôleur Scan
@@ -522,12 +527,12 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
       </div>
 
       {notice && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-950 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-[#1F1863]/20 bg-[#F3EFE6] px-4 py-3 text-xs font-medium text-[#141126] flex items-center justify-between gap-3">
           <span>{notice}</span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="text-indigo-700 hover:underline"
+            className="text-[#1F1863] font-semibold hover:underline"
           >
             Fermer
           </button>
@@ -543,7 +548,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                 aria-label="Sélectionner un événement"
                 value={selectedEvent?.id ?? ''}
                 onChange={(e) => setSelectedEventId(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 min-h-[44px]"
+                className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-900 min-h-[44px]"
               >
                 {events.map((ev) => (
                   <option key={ev.id} value={ev.id}>
@@ -555,7 +560,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenPublicEvent(selectedEvent.id)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 min-h-[44px]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-stone-800 hover:bg-stone-50 min-h-[44px] transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Billetterie publique
@@ -566,7 +571,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
             <button
               type="button"
               onClick={() => setShowCreateForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[44px]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1863] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#16104B] min-h-[44px] transition-colors"
             >
               <Plus className="w-4 h-4" />
               Nouvel événement
@@ -576,9 +581,9 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
           {showCreateForm && (
             <form
               onSubmit={handleCreateEvent}
-              className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4"
+              className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4"
             >
-              <h3 className="text-base font-semibold text-slate-900">Créer un événement</h3>
+              <h3 className="text-base font-semibold text-stone-900">Créer un événement</h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   required
@@ -586,21 +591,21 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                   placeholder="Nom de l’événement"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  className="rounded-lg border border-stone-300 px-3 py-2.5 text-sm"
                 />
                 <input
                   required
                   type="date"
                   value={newDate}
                   onChange={(e) => setNewDate(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  className="rounded-lg border border-stone-300 px-3 py-2.5 text-sm"
                 />
                 <input
                   required
                   type="time"
                   value={newTime}
                   onChange={(e) => setNewTime(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  className="rounded-lg border border-stone-300 px-3 py-2.5 text-sm"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -610,14 +615,14 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                   placeholder="Lieu exact"
                   value={newVenue}
                   onChange={(e) => setNewVenue(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  className="rounded-lg border border-stone-300 px-3 py-2.5 text-sm"
                 />
                 <input
                   type="url"
                   placeholder="Lien Google Maps (optionnel)"
                   value={newMapsUrl}
                   onChange={(e) => setNewMapsUrl(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  className="rounded-lg border border-stone-300 px-3 py-2.5 text-sm"
                 />
                 <input
                   type="number"
@@ -626,35 +631,35 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                   placeholder="Capacité max"
                   value={newCapacity}
                   onChange={(e) => setNewCapacity(Number(e.target.value))}
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-mono"
+                  className="rounded-lg border border-stone-300 px-3 py-2.5 text-sm font-mono tabular-nums"
                 />
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Tarif Simple (FCFA)</label>
+                  <label className="block text-[11px] text-stone-500 mb-1">Tarif Simple (FCFA)</label>
                   <input
                     type="number"
                     value={priceSimple}
                     onChange={(e) => setPriceSimple(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Tarif VIP (FCFA)</label>
+                  <label className="block text-[11px] text-stone-500 mb-1">Tarif VIP (FCFA)</label>
                   <input
                     type="number"
                     value={priceVip}
                     onChange={(e) => setPriceVip(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Tarif Table (FCFA)</label>
+                  <label className="block text-[11px] text-stone-500 mb-1">Tarif Table (FCFA)</label>
                   <input
                     type="number"
                     value={priceTable}
                     onChange={(e) => setPriceTable(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs font-mono tabular-nums"
                   />
                 </div>
               </div>
@@ -662,13 +667,13 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowCreateForm(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold"
+                  className="rounded-lg border border-stone-300 px-4 py-2 text-xs font-semibold text-stone-700"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-indigo-800 px-5 py-2 text-xs font-semibold text-white"
+                  className="rounded-lg bg-[#1F1863] px-5 py-2 text-xs font-semibold text-white hover:bg-[#16104B]"
                 >
                   Enregistrer l’événement
                 </button>
@@ -677,20 +682,20 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
           )}
 
           {!authToken && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-2xl border border-stone-200/90 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-sm font-semibold text-slate-900">
+                <div className="text-sm font-semibold text-stone-900">
                   Connectez-vous pour gérer vos lots de tickets et voir les entrées en direct
                 </div>
-                <p className="text-xs text-slate-600 mt-1">
+                <p className="text-xs text-stone-600 mt-1">
                   Vous pouvez aussi tester immédiatement l’onglet « Contrôleur Scan » avec le code{' '}
-                  <span className="font-mono font-semibold">SCAN2026</span>.
+                  <span className="font-mono font-semibold text-[#1F1863]">SCAN2026</span>.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shrink-0 min-h-[44px]"
+                className="rounded-xl bg-[#141126] px-4 py-2.5 text-xs font-semibold text-white shrink-0 min-h-[44px] hover:bg-[#1F1863] transition-colors"
               >
                 Se connecter / S’inscrire
               </button>
@@ -701,26 +706,26 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
             <>
               {/* Live KPI Row */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <div className="text-xs text-slate-500">Entrées validées</div>
+                <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
+                  <div className="text-xs text-stone-500">Entrées validées</div>
                   <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700 mt-1">
                     {usedCount}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <div className="text-xs text-slate-500">Tickets non utilisés</div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+                <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
+                  <div className="text-xs text-stone-500">Tickets non utilisés</div>
+                  <div className="text-2xl font-bold font-mono tabular-nums text-stone-900 mt-1">
                     {validCount}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <div className="text-xs text-slate-500">Places restantes</div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-indigo-800 mt-1">
+                <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
+                  <div className="text-xs text-stone-500">Places restantes</div>
+                  <div className="text-2xl font-bold font-mono tabular-nums text-[#1F1863] mt-1">
                     {Math.max(0, selectedEvent.maxCapacity - tickets.length)}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <div className="text-xs text-slate-500">Alertes / doubles scans</div>
+                <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
+                  <div className="text-xs text-stone-500">Alertes / doubles scans</div>
                   <div className="text-2xl font-bold font-mono tabular-nums text-rose-700 mt-1">
                     {alertsCount}
                   </div>
@@ -728,25 +733,25 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
               </div>
 
               {/* Event Metadata & Controller Code */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="text-xs text-slate-600 space-y-1">
+              <div className="rounded-2xl border border-stone-200/90 bg-white p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="text-xs text-stone-600 space-y-1">
                   <div>
-                    <span className="font-semibold text-slate-900">{selectedEvent.venue}</span> ·{' '}
+                    <span className="font-semibold text-stone-900">{selectedEvent.venue}</span> ·{' '}
                     {selectedEvent.date} à {selectedEvent.time}
                   </div>
                   <div>
                     Code contrôleur d’entrée :{' '}
-                    <span className="font-mono font-bold text-indigo-900">
+                    <span className="font-mono font-bold text-[#1F1863]">
                       {selectedEvent.controllerCode}
                     </span>{' '}
                     · Commission billetterie :{' '}
-                    <span className="font-mono">{selectedEvent.commissionRatePct}%</span>
+                    <span className="font-mono tabular-nums">{selectedEvent.commissionRatePct}%</span>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 min-h-[40px]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-50 min-h-[40px]"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Exporter CSV / Excel
@@ -754,17 +759,17 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
               </div>
 
               {/* Batch Ticket Generator */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-                <h3 className="text-sm font-semibold text-slate-900">
+              <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
+                <h3 className="text-sm font-semibold text-stone-900">
                   Génération en lot de tickets QR signés
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">Catégorie</label>
+                    <label className="block text-[11px] text-stone-500 mb-1">Catégorie</label>
                     <select
                       value={batchCategory}
                       onChange={(e) => setBatchCategory(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs min-h-[40px]"
+                      className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs min-h-[40px]"
                     >
                       {selectedEvent.categories.map((c) => (
                         <option key={c.id} value={c.name}>
@@ -774,21 +779,21 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">Quantité</label>
+                    <label className="block text-[11px] text-stone-500 mb-1">Quantité</label>
                     <input
                       type="number"
                       min={1}
                       max={100}
                       value={batchCount}
                       onChange={(e) => setBatchCount(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono min-h-[40px]"
+                      className="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs font-mono tabular-nums min-h-[40px]"
                     />
                   </div>
                   <div className="flex items-end">
                     <button
                       type="button"
                       onClick={handleGenerateBatch}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-800 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-900 min-h-[40px]"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F1863] px-4 py-2 text-xs font-semibold text-white hover:bg-[#16104B] min-h-[40px] transition-colors"
                     >
                       <Ticket className="w-4 h-4" />
                       Générer les tickets
@@ -800,18 +805,18 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                   placeholder="Noms des invités (optionnel, 1 nom par ligne)"
                   value={batchGuestNames}
                   onChange={(e) => setBatchGuestNames(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2.5 text-xs"
+                  className="w-full rounded-lg border border-stone-300 bg-[#FAF9F6] p-2.5 text-xs"
                 />
               </div>
 
               {/* Ticket List */}
-              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-                <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-slate-900">
+              <div className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden">
+                <div className="p-4 border-b border-stone-200/80 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-stone-900">
                     Tickets émis ({tickets.length})
                   </h3>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-stone-100">
                   {tickets.slice(0, 30).map((t) => (
                     <div
                       key={t.id}
@@ -819,16 +824,16 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-slate-900">{t.serial}</span>
+                          <span className="font-mono font-bold text-stone-900">{t.serial}</span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-indigo-800">{t.categoryName}</span>
+                          <span className="font-semibold text-[#1F1863]">{t.categoryName}</span>
                           <span aria-hidden="true">·</span>
                           <span
                             className={
                               t.status === 'valid'
                                 ? 'font-semibold text-emerald-700'
                                 : t.status === 'used'
-                                  ? 'font-semibold text-slate-500'
+                                  ? 'font-semibold text-stone-500'
                                   : 'font-semibold text-rose-700'
                             }
                           >
@@ -839,7 +844,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                                 : 'Annulé'}
                           </span>
                         </div>
-                        <div className="text-slate-600">
+                        <div className="text-stone-600">
                           {t.guestName} · Canal : {t.channel}
                         </div>
                       </div>
@@ -848,7 +853,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleShowQr(t)}
-                          className="rounded-lg border border-slate-200 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
+                          className="rounded-lg border border-stone-200 px-2.5 py-1.5 font-medium text-stone-700 hover:bg-stone-50"
                         >
                           Afficher QR
                         </button>
@@ -858,7 +863,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                             setSubView('scanner');
                             verifyTicket(t.qrPayload);
                           }}
-                          className="rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-900 hover:bg-indigo-100"
+                          className="rounded-lg bg-[#F3EFE6] px-2.5 py-1.5 font-semibold text-[#1F1863] hover:bg-stone-200/70"
                         >
                           Tester scan
                         </button>
@@ -878,7 +883,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                           <img
                             src={previewQrMap[t.id]}
                             alt={`QR ${t.serial}`}
-                            className="w-20 h-20 rounded border border-slate-200 bg-white p-1"
+                            className="w-20 h-20 rounded border border-stone-200 bg-white p-1"
                           />
                         </div>
                       )}
@@ -895,12 +900,12 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
       {subView === 'scanner' && (
         <div className="space-y-5">
           {/* Controller Connection & Offline Prep */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+          <div className="rounded-2xl border border-stone-200/90 bg-white p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-semibold text-slate-900">
+              <div className="text-sm font-semibold text-stone-900">
                 Poste de contrôle à l’entrée
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-stone-500">
                 {isOnline ? 'En ligne · Synchronisation temps réel' : 'Hors connexion · Cache local'}
               </div>
             </div>
@@ -911,19 +916,19 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                 placeholder="Code événement (ex: SCAN2026)"
                 value={accessCode}
                 onChange={(e) => setAccessCode(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs font-mono uppercase min-h-[44px]"
+                className="rounded-lg border border-stone-300 px-3 py-2.5 text-xs font-mono uppercase min-h-[44px]"
               />
               <input
                 type="text"
                 placeholder="Nom du contrôleur"
                 value={controllerName}
                 onChange={(e) => setControllerName(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs min-h-[44px]"
+                className="rounded-lg border border-stone-300 px-3 py-2.5 text-xs min-h-[44px]"
               />
               <button
                 type="button"
                 onClick={handleConnectController}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800 min-h-[44px]"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#141126] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1F1863] min-h-[44px] transition-colors"
               >
                 <CloudOff className="w-4 h-4" />
                 Télécharger la liste hors ligne
@@ -931,17 +936,17 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
             </div>
 
             {offlineTickets.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 border border-slate-200 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F6F3EC] p-3 border border-stone-200 text-xs">
                 <span>
                   Base locale prête :{' '}
-                  <strong className="font-mono">{offlineTickets.length}</strong> tickets
+                  <strong className="font-mono tabular-nums">{offlineTickets.length}</strong> tickets
                   {offlineEvent ? ` (${offlineEvent.title})` : ''}
                 </span>
                 {offlineQueue.length > 0 && isOnline && (
                   <button
                     type="button"
                     onClick={handleSyncOfflineQueue}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-800 px-3 py-1.5 font-semibold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1F1863] px-3 py-1.5 font-semibold text-white"
                   >
                     <UploadCloud className="w-3.5 h-3.5" />
                     Synchroniser ({offlineQueue.length})
@@ -988,9 +993,9 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
 
           {/* Camera & Manual Scan Input */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+            <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900">Scanner avec la caméra</h3>
+                <h3 className="text-sm font-semibold text-stone-900">Scanner avec la caméra</h3>
                 {cameraActive ? (
                   <button
                     type="button"
@@ -1003,7 +1008,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                   <button
                     type="button"
                     onClick={startCamera}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-800 px-4 py-2.5 text-xs font-semibold text-white min-h-[44px]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1863] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#16104B] min-h-[44px] transition-colors"
                   >
                     <Camera className="w-4 h-4" />
                     Activer caméra
@@ -1011,12 +1016,12 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                 )}
               </div>
 
-              <div className="relative rounded-xl bg-slate-950 aspect-[4/3] overflow-hidden flex items-center justify-center">
+              <div className="relative rounded-xl bg-[#141126] aspect-[4/3] overflow-hidden flex items-center justify-center border border-stone-800">
                 {cameraActive ? (
                   <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
                 ) : (
-                  <div className="text-center p-6 text-slate-400 space-y-2">
-                    <QrCode className="w-10 h-10 mx-auto text-slate-500" />
+                  <div className="text-center p-6 text-stone-400 space-y-2">
+                    <QrCode className="w-10 h-10 mx-auto text-[#D99B26]/80" />
                     <p className="text-xs">
                       Pointez la caméra du téléphone vers le QR code du ticket.
                     </p>
@@ -1026,8 +1031,8 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-              <h3 className="text-sm font-semibold text-slate-900">
+            <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-stone-900">
                 Vérification par numéro de série ou QR chiffré
               </h3>
               <form
@@ -1042,23 +1047,23 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                   placeholder="Ex: KRT-2026-0001 ou KRT1...."
                   value={manualInput}
                   onChange={(e) => setManualInput(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-xs font-mono min-h-[44px]"
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-3 text-xs font-mono min-h-[44px]"
                 />
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-slate-900 py-3 text-xs font-semibold text-white hover:bg-indigo-800 min-h-[44px]"
+                  className="w-full rounded-xl bg-[#141126] py-3 text-xs font-semibold text-white hover:bg-[#1F1863] min-h-[44px] transition-colors"
                 >
                   Valider l’entrée
                 </button>
               </form>
 
-              <div className="border-t border-slate-100 pt-4 space-y-2">
-                <div className="text-xs font-medium text-slate-600">Tests rapides anti-fraude :</div>
+              <div className="border-t border-stone-100 pt-4 space-y-2">
+                <div className="text-xs font-medium text-stone-600">Tests rapides anti-fraude :</div>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => verifyTicket('KRT-2026-0001')}
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-mono text-slate-700 hover:bg-slate-50"
+                    className="rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-mono text-stone-700 hover:bg-stone-50"
                   >
                     Valider KRT-2026-0001
                   </button>
@@ -1075,7 +1080,7 @@ export const EventsAndScanView: React.FC<EventsAndScanViewProps> = ({
                     onClick={() => {
                       if (offlineEvent) handleConnectController();
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-700 hover:bg-stone-50"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     Actualiser liste

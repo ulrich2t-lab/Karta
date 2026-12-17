@@ -458,12 +458,12 @@ export const EditorView: React.FC<EditorViewProps> = ({
     <div className="space-y-6 pb-16">
       {/* Guided First-Time Tutorial */}
       {showTutorial && (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-stone-200 bg-[#F3EFE6] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="text-sm font-semibold text-indigo-950">
+            <div className="text-sm font-semibold text-stone-950">
               Guide rapide en 3 étapes
             </div>
-            <p className="text-xs text-indigo-900/80">
+            <p className="text-xs text-stone-700">
               1. Touchez un texte sur la carte pour le modifier · 2. Ajustez la langue, les
               couleurs et le format · 3. Téléchargez pour WhatsApp ou en PDF 300 DPI.
             </p>
@@ -478,7 +478,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
                 // ignore
               }
             }}
-            className="rounded-lg bg-indigo-800 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 min-h-[40px]"
+            className="rounded-lg bg-[#1F1863] px-4 py-2 text-xs font-semibold text-white hover:bg-[#16104B] whitespace-nowrap shrink-0 min-h-[40px]"
           >
             Fermer le guide
           </button>
@@ -486,16 +486,16 @@ export const EditorView: React.FC<EditorViewProps> = ({
       )}
 
       {/* Editor Top Toolbar */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl border border-stone-200/90 bg-white p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <input
             aria-label="Titre du projet"
             type="text"
             value={project.title}
             onChange={(e) => commitChange((p) => ({ ...p, title: e.target.value }))}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900 w-44 sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+            className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-950 w-44 sm:w-64 focus:outline-none focus:ring-2 focus:ring-[#1F1863]"
           />
-          <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap">
+          <span className="hidden md:inline text-xs text-stone-500 whitespace-nowrap">
             Sauvegarde locale active
           </span>
         </div>
@@ -506,7 +506,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
             onClick={handleUndo}
             disabled={history.length === 0}
             title="Annuler"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 min-h-[40px]"
+            className="inline-flex items-center justify-center rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40 min-h-[40px]"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -515,7 +515,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
             onClick={handleRedo}
             disabled={future.length === 0}
             title="Refaire"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 min-h-[40px]"
+            className="inline-flex items-center justify-center rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40 min-h-[40px]"
           >
             <Redo2 className="w-4 h-4" />
           </button>
@@ -525,7 +525,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
               onDuplicateProject(project);
               setStatusNotice('Projet dupliqué dans un nouveau brouillon.');
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 min-h-[40px] whitespace-nowrap shrink-0"
           >
             <Copy className="w-3.5 h-3.5" />
             Dupliquer
@@ -533,7 +533,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('export')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#231B6B]/30 bg-indigo-50/70 px-3 py-2 text-xs font-semibold text-[#231B6B] hover:bg-indigo-100 min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#1F1863]/25 bg-indigo-50/70 px-3 py-2 text-xs font-semibold text-[#1F1863] hover:bg-indigo-100 min-h-[40px] whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
             Télécharger
@@ -541,7 +541,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
           <button
             type="button"
             onClick={handleSaveCloud}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-800 transition-colors min-h-[40px]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1F1863] transition-colors min-h-[40px] whitespace-nowrap shrink-0"
           >
             <Save className="w-3.5 h-3.5" />
             {authToken ? 'Enregistrer' : 'Sauvegarder (Compte)'}
@@ -568,17 +568,17 @@ export const EditorView: React.FC<EditorViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Preview Stage */}
         <div className="lg:col-span-6 space-y-3 lg:sticky lg:top-20">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+          <div className="rounded-2xl border border-stone-200/90 bg-white p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs">
-              <div className="font-mono text-slate-600 tabular-nums">
+              <div className="font-mono text-stone-600 tabular-nums">
                 {project.widthCm} × {project.heightCm} cm · 300 DPI
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setShowGuides((v) => !v)}
-                  className={`rounded-md px-2.5 py-1.5 font-medium transition-colors ${
-                    showGuides ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+                  className={`rounded-md px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    showGuides ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'
                   }`}
                 >
                   Repères 3mm
@@ -586,8 +586,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCmykPreview((v) => !v)}
-                  className={`rounded-md px-2.5 py-1.5 font-medium transition-colors ${
-                    cmykPreview ? 'bg-amber-700 text-white' : 'bg-slate-100 text-slate-700'
+                  className={`rounded-md px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    cmykPreview ? 'bg-amber-700 text-white' : 'bg-stone-100 text-stone-700'
                   }`}
                 >
                   Aperçu CMJN
@@ -596,7 +596,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
                   aria-label="Mode d'aperçu"
                   value={mockupMode}
                   onChange={(e) => setMockupMode(e.target.value as 'none' | 'table' | 'hand')}
-                  className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-800"
+                  className="rounded-md border border-stone-200 bg-stone-50 px-2 py-1.5 text-xs font-medium text-stone-800"
                 >
                   <option value="none">Vue édition</option>
                   <option value="table">Carte posée</option>
@@ -605,27 +605,33 @@ export const EditorView: React.FC<EditorViewProps> = ({
               </div>
             </div>
 
-            <div className="mx-auto max-w-[420px]">
-              <DesignPreviewCard
-                widthCm={project.widthCm}
-                heightCm={project.heightCm}
-                language={project.language}
-                palette={project.palette}
-                elements={project.elements}
-                selectedElementId={mockupMode === 'none' ? selectedId : null}
-                onSelectElement={(id) => {
-                  setSelectedId(id);
-                  setActiveTab('contenu');
-                }}
-                showGuides={showGuides && mockupMode === 'none'}
-                showWatermark={!isPaidPro}
-                cmykPreview={cmykPreview}
-                realisticMockup={mockupMode}
-              />
+            <div className="relative rounded-xl bg-atelier-stage p-4 sm:p-6">
+              <span className="pointer-events-none absolute top-2.5 left-2.5 w-3 h-3 border-t border-l border-stone-400/70" />
+              <span className="pointer-events-none absolute top-2.5 right-2.5 w-3 h-3 border-t border-r border-stone-400/70" />
+              <span className="pointer-events-none absolute bottom-2.5 left-2.5 w-3 h-3 border-b border-l border-stone-400/70" />
+              <span className="pointer-events-none absolute bottom-2.5 right-2.5 w-3 h-3 border-b border-r border-stone-400/70" />
+              <div className="mx-auto max-w-[400px]">
+                <DesignPreviewCard
+                  widthCm={project.widthCm}
+                  heightCm={project.heightCm}
+                  language={project.language}
+                  palette={project.palette}
+                  elements={project.elements}
+                  selectedElementId={mockupMode === 'none' ? selectedId : null}
+                  onSelectElement={(id) => {
+                    setSelectedId(id);
+                    setActiveTab('contenu');
+                  }}
+                  showGuides={showGuides && mockupMode === 'none'}
+                  showWatermark={!isPaidPro}
+                  cmykPreview={cmykPreview}
+                  realisticMockup={mockupMode}
+                />
+              </div>
             </div>
 
             {showGuides && mockupMode === 'none' && (
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-500">
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-[11px] text-stone-500">
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block w-3 h-0.5 border-t border-dashed border-rose-500" />
                   Coupe & fond perdu (3 mm)
@@ -642,7 +648,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
         {/* Control Tabs */}
         <div className="lg:col-span-6 space-y-4">
           {/* Segmented Navigation */}
-          <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-200/70 p-1">
+          <div className="grid grid-cols-4 gap-1 rounded-xl bg-stone-200/70 p-1">
             {(
               [
                 { id: 'contenu', label: 'Textes', Icon: Type },
@@ -657,8 +663,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
                 onClick={() => setActiveTab(id)}
                 className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 px-2 text-xs font-semibold transition-colors min-h-[44px] ${
                   activeTab === id
-                    ? 'bg-white text-indigo-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-[#1F1863] shadow-sm'
+                    : 'text-stone-600 hover:text-stone-950'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />

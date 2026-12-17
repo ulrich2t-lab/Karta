@@ -36,13 +36,23 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #312E81;
+    outline: 2px solid #1F1863;
     outline-offset: 2px;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.bg-atelier-stage {
+  background-color: #F3EFE6;
+  background-image: radial-gradient(rgba(28, 25, 23, 0.065) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.ease-atelier {
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .pb-safe {
