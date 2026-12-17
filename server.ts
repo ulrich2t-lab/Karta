@@ -39,15 +39,15 @@ const DATA_DIR = process.env.VERCEL
   : path.resolve(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'karta-db.json');
 
-const SESSION_SECRET =
+const ENV_SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
     ? process.env.SESSION_SECRET
-    : crypto.randomBytes(32).toString('hex');
+    : '';
 
-const TICKET_SECRET =
+const ENV_TICKET_SECRET =
   process.env.TICKET_SIGNING_SECRET && process.env.TICKET_SIGNING_SECRET.length >= 16
     ? process.env.TICKET_SIGNING_SECRET
-    : crypto.randomBytes(32).toString('hex');
+    : '';
 
 interface StoredUser extends UserAccount {
   passwordHash: string;
@@ -55,6 +55,8 @@ interface StoredUser extends UserAccount {
 
 interface DatabaseSchema {
   adminCredentialHash: string | null;
+  sessionSecret?: string;
+  ticketSecret?: string;
   users: StoredUser[];
   templates: TemplateItem[];
   projects: DesignProject[];
@@ -94,7 +96,7 @@ function signTicketPayload(ticketId: string, eventId: string, nonce: string): {
 } {
   const body = `${ticketId}.${eventId}.${nonce}`;
   const sig = crypto
-    .createHmac('sha256', TICKET_SECRET)
+    .createHmac('sha256', getTicketSecret())
     .update(body)
     .digest('hex')
     .slice(0, 20);
@@ -116,7 +118,7 @@ function verifyTicketSignature(qrPayload: string): {
   const [, ticketId, eventId, nonce, sig] = parts;
   if (!ticketId || !eventId || !nonce || !sig) return { validFormat: false };
   const expectedSig = crypto
-    .createHmac('sha256', TICKET_SECRET)
+    .createHmac('sha256', getTicketSecret())
     .update(`${ticketId}.${eventId}.${nonce}`)
     .digest('hex')
     .slice(0, 20);
@@ -142,7 +144,7 @@ function issueBearerToken(payload: Omit<TokenPayload, 'exp'>): string {
   };
   const encoded = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
   const sig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encoded)
     .digest('base64url');
   return `${encoded}.${sig}`;
@@ -153,7 +155,7 @@ function verifyBearerToken(token: string): TokenPayload | null {
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encoded)
     .digest('base64url');
   const sigBuf = Buffer.from(sig);
@@ -414,6 +416,33 @@ function saveDb(db: DatabaseSchema): void {
 }
 
 let db: DatabaseSchema = loadDb();
+
+if (!db.sessionSecret || db.sessionSecret.length < 32) {
+  db.sessionSecret = crypto.randomBytes(32).toString('hex');
+  saveDb(db);
+}
+if (!db.ticketSecret || db.ticketSecret.length < 32) {
+  db.ticketSecret = crypto.randomBytes(32).toString('hex');
+  saveDb(db);
+}
+
+function getSessionSecret(): string {
+  if (ENV_SESSION_SECRET) return ENV_SESSION_SECRET;
+  if (!db.sessionSecret) {
+    db.sessionSecret = crypto.randomBytes(32).toString('hex');
+    saveDb(db);
+  }
+  return db.sessionSecret;
+}
+
+function getTicketSecret(): string {
+  if (ENV_TICKET_SECRET) return ENV_TICKET_SECRET;
+  if (!db.ticketSecret) {
+    db.ticketSecret = crypto.randomBytes(32).toString('hex');
+    saveDb(db);
+  }
+  return db.ticketSecret;
+}
 
 // Invalid scan rate limiter (per IP + eventId)
 const invalidScanAttempts = new Map<string, { count: number; resetAt: number }>();

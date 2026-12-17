@@ -54,6 +54,12 @@ interface EditorViewProps {
 }
 
 type EditorTab = 'contenu' | 'style' | 'export' | 'invites';
+const VALID_EDITOR_TABS: ReadonlySet<EditorTab> = new Set([
+  'contenu',
+  'style',
+  'export',
+  'invites',
+]);
 
 export const EditorView: React.FC<EditorViewProps> = ({
   project,
@@ -67,7 +73,22 @@ export const EditorView: React.FC<EditorViewProps> = ({
   onOpenAuth,
   onOpenPublicPreview,
 }) => {
-  const [activeTab, setActiveTab] = useState<EditorTab>('contenu');
+  const [activeTab, setActiveTab] = useState<EditorTab>(() => {
+    try {
+      const saved = localStorage.getItem('karta_editor_tab') as EditorTab | null;
+      if (saved && VALID_EDITOR_TABS.has(saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return 'contenu';
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('karta_editor_tab', activeTab);
+    } catch {
+      // ignore
+    }
+  }, [activeTab]);
   const [selectedId, setSelectedId] = useState<string | null>(
     project.elements[0]?.id ?? null
   );

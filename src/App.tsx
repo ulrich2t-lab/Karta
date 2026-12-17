@@ -44,8 +44,31 @@ type AppTab =
   | 'workspace'
   | 'help';
 
+const VALID_TABS: ReadonlySet<AppTab> = new Set([
+  'catalog',
+  'editor',
+  'events',
+  'print',
+  'pricing',
+  'workspace',
+  'help',
+]);
+
+const AUTH_TOKEN_KEY = 'karta_auth_token';
+const AUTH_USER_KEY = 'karta_auth_user';
+const ACTIVE_TAB_KEY = 'karta_active_tab';
+const SAVED_PROJECTS_CACHE_KEY = 'karta_saved_projects_cache';
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('catalog');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_TAB_KEY) as AppTab | null;
+      if (saved && VALID_TABS.has(saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return 'catalog';
+  });
   const [templates, setTemplates] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
   const [pricing, setPricing] = useState<PricingConfig>({
     proEventXof: 2500,
@@ -65,10 +88,30 @@ export default function App() {
     qrDataUrl?: string;
   } | null>(null);
 
-  // Auth token kept strictly in JS memory
-  const [authToken, setAuthToken] = useState<string | null>(null);
-  const [user, setUser] = useState<UserAccount | null>(null);
-  const [savedProjects, setSavedProjects] = useState<DesignProject[]>([]);
+  // Persisted session token & user profile across page refreshes
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(AUTH_TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [user, setUser] = useState<UserAccount | null>(() => {
+    try {
+      const raw = localStorage.getItem(AUTH_USER_KEY);
+      return raw ? (JSON.parse(raw) as UserAccount) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [savedProjects, setSavedProjects] = useState<DesignProject[]>(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_PROJECTS_CACHE_KEY);
+      return raw ? (JSON.parse(raw) as DesignProject[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [orders, setOrders] = useState<PrintOrder[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
 
@@ -135,6 +178,30 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_TAB_KEY, activeTab);
+    } catch {
+      // ignore
+    }
+  }, [activeTab]);
+
+  const handleLogout = useCallback(() => {
+    setAuthToken(null);
+    setUser(null);
+    setAdminPortalRequested(false);
+    setSavedProjects([]);
+    setOrders([]);
+    setPayments([]);
+    try {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      localStorage.removeItem(AUTH_USER_KEY);
+      localStorage.removeItem(SAVED_PROJECTS_CACHE_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const fetchBootstrap = useCallback(async () => {
     try {
       const resp = await fetch('/api/bootstrap', {
@@ -149,11 +216,21 @@ export default function App() {
       if (typeof data.fedapayConfigured === 'boolean') {
         setFedapayConfigured(data.fedapayConfigured);
       }
-      if (data.user) setUser(data.user);
+      if (data.user) {
+        setUser(data.user);
+        try {
+          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
+        } catch {
+          // ignore
+        }
+      } else if (authToken) {
+        // Server no longer recognizes the stored session token
+        handleLogout();
+      }
     } catch {
-      // offline fallback uses initial bundled templates
+      // offline fallback uses initial bundled templates & cached user
     }
-  }, [authToken]);
+  }, [authToken, handleLogout]);
 
   useEffect(() => {
     fetchBootstrap();
@@ -229,7 +306,13 @@ export default function App() {
       ]);
       if (pResp.ok) {
         const d = await pResp.json();
-        setSavedProjects(d.projects ?? []);
+        const projectsList = d.projects ?? [];
+        setSavedProjects(projectsList);
+        try {
+          localStorage.setItem(SAVED_PROJECTS_CACHE_KEY, JSON.stringify(projectsList));
+        } catch {
+          // ignore
+        }
       }
       if (oResp.ok) {
         const d = await oResp.json();
@@ -244,19 +327,22 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    if (authToken) {
+      loadAccountData(authToken);
+    }
+  }, [authToken, loadAccountData]);
+
   const handleAuthSuccess = (token: string, nextUser: UserAccount) => {
     setAuthToken(token);
     setUser(nextUser);
+    try {
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(nextUser));
+    } catch {
+      // ignore
+    }
     loadAccountData(token);
-  };
-
-  const handleLogout = () => {
-    setAuthToken(null);
-    setUser(null);
-    setAdminPortalRequested(false);
-    setSavedProjects([]);
-    setOrders([]);
-    setPayments([]);
   };
 
   const handleSelectTemplate = (tpl: TemplateItem) => {
@@ -486,7 +572,14 @@ export default function App() {
             fedapayConfigured={fedapayConfigured}
             onOpenAuth={() => setActiveTab('workspace')}
             onPlanActivated={(updatedUser, payment) => {
-              if (updatedUser) setUser(updatedUser);
+              if (updatedUser) {
+                setUser(updatedUser);
+                try {
+                  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(updatedUser));
+                } catch {
+                  // ignore
+                }
+              }
               setPayments((prev) => [payment, ...prev]);
             }}
           />
