@@ -43,7 +43,7 @@ const ENTERTAINMENT_SHOWCASES: Array<{
   {
     id: 'show_concert',
     occasion: 'concert_gala',
-    templateId: 'tpl_ticket_concert_vip',
+    templateId: 'tpl_ticket_souche_concert',
     kicker: 'Scène Live',
     title: 'Concerts & Galas VIP',
     meta: 'Pass souche · QR anti-fraude',
@@ -325,7 +325,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   </div>
                   <div className="font-mono text-[11px] text-stone-500 tabular-nums mt-0.5">
                     {showcaseDims.w} × {showcaseDims.h} cm · 300 DPI ·{' '}
-                    {activeShowcase.tpl.tier === 'premium' ? 'Pro' : 'Gratuit'}
+                    {activeShowcase.tpl.tier === 'premium' ? 'Pro (Offert)' : 'Gratuit'}
                   </div>
                 </div>
                 <button
@@ -645,9 +645,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               onChange={(e) => setTierFilter(e.target.value as 'all' | 'gratuit' | 'premium')}
               className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-medium text-stone-800 min-h-[44px]"
             >
-              <option value="all">Gratuit & Premium</option>
-              <option value="gratuit">Gratuit uniquement</option>
-              <option value="premium">Premium uniquement</option>
+              <option value="all">Tous (Gratuit &amp; Pro offert)</option>
+              <option value="gratuit">Gratuit</option>
+              <option value="premium">Modèles Pro (0 FCFA en test)</option>
             </select>
           </div>
         </div>
@@ -728,7 +728,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                               : 'font-semibold text-emerald-700'
                           }
                         >
-                          {tpl.tier === 'premium' ? 'Pro' : 'Gratuit'}
+                          {tpl.tier === 'premium' ? 'Pro · Offert' : 'Gratuit'}
                         </span>
                       </div>
                     </div>

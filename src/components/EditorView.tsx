@@ -122,7 +122,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
   const [csvImportText, setCsvImportText] = useState('');
   const [showCsvImport, setShowCsvImport] = useState(false);
 
-  const isPaidPro = user?.plan === 'pro' || user?.plan === 'mega_pro' || user?.role === 'admin';
+  // Test phase: keep all Pro export options unlocked (0 FCFA) so users can test Karta Service freely
+  const isPaidPro = true;
 
   useEffect(() => {
     return () => {
@@ -1147,22 +1148,19 @@ export const EditorView: React.FC<EditorViewProps> = ({
 
               {/* Export Actions */}
               <div className="border-t border-slate-100 pt-4 space-y-3">
-                {!isPaidPro && (
-                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="text-xs text-indigo-950">
-                      <span className="font-semibold">Offre Gratuite :</span> téléchargement PNG,
-                      JPG et PDF inclus (avec filigrane Karta Service). Passez à{' '}
-                      <strong>Pro</strong> pour exporter sans filigrane.
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onOpenPricing}
-                      className="rounded-lg bg-[#231B6B] px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 min-h-[40px]"
-                    >
-                      Débloquer Pro
-                    </button>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-emerald-950">
+                    <span className="font-semibold">Accès Pro offert (Test gratuit) :</span> exports
+                    PNG, JPG et PDF 300 DPI sans filigrane débloqués pour tester Karta Service.
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={onOpenPricing}
+                    className="rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/70 whitespace-nowrap shrink-0 min-h-[40px]"
+                  >
+                    Voir les offres
+                  </button>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button

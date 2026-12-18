@@ -38,11 +38,11 @@ interface PricingViewProps {
 const ENTERTAINMENT_OFFER_PACKS = [
   {
     id: 'pack_concert',
-    templateId: 'tpl_ticket_concert_vip',
+    templateId: 'tpl_ticket_souche_concert',
     kicker: 'Concert & Gala',
     title: 'Pack Concert & Scène Live',
     desc: 'Tickets à souche VIP, carré Or & contrôle QR rapide aux portes.',
-    recommended: 'Mega Pro · 7 500 FCFA',
+    recommended: 'Mega Pro · Offert (0 FCFA)',
     image: '/src/assets/images/concert_stage_showcase_1797582838086.jpg',
     alt: 'Scène de concert live et soirée gala éclairée',
   },
@@ -52,7 +52,7 @@ const ENTERTAINMENT_OFFER_PACKS = [
     kicker: 'Festival & Show',
     title: 'Pack Festival & Plein Air',
     desc: 'Vente de billets Mobile Money, quotas par catégorie & scan multi-contrôleurs.',
-    recommended: 'Mega Pro · 7 500 FCFA',
+    recommended: 'Mega Pro · Offert (0 FCFA)',
     image: '/src/assets/images/festival_night_vip_1797582838548.jpg',
     alt: 'Festival de musique en plein air au coucher du soleil',
   },
@@ -62,7 +62,7 @@ const ENTERTAINMENT_OFFER_PACKS = [
     kicker: 'E-Sport & Gaming',
     title: 'Pack Tournoi & Arena Cup',
     desc: 'Affiches carrées pour réseaux sociaux, pass joueurs & spectateurs.',
-    recommended: 'Gratuit ou Pro',
+    recommended: 'Gratuit · 0 FCFA',
     image: '/src/assets/images/gaming_esport_arena_1797582840990.jpg',
     alt: 'Tournoi gaming et scène e-sport',
   },
@@ -72,7 +72,7 @@ const ENTERTAINMENT_OFFER_PACKS = [
     kicker: 'Cinéma, Humour & Club',
     title: 'Pack Stand-Up, Ciné & Club',
     desc: 'Cartons avant-première dorés, soirées DJ rooftop & réservations VIP.',
-    recommended: 'Pro · 2 500 FCFA',
+    recommended: 'Pro · Offert (0 FCFA)',
     image: '/src/assets/images/cinema_comedy_premiere_1797582839083.jpg',
     alt: 'Salle de cinéma et spectacle stand-up au velours chaleureux',
   },
@@ -203,6 +203,41 @@ export const PricingView: React.FC<PricingViewProps> = ({
     }
   };
 
+  const handleActivateFreeTest = async (target: 'pro' | 'mega_pro') => {
+    if (!authToken) {
+      onOpenAuth();
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      const resp = await fetch('/api/payments/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          planTarget: target,
+          cadence,
+          provider: 'carte',
+          phoneOrLast4: 'Accès Test',
+          freeTest: true,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setError(data.error ?? 'Impossible d’activer l’accès test.');
+        return;
+      }
+      setReceipt(data.payment);
+      setCheckoutTarget(null);
+      onPlanActivated(data.user, data.payment);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="space-y-10 pb-16">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/80 pb-6">
@@ -242,17 +277,51 @@ export const PricingView: React.FC<PricingViewProps> = ({
         </div>
       </div>
 
+      {/* Free Test Phase Banner */}
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="text-xs font-bold text-emerald-950">
+            Phase de test ouverte · Options Pro et Mega Pro non payantes (0 FCFA)
+          </div>
+          <p className="text-xs text-emerald-900">
+            Profitez gratuitement de tous les modèles premium, des exports HD 300 DPI sans filigrane
+            et de la billetterie QR pour tester Karta Service librement pour le moment.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenTemplate && (
+            <button
+              type="button"
+              onClick={() => onOpenTemplate('tpl_festival_afrobeats_vip')}
+              className="rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors min-h-[40px] whitespace-nowrap shrink-0"
+            >
+              Tester un modèle Pro
+            </button>
+          )}
+          {onOpenEvents && (
+            <button
+              type="button"
+              onClick={onOpenEvents}
+              className="rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/60 transition-colors min-h-[40px] whitespace-nowrap shrink-0"
+            >
+              Tester la billetterie QR
+            </button>
+          )}
+        </div>
+      </div>
+
       {receipt && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
             <div className="text-xs text-emerald-950 space-y-1">
               <div className="font-bold text-sm">
-                Paiement confirmé · Facture {receipt.invoiceNumber}
+                {receipt.amountXof === 0
+                  ? `Accès Test activé · Réf. ${receipt.invoiceNumber}`
+                  : `Paiement confirmé · Facture ${receipt.invoiceNumber}`}
               </div>
               <div>
-                {receipt.label} · {receipt.amountXof.toLocaleString('fr-FR')} FCFA via{' '}
-                {receipt.provider.replace('_', ' ')}
+                {receipt.label} · {receipt.amountXof.toLocaleString('fr-FR')} FCFA
               </div>
             </div>
           </div>
@@ -316,11 +385,15 @@ export const PricingView: React.FC<PricingViewProps> = ({
               Soirées DJ, Cinéma, Stand-Up &amp; Galas
             </div>
             <h3 className="text-xl font-bold text-stone-900">Pass Spectacle &amp; Club Pro</h3>
-            <div className="font-mono text-2xl font-bold text-stone-900 tabular-nums">
-              {proPrice.toLocaleString('fr-FR')} FCFA
-              <span className="text-xs font-sans font-normal text-stone-500">
-                {' '}
-                / {cadence === 'event' ? 'événement' : 'mois'}
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <span className="font-mono text-2xl font-bold text-emerald-700 tabular-nums">
+                0 FCFA
+              </span>
+              <span className="font-mono text-sm text-stone-400 line-through tabular-nums">
+                {proPrice.toLocaleString('fr-FR')} FCFA
+              </span>
+              <span className="text-xs font-semibold text-emerald-700">
+                · Offert pour tester
               </span>
             </div>
             <ul className="space-y-2 text-xs text-stone-600 pt-2">
@@ -340,13 +413,15 @@ export const PricingView: React.FC<PricingViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => {
-              if (!authToken) onOpenAuth();
-              else setCheckoutTarget('pro');
-            }}
-            className="w-full rounded-xl bg-[#1F1863] py-3 text-xs font-semibold text-white hover:bg-[#16104B] transition-colors min-h-[44px]"
+            disabled={submitting}
+            onClick={() => handleActivateFreeTest('pro')}
+            className="w-full rounded-xl bg-[#1F1863] py-3 text-xs font-semibold text-white hover:bg-[#16104B] transition-colors min-h-[44px] disabled:opacity-60"
           >
-            {user?.plan === 'pro' ? 'Offre Pro active' : 'Activer le Pass Pro'}
+            {user?.plan === 'pro' || user?.plan === 'mega_pro'
+              ? 'Pass Pro actif (0 FCFA)'
+              : authToken
+                ? 'Activer gratuitement (0 FCFA)'
+                : 'Se connecter & activer gratuitement'}
           </button>
         </div>
 
@@ -358,11 +433,15 @@ export const PricingView: React.FC<PricingViewProps> = ({
             <h3 className="text-xl font-bold tracking-[0.01em]">
               Pass Festival &amp; Billetterie Mega Pro
             </h3>
-            <div className="font-mono text-2xl font-bold tabular-nums">
-              {megaPrice.toLocaleString('fr-FR')} FCFA
-              <span className="text-xs font-sans font-normal text-stone-400">
-                {' '}
-                / {cadence === 'event' ? 'événement' : 'mois'}
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <span className="font-mono text-2xl font-bold text-[#E8B24A] tabular-nums">
+                0 FCFA
+              </span>
+              <span className="font-mono text-sm text-stone-400 line-through tabular-nums">
+                {megaPrice.toLocaleString('fr-FR')} FCFA
+              </span>
+              <span className="text-xs font-semibold text-[#E8B24A]">
+                · Offert pour tester
               </span>
             </div>
             <ul className="space-y-2 text-xs text-stone-300 pt-2">
@@ -382,13 +461,15 @@ export const PricingView: React.FC<PricingViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => {
-              if (!authToken) onOpenAuth();
-              else setCheckoutTarget('mega_pro');
-            }}
-            className="w-full rounded-xl bg-[#D99B26] py-3 text-xs font-semibold text-stone-950 hover:bg-[#E8B24A] transition-colors min-h-[44px]"
+            disabled={submitting}
+            onClick={() => handleActivateFreeTest('mega_pro')}
+            className="w-full rounded-xl bg-[#D99B26] py-3 text-xs font-semibold text-stone-950 hover:bg-[#E8B24A] transition-colors min-h-[44px] disabled:opacity-60"
           >
-            {user?.plan === 'mega_pro' ? 'Offre Mega Pro active' : 'Activer Mega Pro'}
+            {user?.plan === 'mega_pro'
+              ? 'Mega Pro actif (0 FCFA)'
+              : authToken
+                ? 'Activer Mega Pro gratuitement (0 FCFA)'
+                : 'Se connecter & activer gratuitement'}
           </button>
         </div>
       </div>

@@ -139,13 +139,28 @@ interface TokenPayload {
   uid: string;
   role: UserRole;
   name: string;
+  contact?: string;
+  plan?: PlanTier;
+  createdAt?: string;
   exp: number;
+}
+
+function deriveRuntimeSecret(purpose: 'session' | 'ticket'): string {
+  const seed =
+    process.env.SESSION_SECRET ||
+    process.env.TICKET_SIGNING_SECRET ||
+    process.env.VERCEL_PROJECT_ID ||
+    process.env.VERCEL_GIT_REPO_ID ||
+    process.env.VERCEL_URL ||
+    process.env.APP_URL ||
+    'karta-service-runtime-seed-2026';
+  return crypto.createHmac('sha256', seed).update(`karta:${purpose}`).digest('hex');
 }
 
 function issueBearerToken(payload: Omit<TokenPayload, 'exp'>): string {
   const fullPayload: TokenPayload = {
     ...payload,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 30,
   };
   const encoded = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
   const sig = crypto
@@ -181,9 +196,9 @@ function createInitialDb(existingTicketSecret?: string): DatabaseSchema {
   const now = new Date().toISOString();
   const demoEventId = 'evt_nuit_sahel';
   const demoProjectId = 'prj_mariage_amina';
-  const initialSessionSecret = ENV_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+  const initialSessionSecret = ENV_SESSION_SECRET || deriveRuntimeSecret('session');
   const initialTicketSecret =
-    existingTicketSecret || ENV_TICKET_SECRET || crypto.randomBytes(32).toString('hex');
+    existingTicketSecret || ENV_TICKET_SECRET || deriveRuntimeSecret('ticket');
 
   const demoTickets: SecureTicket[] = [
     { name: 'Fatima Zahra', cat: 'VIP', price: 15000, phone: '+227 90 11 22 33' },
@@ -504,8 +519,9 @@ if (!db.ticketSecret || db.ticketSecret.length < 32) {
 
 function getSessionSecret(): string {
   if (ENV_SESSION_SECRET) return ENV_SESSION_SECRET;
+  if (process.env.VERCEL) return deriveRuntimeSecret('session');
   if (!db.sessionSecret) {
-    db.sessionSecret = crypto.randomBytes(32).toString('hex');
+    db.sessionSecret = deriveRuntimeSecret('session');
     saveDb(db);
   }
   return db.sessionSecret;
@@ -513,8 +529,9 @@ function getSessionSecret(): string {
 
 function getTicketSecret(): string {
   if (ENV_TICKET_SECRET) return ENV_TICKET_SECRET;
+  if (process.env.VERCEL) return deriveRuntimeSecret('ticket');
   if (!db.ticketSecret) {
-    db.ticketSecret = crypto.randomBytes(32).toString('hex');
+    db.ticketSecret = deriveRuntimeSecret('ticket');
     saveDb(db);
   }
   return db.ticketSecret;
@@ -551,6 +568,23 @@ function optionalAuth(req: AuthedRequest, _res: Response, next: NextFunction): v
   if (header && header.startsWith('Bearer ')) {
     const token = header.slice(7).trim();
     req.auth = verifyBearerToken(token);
+    if (req.auth && req.auth.uid !== 'admin_root') {
+      const existing = db.users.find((u) => u.id === req.auth!.uid);
+      if (!existing) {
+        const rehydrated: StoredUser = {
+          id: req.auth.uid,
+          name: req.auth.name || 'Utilisateur Karta',
+          contact: req.auth.contact || req.auth.name || req.auth.uid,
+          role: req.auth.role,
+          plan: req.auth.plan || 'mega_pro',
+          blocked: false,
+          passwordHash: hashPassword(crypto.randomBytes(16).toString('hex')),
+          createdAt: req.auth.createdAt || new Date().toISOString(),
+        };
+        db.users.push(rehydrated);
+        saveDb(db);
+      }
+    }
   } else {
     req.auth = null;
   }
@@ -904,7 +938,7 @@ export function createApiApp(): express.Express {
 
   // Auth routes
   app.post('/api/auth/register', (req: Request, res: Response) => {
-    const { name, contact, password, requestedRole } = req.body ?? {};
+    const { name, contact, password, requestedRole, preserveUserId } = req.body ?? {};
     if (
       typeof name !== 'string' ||
       typeof contact !== 'string' ||
@@ -924,20 +958,33 @@ export function createApiApp(): express.Express {
       return;
     }
     const safeRole: UserRole =
-      requestedRole === 'imprimerie' ? 'imprimerie' : 'gratuit';
+      requestedRole === 'imprimerie' ? 'imprimerie' : 'mega_pro';
+    const validPreservedId =
+      typeof preserveUserId === 'string' &&
+      /^usr_[a-f0-9]{12}$/.test(preserveUserId) &&
+      !db.users.some((u) => u.id === preserveUserId)
+        ? preserveUserId
+        : null;
     const user: StoredUser = {
-      id: `usr_${crypto.randomBytes(6).toString('hex')}`,
+      id: validPreservedId || `usr_${crypto.randomBytes(6).toString('hex')}`,
       name: name.trim().slice(0, 80),
       contact: contact.trim().slice(0, 120),
       role: safeRole,
-      plan: 'gratuit',
+      plan: 'mega_pro',
       blocked: false,
       passwordHash: hashPassword(password),
       createdAt: new Date().toISOString(),
     };
     db.users.push(user);
     saveDb(db);
-    const token = issueBearerToken({ uid: user.id, role: user.role, name: user.name });
+    const token = issueBearerToken({
+      uid: user.id,
+      role: user.role,
+      name: user.name,
+      contact: user.contact,
+      plan: user.plan,
+      createdAt: user.createdAt,
+    });
     res.status(201).json({ token, user: sanitizeUser(user) });
   });
 
@@ -957,7 +1004,14 @@ export function createApiApp(): express.Express {
       res.status(403).json({ error: 'Ce compte a été suspendu par l’administration.' });
       return;
     }
-    const token = issueBearerToken({ uid: user.id, role: user.role, name: user.name });
+    const token = issueBearerToken({
+      uid: user.id,
+      role: user.role,
+      name: user.name,
+      contact: user.contact,
+      plan: user.plan,
+      createdAt: user.createdAt,
+    });
     res.json({ token, user: sanitizeUser(user) });
   });
 
@@ -2197,15 +2251,16 @@ export function createApiApp(): express.Express {
     res.status(200).json({ received: true });
   });
 
-  // Checkout & Plan Upgrade (Mobile Money / Card)
+  // Checkout & Plan Upgrade (Mobile Money / Card / Free Test Mode)
   app.post('/api/payments/checkout', requireAuth, (req: AuthedRequest, res: Response) => {
-    const { planTarget, cadence, provider, phoneOrLast4, promoCode } = req.body ?? {};
+    const { planTarget, cadence, provider, phoneOrLast4, promoCode, freeTest } = req.body ?? {};
     if (planTarget !== 'pro' && planTarget !== 'mega_pro') {
       res.status(400).json({ error: 'Offre invalide.' });
       return;
     }
-    let baseAmount =
-      planTarget === 'pro'
+    let baseAmount = freeTest
+      ? 0
+      : planTarget === 'pro'
         ? cadence === 'monthly'
           ? db.pricing.proMonthlyXof
           : db.pricing.proEventXof
@@ -2214,7 +2269,7 @@ export function createApiApp(): express.Express {
           : db.pricing.megaProEventXof;
 
     let appliedPromo: PromoCode | undefined;
-    if (typeof promoCode === 'string' && promoCode.trim()) {
+    if (!freeTest && typeof promoCode === 'string' && promoCode.trim()) {
       appliedPromo = db.promoCodes.find(
         (p) => p.active && p.code.toUpperCase() === promoCode.trim().toUpperCase()
       );
@@ -2243,10 +2298,12 @@ export function createApiApp(): express.Express {
           : cadence === 'monthly'
             ? 'plan_pro_sub'
             : 'plan_pro_event',
-      label: `Activation ${planTarget === 'mega_pro' ? 'Mega Pro' : 'Pro'} (${cadence === 'monthly' ? 'Abonnement mensuel' : 'Paiement unique'})`,
+      label: freeTest
+        ? `Activation ${planTarget === 'mega_pro' ? 'Mega Pro' : 'Pro'} (Test gratuit 0 FCFA)`
+        : `Activation ${planTarget === 'mega_pro' ? 'Mega Pro' : 'Pro'} (${cadence === 'monthly' ? 'Abonnement mensuel' : 'Paiement unique'})`,
       amountXof: baseAmount,
       provider: (provider as PaymentProvider) || 'orange_money',
-      phoneOrLast4: String(phoneOrLast4 ?? 'Mobile Money').slice(0, 24),
+      phoneOrLast4: String(phoneOrLast4 ?? 'Accès Test').slice(0, 24),
       status: 'confirmed',
       promoCode: appliedPromo?.code,
       createdAt: new Date().toISOString(),

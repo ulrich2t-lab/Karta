@@ -223,14 +223,13 @@ export default function App() {
         } catch {
           // ignore
         }
-      } else if (authToken) {
-        // Server no longer recognizes the stored session token
-        handleLogout();
       }
+      // Do NOT clear local session automatically on cold-start / transient mismatch;
+      // the user stays signed in until they explicitly click "Déconnexion".
     } catch {
       // offline fallback uses initial bundled templates & cached user
     }
-  }, [authToken, handleLogout]);
+  }, [authToken]);
 
   useEffect(() => {
     fetchBootstrap();
@@ -306,10 +305,23 @@ export default function App() {
       ]);
       if (pResp.ok) {
         const d = await pResp.json();
-        const projectsList = d.projects ?? [];
-        setSavedProjects(projectsList);
+        const serverProjects: DesignProject[] = d.projects ?? [];
+        let cachedProjects: DesignProject[] = [];
         try {
-          localStorage.setItem(SAVED_PROJECTS_CACHE_KEY, JSON.stringify(projectsList));
+          const raw = localStorage.getItem(SAVED_PROJECTS_CACHE_KEY);
+          cachedProjects = raw ? (JSON.parse(raw) as DesignProject[]) : [];
+        } catch {
+          cachedProjects = [];
+        }
+        // Merge server projects with any cached local creations (preserving offline/cold-start saves)
+        const serverIds = new Set(serverProjects.map((p) => p.id));
+        const mergedProjects = [
+          ...serverProjects,
+          ...cachedProjects.filter((p) => !serverIds.has(p.id)),
+        ];
+        setSavedProjects(mergedProjects);
+        try {
+          localStorage.setItem(SAVED_PROJECTS_CACHE_KEY, JSON.stringify(mergedProjects));
         } catch {
           // ignore
         }
@@ -368,6 +380,15 @@ export default function App() {
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.error ?? 'Erreur d’enregistrement');
     handleProjectChange(data.project);
+    setSavedProjects((prev) => {
+      const next = [data.project, ...prev.filter((p) => p.id !== data.project.id)];
+      try {
+        localStorage.setItem(SAVED_PROJECTS_CACHE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
     await loadAccountData(authToken);
   };
 
@@ -389,8 +410,16 @@ export default function App() {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${authToken}` },
     });
-    if (resp.ok) {
-      setSavedProjects((list) => list.filter((p) => p.id !== id));
+    if (resp.ok || resp.status === 404) {
+      setSavedProjects((list) => {
+        const next = list.filter((p) => p.id !== id);
+        try {
+          localStorage.setItem(SAVED_PROJECTS_CACHE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
     }
   };
 

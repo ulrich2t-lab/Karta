@@ -25,6 +25,65 @@ import type {
   UserAccount,
 } from '../types/karta.ts';
 
+interface LocalAccountVerifier {
+  id: string;
+  name: string;
+  contact: string;
+  requestedRole: 'gratuit' | 'imprimerie';
+  salt: string;
+  verifierHex: string;
+}
+
+const LOCAL_ACCOUNT_VERIFIERS_KEY = 'karta_account_verifiers_v1';
+
+async function hashWithSaltHex(salt: string, password: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const buf = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(`${salt}:${password}`)
+    );
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `${salt}:${password.length}`;
+}
+
+function loadLocalVerifiers(): Record<string, LocalAccountVerifier> {
+  try {
+    const raw = localStorage.getItem(LOCAL_ACCOUNT_VERIFIERS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, LocalAccountVerifier>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveLocalVerifier(params: {
+  id: string;
+  name: string;
+  contact: string;
+  requestedRole: 'gratuit' | 'imprimerie';
+  password: string;
+}): Promise<void> {
+  try {
+    const map = loadLocalVerifiers();
+    const key = params.contact.trim().toLowerCase();
+    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const verifierHex = await hashWithSaltHex(salt, params.password);
+    map[key] = {
+      id: params.id,
+      name: params.name,
+      contact: params.contact.trim(),
+      requestedRole: params.requestedRole,
+      salt,
+      verifierHex,
+    };
+    localStorage.setItem(LOCAL_ACCOUNT_VERIFIERS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 interface WorkspaceAndAdminViewProps {
   user: UserAccount | null;
   authToken: string | null;
@@ -73,6 +132,7 @@ export const WorkspaceAndAdminView: React.FC<WorkspaceAndAdminViewProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [registerRole, setRegisterRole] = useState<'gratuit' | 'imprimerie'>('gratuit');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   // Admin auth (First-run claim vs Login)
   const [adminStatus, setAdminStatus] = useState<{
@@ -139,6 +199,7 @@ export const WorkspaceAndAdminView: React.FC<WorkspaceAndAdminViewProps> = ({
   const handleUserAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setAuthNotice(null);
     const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
     const body =
       authMode === 'login'
@@ -156,11 +217,52 @@ export const WorkspaceAndAdminView: React.FC<WorkspaceAndAdminViewProps> = ({
     });
     const data = await resp.json();
     if (!resp.ok) {
+      // If login failed because serverless storage restarted on Vercel, verify local salted hash
+      if (authMode === 'login' && resp.status === 401) {
+        const verifiers = loadLocalVerifiers();
+        const saved = verifiers[contactInput.trim().toLowerCase()];
+        if (saved) {
+          const checkHex = await hashWithSaltHex(saved.salt, passwordInput);
+          if (checkHex === saved.verifierHex) {
+            const restoreResp = await fetch('/api/auth/register', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                name: saved.name,
+                contact: saved.contact,
+                password: passwordInput,
+                requestedRole: saved.requestedRole,
+                preserveUserId: saved.id,
+              }),
+            });
+            const restoreData = await restoreResp.json();
+            if (restoreResp.ok && restoreData.token && restoreData.user) {
+              onAuthSuccess(restoreData.token, restoreData.user);
+              setPasswordInput('');
+              setAuthNotice('Compte restauré et reconnecté automatiquement.');
+              return;
+            }
+          }
+        }
+      }
       setAuthError(data.error ?? 'Authentification impossible.');
       return;
     }
+
+    await saveLocalVerifier({
+      id: data.user.id,
+      name: data.user.name,
+      contact: data.user.contact,
+      requestedRole: data.user.role === 'imprimerie' ? 'imprimerie' : 'gratuit',
+      password: passwordInput,
+    });
     onAuthSuccess(data.token, data.user);
     setPasswordInput('');
+    if (authMode === 'register') {
+      setAuthNotice(
+        'Compte créé et sauvegardé : votre session reste active même après actualisation.'
+      );
+    }
   };
 
   const handleAdminAuth = async (e: React.FormEvent) => {
@@ -272,6 +374,11 @@ export const WorkspaceAndAdminView: React.FC<WorkspaceAndAdminViewProps> = ({
       {/* SECTION 1: MES CRÉATIONS & COMPTE */}
       {section === 'creations' && (
         <div className="space-y-6">
+          {authNotice && user && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900">
+              {authNotice}
+            </div>
+          )}
           {!user && (
             <form
               onSubmit={handleUserAuthSubmit}
