@@ -1,1021 +1,874 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  Copy,
+  CalendarPlus,
+  Check,
+  Crown,
   Edit3,
-  FileText,
+  Eye,
   Lock,
-  LogOut,
   Printer,
+  Receipt,
+  RefreshCw,
   Shield,
+  Sparkles,
   Trash2,
-  UserCheck,
+  User,
 } from 'lucide-react';
 import type {
-  AuditLog,
+  CustomDesignRequest,
+  CustomRequestStatus,
   DesignProject,
-  EventRecord,
-  PaymentRecord,
-  PricingConfig,
+  LocalUserAccount,
+  PaymentReceipt,
+  PricingGridConfig,
   PrintOrder,
   PrintOrderStatus,
-  PrintShop,
-  PromoCode,
-  SupportMessage,
   TemplateItem,
-  UserAccount,
-} from '../types/karta.ts';
-
-interface LocalAccountVerifier {
-  id: string;
-  name: string;
-  contact: string;
-  requestedRole: 'gratuit' | 'imprimerie';
-  salt: string;
-  verifierHex: string;
-}
-
-const LOCAL_ACCOUNT_VERIFIERS_KEY = 'karta_account_verifiers_v1';
-
-async function hashWithSaltHex(salt: string, password: string): Promise<string> {
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const buf = await crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(`${salt}:${password}`)
-    );
-    return Array.from(new Uint8Array(buf))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  return `${salt}:${password.length}`;
-}
-
-function loadLocalVerifiers(): Record<string, LocalAccountVerifier> {
-  try {
-    const raw = localStorage.getItem(LOCAL_ACCOUNT_VERIFIERS_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, LocalAccountVerifier>) : {};
-  } catch {
-    return {};
-  }
-}
-
-async function saveLocalVerifier(params: {
-  id: string;
-  name: string;
-  contact: string;
-  requestedRole: 'gratuit' | 'imprimerie';
-  password: string;
-}): Promise<void> {
-  try {
-    const map = loadLocalVerifiers();
-    const key = params.contact.trim().toLowerCase();
-    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    const verifierHex = await hashWithSaltHex(salt, params.password);
-    map[key] = {
-      id: params.id,
-      name: params.name,
-      contact: params.contact.trim(),
-      requestedRole: params.requestedRole,
-      salt,
-      verifierHex,
-    };
-    localStorage.setItem(LOCAL_ACCOUNT_VERIFIERS_KEY, JSON.stringify(map));
-  } catch {
-    // ignore storage quota errors
-  }
-}
+} from '../types/fetecarte.ts';
+import { FORMAT_SPECS } from '../data/formats.ts';
+import { clonePackForNewDate } from '../utils/studioComposer.ts';
 
 interface WorkspaceAndAdminViewProps {
-  user: UserAccount | null;
-  authToken: string | null;
+  mode: 'workspace' | 'admin';
+  user: LocalUserAccount | null;
+  knownUsers: LocalUserAccount[];
   projects: DesignProject[];
-  orders: PrintOrder[];
-  payments: PaymentRecord[];
-  onAuthSuccess: (token: string, user: UserAccount) => void;
-  onLogout: () => void;
-  onOpenProjectInEditor: (proj: DesignProject) => void;
-  onDuplicateProject: (proj: DesignProject) => void;
+  receipts: PaymentReceipt[];
+  printOrders: PrintOrder[];
+  customRequests: CustomDesignRequest[];
+  templates: TemplateItem[];
+  pricingGrid: PricingGridConfig;
+  onSaveUserProfile: (firstName: string, phone: string) => Promise<void>;
+  onOpenProject: (project: DesignProject) => void;
+  onSaveClonedProject: (project: DesignProject) => Promise<void>;
   onDeleteProject: (id: string) => Promise<void>;
-  onOrderUpdated: (order: PrintOrder) => void;
-  onRefreshBootstrap: () => void;
-  adminPortalRequested?: boolean;
+  onUpdateCustomRequestClient: (
+    req: CustomDesignRequest,
+    status: CustomRequestStatus,
+    retouchFeedback?: string
+  ) => Promise<void>;
+  onAdminUpdatePricing: (grid: PricingGridConfig, code: string) => Promise<void>;
+  onAdminToggleTemplate: (id: string, code: string) => Promise<void>;
+  onAdminUpdatePrintStatus: (
+    id: string,
+    status: PrintOrderStatus,
+    code: string
+  ) => Promise<void>;
+  onAdminUpdateCustomStatus: (
+    id: string,
+    status: CustomRequestStatus,
+    note: string,
+    code: string
+  ) => Promise<void>;
+  onOpenPricing: () => void;
 }
 
 export const WorkspaceAndAdminView: React.FC<WorkspaceAndAdminViewProps> = ({
+  mode,
   user,
-  authToken,
+  knownUsers,
   projects,
-  orders,
-  payments,
-  onAuthSuccess,
-  onLogout,
-  onOpenProjectInEditor,
-  onDuplicateProject,
+  receipts,
+  printOrders,
+  customRequests,
+  templates,
+  pricingGrid,
+  onSaveUserProfile,
+  onOpenProject,
+  onSaveClonedProject,
   onDeleteProject,
-  onOrderUpdated,
-  onRefreshBootstrap,
-  adminPortalRequested = false,
+  onUpdateCustomRequestClient,
+  onAdminUpdatePricing,
+  onAdminToggleTemplate,
+  onAdminUpdatePrintStatus,
+  onAdminUpdateCustomStatus,
+  onOpenPricing,
 }) => {
-  const [section, setSection] = useState<'creations' | 'imprimerie' | 'admin'>(
-    adminPortalRequested || user?.role === 'admin' ? 'admin' : 'creations'
+  const [firstName, setFirstName] = useState(user?.firstName ?? '');
+  const [phone, setPhone] = useState(user?.phone ?? '');
+  const [savedProfileMsg, setSavedProfileMsg] = useState<string | null>(null);
+
+  // Refaire pour une nouvelle date
+  const [redateTarget, setRedateTarget] = useState<DesignProject | null>(null);
+  const [newDate, setNewDate] = useState('');
+  const [newTime, setNewTime] = useState('');
+  const [newVenue, setNewVenue] = useState('');
+
+  // Retouches sur mesure côté client
+  const [retouchId, setRetouchId] = useState<string | null>(null);
+  const [retouchNote, setRetouchNote] = useState('');
+
+  // Admin unlock
+  const [adminCode, setAdminCode] = useState('');
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [adminError, setAdminError] = useState<string | null>(null);
+  const [adminCustomList, setAdminCustomList] = useState<CustomDesignRequest[]>(
+    customRequests
   );
+  const [adminPrintList, setAdminPrintList] = useState<PrintOrder[]>(printOrders);
+  const [editableGrid, setEditableGrid] = useState<PricingGridConfig>(pricingGrid);
+  const [adminToast, setAdminToast] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (adminPortalRequested || user?.role === 'admin') {
-      setSection('admin');
-    }
-  }, [adminPortalRequested, user?.role]);
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (firstName.trim().length < 2 || phone.trim().length < 6) return;
+    await onSaveUserProfile(firstName.trim(), phone.trim());
+    setSavedProfileMsg('Profil sauvegardé durablement dans cet appareil (IndexedDB).');
+    setTimeout(() => setSavedProfileMsg(null), 3500);
+  };
 
-  // User Login / Register
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [nameInput, setNameInput] = useState('');
-  const [contactInput, setContactInput] = useState('');
-  const [passwordInput, setPasswordInput] = useState('');
-  const [registerRole, setRegisterRole] = useState<'gratuit' | 'imprimerie'>('gratuit');
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const handleConfirmRedate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!redateTarget || !newDate.trim()) return;
+    const cloned = clonePackForNewDate(
+      redateTarget,
+      newDate.trim(),
+      newTime.trim(),
+      newVenue.trim()
+    );
+    await onSaveClonedProject(cloned);
+    setRedateTarget(null);
+    setNewDate('');
+    setNewTime('');
+    setNewVenue('');
+    onOpenProject(cloned);
+  };
 
-  // Admin auth (First-run claim vs Login)
-  const [adminStatus, setAdminStatus] = useState<{
-    configured: boolean;
-    needsFirstRunClaim: boolean;
-  } | null>(null);
-  const [adminPasscode, setAdminPasscode] = useState('');
-  const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
+  const handleAdminUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminError(null);
+    try {
+      const res = await fetch('/api/admin/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: adminCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAdminError(data.error || 'Code administrateur incorrect.');
+        return;
+      }
+      setEditableGrid(data.pricing ?? pricingGrid);
+      // Fusionner commandes locales et serveur
+      const mergedPrints = new Map<string, PrintOrder>();
+      [...(data.printOrders ?? []), ...printOrders].forEach((o: PrintOrder) =>
+        mergedPrints.set(o.id, o)
+      );
+      setAdminPrintList(Array.from(mergedPrints.values()));
 
-  // Admin data
-  const [adminData, setAdminData] = useState<{
-    stats: {
-      usersCount: number;
-      projectsCount: number;
-      eventsCount: number;
-      ticketsCount: number;
-      ordersCount: number;
-      revenueXof: number;
-      conversionsPaidCount: number;
-    };
-    users: UserAccount[];
-    templates: TemplateItem[];
-    pricing: PricingConfig;
-    promoCodes: PromoCode[];
-    payments: PaymentRecord[];
-    printOrders: PrintOrder[];
-    printShops: PrintShop[];
-    events: EventRecord[];
-    auditLogs: AuditLog[];
-    supportMessages: SupportMessage[];
-  } | null>(null);
+      const mergedCustom = new Map<string, CustomDesignRequest>();
+      [...(data.customRequests ?? []), ...customRequests].forEach(
+        (c: CustomDesignRequest) => mergedCustom.set(c.id, c)
+      );
+      setAdminCustomList(Array.from(mergedCustom.values()));
 
-  const [newPromoCode, setNewPromoCode] = useState('');
-  const [newPromoPct, setNewPromoPct] = useState(15);
-  const [newShopName, setNewShopName] = useState('');
-  const [newShopCity, setNewShopCity] = useState('');
-  const [adminNotice, setAdminNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch('/api/auth/admin-status')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d) setAdminStatus(d);
-      })
-      .catch(() => undefined);
-  }, []);
-
-  const loadAdminOverview = async (token: string) => {
-    const resp = await fetch('/api/admin/overview', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      setAdminData(data);
+      setAdminUnlocked(true);
+    } catch {
+      setAdminError('Impossible de vérifier le code auprès du serveur.');
     }
   };
 
-  useEffect(() => {
-    if (authToken && user?.role === 'admin' && section === 'admin') {
-      loadAdminOverview(authToken);
-    }
-  }, [authToken, user?.role, section]);
+  if (mode === 'admin') {
+    if (!adminUnlocked) {
+      return (
+        <div className="max-w-md mx-auto py-12">
+          <form
+            onSubmit={handleAdminUnlock}
+            className="rounded-3xl border border-stone-200 bg-white p-7 shadow-lg space-y-5"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#1F1863] text-amber-300 flex items-center justify-center">
+                <Shield className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
+                  Accès restreint
+                </p>
+                <h1 className="font-display text-xl font-bold text-stone-900">
+                  Espace Administrateur
+                </h1>
+              </div>
+            </div>
 
-  const handleUserAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    setAuthNotice(null);
-    const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
-    const body =
-      authMode === 'login'
-        ? { contact: contactInput, password: passwordInput }
-        : {
-            name: nameInput,
-            contact: contactInput,
-            password: passwordInput,
-            requestedRole: registerRole,
-          };
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-      // If login failed because serverless storage restarted on Vercel, verify local salted hash
-      if (authMode === 'login' && resp.status === 401) {
-        const verifiers = loadLocalVerifiers();
-        const saved = verifiers[contactInput.trim().toLowerCase()];
-        if (saved) {
-          const checkHex = await hashWithSaltHex(saved.salt, passwordInput);
-          if (checkHex === saved.verifierHex) {
-            const restoreResp = await fetch('/api/auth/register', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                name: saved.name,
-                contact: saved.contact,
-                password: passwordInput,
-                requestedRole: saved.requestedRole,
-                preserveUserId: saved.id,
-              }),
-            });
-            const restoreData = await restoreResp.json();
-            if (restoreResp.ok && restoreData.token && restoreData.user) {
-              onAuthSuccess(restoreData.token, restoreData.user);
-              setPasswordInput('');
-              setAuthNotice('Compte restauré et reconnecté automatiquement.');
-              return;
-            }
-          }
-        }
-      }
-      setAuthError(data.error ?? 'Authentification impossible.');
-      return;
-    }
+            <p className="text-xs text-stone-600">
+              Saisissez le code administrateur pour gérer les modèles, les tarifs, les impressions et les demandes sur mesure. (Code par défaut :{' '}
+              <code className="font-mono font-bold text-stone-900">FETECARTE2026</code>)
+            </p>
 
-    await saveLocalVerifier({
-      id: data.user.id,
-      name: data.user.name,
-      contact: data.user.contact,
-      requestedRole: data.user.role === 'imprimerie' ? 'imprimerie' : 'gratuit',
-      password: passwordInput,
-    });
-    onAuthSuccess(data.token, data.user);
-    setPasswordInput('');
-    if (authMode === 'register') {
-      setAuthNotice(
-        'Compte créé et sauvegardé : votre session reste active même après actualisation.'
+            <div>
+              <label className="block text-xs font-bold text-stone-600 mb-1">
+                Code d’accès
+              </label>
+              <input
+                type="password"
+                required
+                value={adminCode}
+                onChange={(e) => setAdminCode(e.target.value)}
+                placeholder="••••••••••••"
+                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono"
+              />
+            </div>
+
+            {adminError && (
+              <p className="text-xs font-semibold text-red-700 bg-red-50 rounded-lg p-2.5">
+                {adminError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F1863] py-3 text-sm font-bold text-white hover:bg-[#17124A] min-h-[46px]"
+            >
+              <Lock className="w-4 h-4" />
+              Déverrouiller l’administration
+            </button>
+          </form>
+        </div>
       );
     }
-  };
 
-  const handleAdminAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAdminAuthError(null);
-    const endpoint = adminStatus?.needsFirstRunClaim
-      ? '/api/auth/admin-claim'
-      : '/api/auth/admin-login';
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passcode: adminPasscode }),
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-      setAdminAuthError(data.error ?? 'Accès refusé.');
-      return;
-    }
-    setAdminPasscode('');
-    setAdminStatus({ configured: true, needsFirstRunClaim: false });
-    onAuthSuccess(data.token, data.user);
-    await loadAdminOverview(data.token);
-  };
-
-  const handleUpdateOrderStatus = async (orderId: string, status: PrintOrderStatus) => {
-    if (!authToken) return;
-    const resp = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
-      },
-      body: JSON.stringify({ status }),
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      onOrderUpdated(data.order);
-      if (user?.role === 'admin') loadAdminOverview(authToken);
-    }
-  };
-
-  return (
-    <div className="space-y-6 pb-16">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/80 pb-6">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B47914] mb-1">
-            Espace Atelier
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
-            Mon espace
-          </h2>
-          <p className="text-sm text-stone-600 mt-1">
-            {user
-              ? `${user.name} · Offre ${user.plan.replace('_', ' ')} (${user.contact})`
-              : 'Connectez-vous par téléphone ou e-mail pour retrouver vos créations et factures.'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className={`grid gap-1 rounded-xl bg-stone-200/75 p-1 ${
-              user?.role === 'admin' || adminPortalRequested ? 'grid-cols-3' : 'grid-cols-2'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setSection('creations')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold min-h-[40px] whitespace-nowrap transition-colors ${
-                section === 'creations' ? 'bg-white text-[#1F1863] shadow-sm' : 'text-stone-700 hover:text-stone-900'
-              }`}
-            >
-              Mes créations
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection('imprimerie')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold min-h-[40px] whitespace-nowrap transition-colors ${
-                section === 'imprimerie' ? 'bg-white text-[#1F1863] shadow-sm' : 'text-stone-700 hover:text-stone-900'
-              }`}
-            >
-              Imprimerie
-            </button>
-            {(user?.role === 'admin' || adminPortalRequested) && (
-              <button
-                type="button"
-                onClick={() => setSection('admin')}
-                className={`rounded-lg px-3 py-2 text-xs font-semibold min-h-[40px] whitespace-nowrap transition-colors ${
-                  section === 'admin' ? 'bg-white text-[#1F1863] shadow-sm' : 'text-stone-700 hover:text-stone-900'
-                }`}
-              >
-                Back-office
-              </button>
-            )}
-          </div>
-
-          {user && (
-            <button
-              type="button"
-              onClick={onLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 min-h-[40px]"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Déconnexion
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* SECTION 1: MES CRÉATIONS & COMPTE */}
-      {section === 'creations' && (
-        <div className="space-y-6">
-          {authNotice && user && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900">
-              {authNotice}
-            </div>
-          )}
-          {!user && (
-            <form
-              onSubmit={handleUserAuthSubmit}
-              className="rounded-2xl border border-stone-200/90 bg-white p-6 max-w-lg space-y-4 shadow-sm"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-stone-900">
-                  {authMode === 'login' ? 'Connexion à votre compte' : 'Créer un compte Karta Service'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode((m) => (m === 'login' ? 'register' : 'login'));
-                    setAuthError(null);
-                  }}
-                  className="text-xs font-semibold text-[#1F1863] hover:underline"
-                >
-                  {authMode === 'login' ? 'Créer un compte' : 'Déjà inscrit ?'}
-                </button>
-              </div>
-
-              {authMode === 'register' && (
-                <>
-                  <input
-                    required
-                    type="text"
-                    placeholder="Nom complet ou nom de l'atelier"
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-xs min-h-[44px]"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setRegisterRole('gratuit')}
-                      className={`rounded-xl border py-2.5 text-xs font-semibold transition-colors ${
-                        registerRole === 'gratuit'
-                          ? 'border-[#1F1863] bg-[#F3EFE6] text-[#1F1863]'
-                          : 'border-stone-200 text-stone-700'
-                      }`}
-                    >
-                      Particulier / Organisateur
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRegisterRole('imprimerie')}
-                      className={`rounded-xl border py-2.5 text-xs font-semibold transition-colors ${
-                        registerRole === 'imprimerie'
-                          ? 'border-[#1F1863] bg-[#F3EFE6] text-[#1F1863]'
-                          : 'border-stone-200 text-stone-700'
-                      }`}
-                    >
-                      Imprimerie partenaire
-                    </button>
-                  </div>
-                </>
-              )}
-
-              <input
-                required
-                type="text"
-                placeholder="Numéro de téléphone ou e-mail"
-                value={contactInput}
-                onChange={(e) => setContactInput(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-xs min-h-[44px]"
-              />
-              <input
-                required
-                type="password"
-                placeholder="Mot de passe (6+ caractères)"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-xs min-h-[44px]"
-              />
-
-              {authError && <div className="text-xs font-semibold text-rose-700">{authError}</div>}
-
-              <button
-                type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F1863] py-3 text-sm font-semibold text-white hover:bg-[#16104B] min-h-[48px] transition-colors"
-              >
-                <UserCheck className="w-4 h-4" />
-                {authMode === 'login' ? 'Se connecter' : 'Créer mon compte'}
-              </button>
-            </form>
-          )}
-
-          {user && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
-                <h3 className="text-sm font-bold text-stone-900">
-                  Projets enregistrés ({projects.length})
-                </h3>
-                {projects.length === 0 ? (
-                  <p className="text-xs text-stone-500">
-                    Aucun projet sauvegardé pour le moment. Ouvrez l’éditeur et cliquez sur
-                    « Enregistrer ».
-                  </p>
-                ) : (
-                  <div className="divide-y divide-stone-100">
-                    {projects.map((p) => (
-                      <div
-                        key={p.id}
-                        className="py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-                      >
-                        <div>
-                          <div className="font-semibold text-stone-900">{p.title}</div>
-                          <div className="text-stone-500 tabular-nums">
-                            {p.widthCm} × {p.heightCm} cm · {p.language.toUpperCase()} · Mis à jour{' '}
-                            {new Date(p.updatedAt).toLocaleDateString('fr-FR')}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onOpenProjectInEditor(p)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#F3EFE6] px-3 py-1.5 font-semibold text-[#1F1863] hover:bg-stone-200/70"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            Ouvrir
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDuplicateProject(p)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2.5 py-1.5 font-medium text-stone-700 hover:bg-stone-50"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteProject(p.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="lg:col-span-5 rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
-                <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
-                  <FileText className="w-4 h-4 text-[#1F1863]" />
-                  Historique paiements &amp; factures ({payments.length})
-                </div>
-                {payments.length === 0 ? (
-                  <p className="text-xs text-stone-500">Aucune facture enregistrée.</p>
-                ) : (
-                  <div className="divide-y divide-stone-100 text-xs">
-                    {payments.map((pay) => (
-                      <div key={pay.id} className="py-3 space-y-1">
-                        <div className="flex items-center justify-between font-semibold text-stone-900">
-                          <span className="font-mono">{pay.invoiceNumber}</span>
-                          <span className="font-mono tabular-nums">
-                            {pay.amountXof.toLocaleString('fr-FR')} FCFA
-                          </span>
-                        </div>
-                        <div className="text-stone-600">{pay.label}</div>
-                        <div className="text-stone-400">
-                          {pay.provider.replace('_', ' ')} ·{' '}
-                          {pay.status === 'refunded' ? 'Remboursé' : 'Confirmé'}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* SECTION 2: ESPACE IMPRIMERIE PARTENAIRE */}
-      {section === 'imprimerie' && (
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
-          <div className="flex items-center gap-2 text-base font-bold text-stone-900">
-            <Printer className="w-4 h-4 text-[#1F1863]" />
-            Portail Imprimerie partenaire
-          </div>
-          {!user || (user.role !== 'imprimerie' && user.role !== 'admin') ? (
-            <p className="text-xs text-stone-600">
-              Connectez-vous avec un compte Imprimerie partenaire (ou créez-en un dans « Mes
-              créations » en sélectionnant Imprimerie partenaire) pour recevoir les fichiers 300 DPI
-              et mettre à jour l’état des commandes.
+    return (
+      <div className="space-y-8 pb-12">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
+              Administration FêteCarte
             </p>
-          ) : orders.length === 0 ? (
-            <p className="text-xs text-stone-500">Aucune commande à traiter actuellement.</p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
+              Gestion des offres, modèles, impressions & sur-mesure
+            </h1>
+          </div>
+          {adminToast && (
+            <span className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-bold text-emerald-900">
+              {adminToast}
+            </span>
+          )}
+        </div>
+
+        {/* GRILLE TARIFAIRE */}
+        <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+          <h2 className="font-display text-xl font-bold text-stone-900">
+            Grille tarifaire (FCFA)
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-stone-600 mb-1">
+                Studio Pro · 1 Événement
+              </label>
+              <input
+                type="number"
+                value={editableGrid.proEventXof}
+                onChange={(e) =>
+                  setEditableGrid((g) => ({ ...g, proEventXof: Number(e.target.value) }))
+                }
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-stone-600 mb-1">
+                Studio Pro · Mensuel
+              </label>
+              <input
+                type="number"
+                value={editableGrid.proMonthlyXof}
+                onChange={(e) =>
+                  setEditableGrid((g) => ({
+                    ...g,
+                    proMonthlyXof: Number(e.target.value),
+                  }))
+                }
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-stone-600 mb-1">
+                Service Sur Mesure
+              </label>
+              <input
+                type="number"
+                value={editableGrid.customServiceXof}
+                onChange={(e) =>
+                  setEditableGrid((g) => ({
+                    ...g,
+                    customServiceXof: Number(e.target.value),
+                  }))
+                }
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-stone-600 mb-1">
+                Frais de livraison
+              </label>
+              <input
+                type="number"
+                value={editableGrid.deliveryFeeXof}
+                onChange={(e) =>
+                  setEditableGrid((g) => ({
+                    ...g,
+                    deliveryFeeXof: Number(e.target.value),
+                  }))
+                }
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await onAdminUpdatePricing(editableGrid, adminCode);
+              setAdminToast('Grille tarifaire mise à jour.');
+            }}
+            className="rounded-xl bg-[#1F1863] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#17124A]"
+          >
+            Enregistrer les tarifs
+          </button>
+        </section>
+
+        {/* COMMANDES SUR MESURE */}
+        <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+          <h2 className="font-display text-xl font-bold text-stone-900">
+            Commandes sur mesure ({adminCustomList.length})
+          </h2>
+          {adminCustomList.length === 0 ? (
+            <p className="text-xs text-stone-500">Aucune demande sur mesure pour le moment.</p>
           ) : (
-            <div className="divide-y divide-stone-100">
-              {orders.map((ord) => (
+            <div className="space-y-3">
+              {adminCustomList.map((reqItem) => (
                 <div
-                  key={ord.id}
-                  className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  key={reqItem.id}
+                  className="rounded-xl border border-stone-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  <div>
-                    <div className="font-semibold text-stone-900">
-                      {ord.projectTitle} · {ord.quantity} ex.
-                    </div>
-                    <div className="text-stone-500">
-                      {ord.formatLabel} · {ord.paper} · {ord.finish} · {ord.deliveryMode}
-                    </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-stone-900">
+                      {reqItem.title} ·{' '}
+                      <span className="text-[#B45309]">{reqItem.userName}</span>
+                    </p>
+                    <p className="text-xs text-stone-600">{reqItem.details}</p>
+                    {reqItem.retouchFeedback && (
+                      <p className="text-xs font-semibold text-amber-800">
+                        Retouche client : {reqItem.retouchFeedback}
+                      </p>
+                    )}
                   </div>
                   <select
-                    value={ord.status}
-                    onChange={(e) =>
-                      handleUpdateOrderStatus(ord.id, e.target.value as PrintOrderStatus)
-                    }
-                    className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold min-h-[40px]"
+                    value={reqItem.status}
+                    onChange={async (e) => {
+                      const nextStatus = e.target.value as CustomRequestStatus;
+                      await onAdminUpdateCustomStatus(
+                        reqItem.id,
+                        nextStatus,
+                        reqItem.designerNote ?? 'Maquette mise à jour par le Studio.',
+                        adminCode
+                      );
+                      setAdminCustomList((list) =>
+                        list.map((c) =>
+                          c.id === reqItem.id ? { ...c, status: nextStatus } : c
+                        )
+                      );
+                      setAdminToast(`Demande « ${reqItem.title} » → ${nextStatus}`);
+                    }}
+                    className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-bold"
                   >
-                    <option value="recue">Reçue</option>
-                    <option value="en_impression">En impression</option>
-                    <option value="prete">Prête</option>
-                    <option value="a_retirer">À retirer en boutique</option>
-                    <option value="livree">Livrée</option>
+                    <option value="Reçue">Reçue</option>
+                    <option value="En conception">En conception</option>
+                    <option value="À valider">À valider</option>
+                    <option value="Terminée">Terminée</option>
                   </select>
                 </div>
               ))}
             </div>
           )}
-        </div>
-      )}
+        </section>
 
-      {/* SECTION 3: BACK-OFFICE ADMINISTRATEUR */}
-      {section === 'admin' && (
-        <div className="space-y-6">
-          {user?.role !== 'admin' ? (
-            <form
-              onSubmit={handleAdminAuth}
-              className="rounded-2xl border border-stone-200/90 bg-white p-6 max-w-md space-y-4 shadow-sm"
-            >
-              <div className="flex items-center gap-2 text-base font-bold text-stone-900">
-                <Lock className="w-4 h-4 text-[#1F1863]" />
-                {adminStatus?.needsFirstRunClaim
-                  ? 'Initialisation du mot de passe Administrateur'
-                  : 'Connexion Back-office Administrateur'}
-              </div>
-              <p className="text-xs text-stone-600">
-                {adminStatus?.needsFirstRunClaim
-                  ? 'Aucun mot de passe administrateur n’est encore défini. Définissez le mot de passe initial (8+ caractères) pour verrouiller et ouvrir le back-office.'
-                  : 'Saisissez le mot de passe administrateur pour accéder à la gestion complète.'}
-              </p>
-              <input
-                required
-                type="password"
-                minLength={8}
-                placeholder="Mot de passe administrateur"
-                value={adminPasscode}
-                onChange={(e) => setAdminPasscode(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-xs min-h-[44px]"
-              />
-              {adminAuthError && (
-                <div className="text-xs font-semibold text-rose-700">{adminAuthError}</div>
-              )}
-              <button
-                type="submit"
-                className="w-full rounded-xl bg-[#141126] py-3 text-xs font-semibold text-white hover:bg-[#1F1863] min-h-[44px] transition-colors"
-              >
-                {adminStatus?.needsFirstRunClaim
-                  ? 'Définir le mot de passe et ouvrir'
-                  : 'Ouvrir le back-office'}
-              </button>
-            </form>
-          ) : !adminData ? (
-            <div className="p-8 text-xs text-stone-500">Chargement du back-office...</div>
+        {/* COMMANDES D'IMPRESSION */}
+        <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+          <h2 className="font-display text-xl font-bold text-stone-900">
+            Commandes d’impression ({adminPrintList.length})
+          </h2>
+          {adminPrintList.length === 0 ? (
+            <p className="text-xs text-stone-500">Aucune commande d’impression enregistrée.</p>
           ) : (
-            <div className="space-y-6">
-              {adminNotice && (
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-semibold text-emerald-900">
-                  {adminNotice}
+            <div className="space-y-3">
+              {adminPrintList.map((order) => (
+                <div
+                  key={order.id}
+                  className="rounded-xl border border-stone-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="text-xs space-y-1">
+                    <p className="text-sm font-bold text-stone-900">
+                      {order.quantity}× {order.projectTitle}
+                    </p>
+                    <p className="text-stone-600">
+                      {order.formatLabel} · {order.paper} · {order.finish} ·{' '}
+                      <strong className="font-mono">
+                        {order.totalXof.toLocaleString('fr-FR')} FCFA
+                      </strong>
+                    </p>
+                  </div>
+                  <select
+                    value={order.status}
+                    onChange={async (e) => {
+                      const nextSt = e.target.value as PrintOrderStatus;
+                      await onAdminUpdatePrintStatus(order.id, nextSt, adminCode);
+                      setAdminPrintList((list) =>
+                        list.map((o) =>
+                          o.id === order.id ? { ...o, status: nextSt } : o
+                        )
+                      );
+                      setAdminToast(`Impression → ${nextSt}`);
+                    }}
+                    className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-bold"
+                  >
+                    <option value="Reçue">Reçue</option>
+                    <option value="En impression">En impression</option>
+                    <option value="Prête">Prête</option>
+                    <option value="Livrée">Livrée</option>
+                  </select>
                 </div>
-              )}
+              ))}
+            </div>
+          )}
+        </section>
 
-              {/* KPI Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
-                  <div className="text-xs text-stone-500">Chiffre d’affaires</div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-stone-900 mt-1">
-                    {adminData.stats.revenueXof.toLocaleString('fr-FR')} FCFA
-                  </div>
-                </div>
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
-                  <div className="text-xs text-stone-500">Inscrits · Conversions payantes</div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-[#1F1863] mt-1">
-                    {adminData.stats.usersCount} · {adminData.stats.conversionsPaidCount}
-                  </div>
-                </div>
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
-                  <div className="text-xs text-stone-500">Événements · Tickets QR</div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-stone-900 mt-1">
-                    {adminData.stats.eventsCount} · {adminData.stats.ticketsCount}
-                  </div>
-                </div>
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
-                  <div className="text-xs text-stone-500">Commandes impression</div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-emerald-700 mt-1">
-                    {adminData.stats.ordersCount}
-                  </div>
-                </div>
-              </div>
-
-              {/* Pricing & Promo Codes */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
-                  <div className="text-sm font-bold text-stone-900">Offres, Prix &amp; Commissions</div>
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <label className="space-y-1">
-                      <span className="text-stone-500">Pro Événement (FCFA)</span>
-                      <input
-                        type="number"
-                        value={adminData.pricing.proEventXof}
-                        onChange={(e) =>
-                          setAdminData({
-                            ...adminData,
-                            pricing: {
-                              ...adminData.pricing,
-                              proEventXof: Number(e.target.value),
-                            },
-                          })
-                        }
-                        className="w-full rounded-lg border border-stone-300 px-3 py-2 font-mono tabular-nums"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-stone-500">Mega Pro Événement (FCFA)</span>
-                      <input
-                        type="number"
-                        value={adminData.pricing.megaProEventXof}
-                        onChange={(e) =>
-                          setAdminData({
-                            ...adminData,
-                            pricing: {
-                              ...adminData.pricing,
-                              megaProEventXof: Number(e.target.value),
-                            },
-                          })
-                        }
-                        className="w-full rounded-lg border border-stone-300 px-3 py-2 font-mono tabular-nums"
-                      />
-                    </label>
+        {/* MODÈLES & UTILISATEURS */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-3">
+            <h2 className="font-display text-lg font-bold text-stone-900">
+              Modèles standards ({templates.length})
+            </h2>
+            <div className="max-h-72 overflow-y-auto divide-y divide-stone-100">
+              {templates.map((tpl) => (
+                <div
+                  key={tpl.id}
+                  className="py-2.5 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-stone-900">{tpl.title}</p>
+                    <p className="text-stone-500">
+                      {tpl.occasion} · {tpl.style}
+                    </p>
                   </div>
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!authToken) return;
-                      const resp = await fetch('/api/admin/pricing', {
-                        method: 'PATCH',
-                        headers: {
-                          'Content-Type': 'application/json',
-                          Authorization: `Bearer ${authToken}`,
-                        },
-                        body: JSON.stringify(adminData.pricing),
-                      });
-                      if (resp.ok) {
-                        setAdminNotice('Grille tarifaire mise à jour.');
-                        onRefreshBootstrap();
-                        loadAdminOverview(authToken);
-                      }
+                      await onAdminToggleTemplate(tpl.id, adminCode);
+                      setAdminToast(`Visibilité mise à jour pour ${tpl.title}`);
                     }}
-                    className="rounded-xl bg-[#1F1863] px-4 py-2 text-xs font-semibold text-white hover:bg-[#16104B]"
+                    className={`rounded-lg px-3 py-1.5 font-bold ${
+                      tpl.published
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-stone-100 text-stone-600'
+                    }`}
                   >
-                    Enregistrer les tarifs
+                    {tpl.published ? 'Publié' : 'Masqué'}
                   </button>
                 </div>
+              ))}
+            </div>
+          </section>
 
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-4">
-                  <div className="text-sm font-bold text-stone-900">Codes de réduction</div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Code (ex: TABASKI25)"
-                      value={newPromoCode}
-                      onChange={(e) => setNewPromoCode(e.target.value)}
-                      className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-xs font-mono uppercase"
-                    />
-                    <input
-                      type="number"
-                      min={5}
-                      max={80}
-                      value={newPromoPct}
-                      onChange={(e) => setNewPromoPct(Number(e.target.value))}
-                      className="w-20 rounded-lg border border-stone-300 px-3 py-2 text-xs font-mono tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!authToken || !newPromoCode.trim()) return;
-                        const resp = await fetch('/api/admin/promos', {
-                          method: 'POST',
-                          headers: {
-                            'Content-Type': 'application/json',
-                            Authorization: `Bearer ${authToken}`,
-                          },
-                          body: JSON.stringify({ code: newPromoCode, discountPct: newPromoPct }),
-                        });
-                        if (resp.ok) {
-                          setNewPromoCode('');
-                          loadAdminOverview(authToken);
-                        }
-                      }}
-                      className="rounded-lg bg-[#141126] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1F1863]"
-                    >
-                      Créer
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-2 text-xs">
-                    {adminData.promoCodes.map((pc) => (
-                      <span
-                        key={pc.code}
-                        className="font-mono rounded-lg bg-[#F6F3EC] px-2.5 py-1 text-stone-800 border border-stone-200/80"
-                      >
-                        {pc.code} (-{pc.discountPct}%) · {pc.uses} util.
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Templates & Users Management */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-3">
-                  <div className="text-sm font-bold text-stone-900">
-                    Modèles ({adminData.templates.length})
-                  </div>
-                  <div className="divide-y divide-stone-100 max-h-64 overflow-y-auto text-xs">
-                    {adminData.templates.map((t) => (
-                      <div key={t.id} className="py-2.5 flex items-center justify-between gap-2">
-                        <div>
-                          <div className="font-semibold text-stone-900">{t.title}</div>
-                          <div className="text-stone-500">
-                            {t.occasion} · {t.tier} · {t.published ? 'Publié' : 'Masqué'}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!authToken) return;
-                            await fetch(`/api/admin/templates/${encodeURIComponent(t.id)}`, {
-                              method: 'PATCH',
-                              headers: {
-                                'Content-Type': 'application/json',
-                                Authorization: `Bearer ${authToken}`,
-                              },
-                              body: JSON.stringify({ published: !t.published }),
-                            });
-                            onRefreshBootstrap();
-                            loadAdminOverview(authToken);
-                          }}
-                          className="rounded-lg border border-stone-200 px-2.5 py-1 font-medium text-stone-700 hover:bg-stone-50"
-                        >
-                          {t.published ? 'Masquer' : 'Publier'}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-3">
-                  <div className="text-sm font-bold text-stone-900">
-                    Utilisateurs ({adminData.users.length})
-                  </div>
-                  <div className="divide-y divide-stone-100 max-h-64 overflow-y-auto text-xs">
-                    {adminData.users.map((u) => (
-                      <div key={u.id} className="py-2.5 flex items-center justify-between gap-2">
-                        <div>
-                          <div className="font-semibold text-stone-900">{u.name}</div>
-                          <div className="text-stone-500">
-                            {u.contact} · {u.plan}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={u.plan}
-                            onChange={async (e) => {
-                              if (!authToken) return;
-                              await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
-                                method: 'PATCH',
-                                headers: {
-                                  'Content-Type': 'application/json',
-                                  Authorization: `Bearer ${authToken}`,
-                                },
-                                body: JSON.stringify({ plan: e.target.value }),
-                              });
-                              loadAdminOverview(authToken);
-                            }}
-                            className="rounded border border-stone-300 px-2 py-1 text-xs"
-                          >
-                            <option value="gratuit">Gratuit</option>
-                            <option value="pro">Pro</option>
-                            <option value="mega_pro">Mega Pro</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!authToken) return;
-                              await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
-                                method: 'PATCH',
-                                headers: {
-                                  'Content-Type': 'application/json',
-                                  Authorization: `Bearer ${authToken}`,
-                                },
-                                body: JSON.stringify({ blocked: !u.blocked }),
-                              });
-                              loadAdminOverview(authToken);
-                            }}
-                            className={`rounded px-2 py-1 font-medium ${
-                              u.blocked
-                                ? 'bg-emerald-50 text-emerald-800'
-                                : 'bg-rose-50 text-rose-800'
-                            }`}
-                          >
-                            {u.blocked ? 'Débloquer' : 'Bloquer'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Payments & Print Shops */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-3">
-                  <div className="text-sm font-bold text-stone-900">
-                    Paiements &amp; Rapprochement Mobile Money
-                  </div>
-                  <div className="divide-y divide-stone-100 max-h-60 overflow-y-auto text-xs">
-                    {adminData.payments.map((p) => (
-                      <div key={p.id} className="py-2.5 flex items-center justify-between gap-2">
-                        <div>
-                          <div className="font-mono font-semibold text-stone-900 tabular-nums">
-                            {p.invoiceNumber} · {p.amountXof.toLocaleString('fr-FR')} FCFA
-                          </div>
-                          <div className="text-stone-500">
-                            {p.userName} · {p.provider.replace('_', ' ')} · {p.status}
-                          </div>
-                        </div>
-                        {p.status === 'confirmed' && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!authToken) return;
-                              await fetch(
-                                `/api/admin/payments/${encodeURIComponent(p.id)}/refund`,
-                                {
-                                  method: 'POST',
-                                  headers: { Authorization: `Bearer ${authToken}` },
-                                }
-                              );
-                              loadAdminOverview(authToken);
-                            }}
-                            className="rounded-lg border border-rose-200 px-2.5 py-1 text-rose-700"
-                          >
-                            Rembourser
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-3">
-                  <div className="text-sm font-bold text-stone-900">Imprimeries partenaires</div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Nom imprimerie"
-                      value={newShopName}
-                      onChange={(e) => setNewShopName(e.target.value)}
-                      className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Ville / Quartier"
-                      value={newShopCity}
-                      onChange={(e) => setNewShopCity(e.target.value)}
-                      className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!authToken || !newShopName.trim()) return;
-                        await fetch('/api/admin/print-shops', {
-                          method: 'POST',
-                          headers: {
-                            'Content-Type': 'application/json',
-                            Authorization: `Bearer ${authToken}`,
-                          },
-                          body: JSON.stringify({ name: newShopName, city: newShopCity }),
-                        });
-                        setNewShopName('');
-                        setNewShopCity('');
-                        onRefreshBootstrap();
-                        loadAdminOverview(authToken);
-                      }}
-                      className="rounded-lg bg-[#141126] px-3 py-2 text-xs font-semibold text-white"
-                    >
-                      Ajouter
-                    </button>
-                  </div>
-                  <div className="divide-y divide-stone-100 text-xs">
-                    {adminData.printShops.map((s) => (
-                      <div key={s.id} className="py-2 flex items-center justify-between">
-                        <span>
-                          <strong>{s.name}</strong> · {s.city}
-                        </span>
-                        <span className="font-mono text-stone-600 tabular-nums">
-                          {s.ratingAvg}★ · Com. {s.commissionPct}%
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Audit Logs & Support */}
-              <div className="rounded-2xl border border-stone-200/90 bg-white p-5 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
-                  <Shield className="w-4 h-4 text-[#1F1863]" />
-                  Journal des actions sensibles ({adminData.auditLogs.length})
-                </div>
-                <div className="divide-y divide-stone-100 max-h-52 overflow-y-auto text-xs">
-                  {adminData.auditLogs.map((a) => (
-                    <div key={a.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        <strong>{a.action}</strong> — {a.detail} ({a.actor})
-                      </span>
-                      <span className="font-mono text-stone-400">
-                        {new Date(a.createdAt).toLocaleString('fr-FR')}
-                      </span>
+          <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-3">
+            <h2 className="font-display text-lg font-bold text-stone-900">
+              Utilisateurs locaux enregistrés ({knownUsers.length})
+            </h2>
+            {knownUsers.length === 0 ? (
+              <p className="text-xs text-stone-500">
+                Aucun profil enregistré sur cet appareil pour l’instant.
+              </p>
+            ) : (
+              <div className="divide-y divide-stone-100 text-xs">
+                {knownUsers.map((u) => (
+                  <div
+                    key={u.id}
+                    className="py-2.5 flex items-center justify-between"
+                  >
+                    <div>
+                      <p className="font-bold text-stone-900">{u.firstName}</p>
+                      <p className="font-mono text-stone-500">{u.phone}</p>
                     </div>
-                  ))}
+                    <span className="font-bold uppercase text-[#1F1863]">
+                      {u.plan === 'pro' ? 'Studio Pro' : 'Standard'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8 pb-12">
+      {/* PROFIL LOCAL PERSISTÉ DANS INDEXEDDB */}
+      <section className="rounded-3xl border border-stone-200 bg-white p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div className="lg:col-span-5 space-y-2">
+          <div className="flex items-center gap-2 text-[#1F1863]">
+            <User className="w-5 h-5" />
+            <span className="text-xs font-bold uppercase tracking-wider">
+              Mon compte local FêteCarte
+            </span>
+          </div>
+          <h1 className="font-display text-2xl font-bold text-stone-900">
+            {user ? `Bonjour, ${user.firstName}` : 'Sauvegardez votre profil'}
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-600">
+            Votre prénom, numéro et statut d’offre restent conservés dans cet appareil même si vous fermez la page.
+          </p>
+          <div className="pt-1 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-[#1F1863]">
+              {user?.plan === 'pro' ? (
+                <>
+                  <Crown className="w-3.5 h-3.5 text-amber-600" /> Offre Studio Pro active
+                </>
+              ) : (
+                'Offre Standard (Gratuite)'
+              )}
+            </span>
+            {user?.plan !== 'pro' && (
+              <button
+                type="button"
+                onClick={onOpenPricing}
+                className="text-xs font-bold text-[#B45309] hover:underline"
+              >
+                Passer à Pro →
+              </button>
+            )}
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleSaveProfile}
+          className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+        >
+          <div>
+            <label className="block text-xs font-bold text-stone-600 mb-1">
+              Prénom
+            </label>
+            <input
+              type="text"
+              required
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              placeholder="Ex : Mariama"
+              className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-stone-600 mb-1">
+              Téléphone
+            </label>
+            <input
+              type="tel"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="Ex : +227 90 12 34 56"
+              className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono"
+            />
+          </div>
+          <button
+            type="submit"
+            className="rounded-xl bg-[#1F1863] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#17124A] min-h-[44px]"
+          >
+            {user ? 'Mettre à jour' : 'Enregistrer mon compte'}
+          </button>
+          {savedProfileMsg && (
+            <p className="sm:col-span-3 text-xs font-semibold text-emerald-700">
+              {savedProfileMsg}
+            </p>
+          )}
+        </form>
+      </section>
+
+      {/* MES CRÉATIONS + REFAIRE POUR UNE NOUVELLE DATE */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-2xl font-bold text-stone-900">
+            Mes créations ({projects.length})
+          </h2>
+        </div>
+
+        {projects.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center space-y-2">
+            <Sparkles className="w-7 h-7 text-amber-500 mx-auto" />
+            <p className="text-sm font-semibold text-stone-700">
+              Vous n’avez pas encore de création enregistrée.
+            </p>
+            <p className="text-xs text-stone-500">
+              Personnalisez un modèle gratuit ou lancez FêteCarte Studio pour créer votre première carte.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {projects.map((p) => (
+              <div
+                key={p.id}
+                className="rounded-2xl border border-stone-200 bg-white p-5 flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
+                    <span>
+                      {p.source === 'studio_pro' ? 'Studio Pro' : 'Standard'}
+                    </span>
+                    <span>{FORMAT_SPECS[p.formatKey].product}</span>
+                  </div>
+                  <h3 className="font-display text-lg font-bold text-stone-900 mt-1">
+                    {p.title}
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    {FORMAT_SPECS[p.formatKey].label} ·{' '}
+                    {new Date(p.updatedAt).toLocaleDateString('fr-FR')}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenProject(p)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1F1863] py-2 text-xs font-bold text-white hover:bg-[#17124A] min-h-[40px]"
+                  >
+                    {p.source === 'studio_pro' ? (
+                      <>
+                        <Eye className="w-3.5 h-3.5" /> Aperçu & Export
+                      </>
+                    ) : (
+                      <>
+                        <Edit3 className="w-3.5 h-3.5" /> Modifier
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRedateTarget(p);
+                      setNewDate(p.eventDate ?? '');
+                      setNewTime(p.eventTime ?? '');
+                      setNewVenue(p.eventVenue ?? '');
+                    }}
+                    title="Refaire pour une nouvelle date"
+                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold text-stone-800 hover:bg-stone-50 min-h-[40px]"
+                  >
+                    <CalendarPlus className="w-3.5 h-3.5 text-[#B45309]" />
+                    Nouvelle date
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onDeleteProject(p.id)}
+                    title="Supprimer"
+                    className="rounded-xl border border-stone-200 px-2.5 py-2 text-stone-500 hover:text-red-600 hover:bg-red-50 min-h-[40px]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* SUIVI IMPRESSIONS + SUR MESURE + REÇUS */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-stone-900 flex items-center gap-2">
+            <Printer className="w-5 h-5 text-[#1F1863]" />
+            Suivi de mes impressions ({printOrders.length})
+          </h2>
+          {printOrders.length === 0 ? (
+            <p className="text-xs text-stone-500">Aucune commande d’impression en cours.</p>
+          ) : (
+            <div className="space-y-3">
+              {printOrders.map((o) => (
+                <div
+                  key={o.id}
+                  className="rounded-xl border border-stone-200 p-3.5 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-stone-900">
+                      {o.quantity}× {o.projectTitle}
+                    </p>
+                    <p className="text-stone-500">
+                      {o.paper} · {o.deliveryMode} ·{' '}
+                      <span className="font-mono font-bold text-stone-800">
+                        {o.totalXof.toLocaleString('fr-FR')} F
+                      </span>
+                    </p>
+                  </div>
+                  <span className="rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-[#1F1863]">
+                    {o.status}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
+        </section>
+
+        <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-stone-900 flex items-center gap-2">
+            <RefreshCw className="w-5 h-5 text-[#B45309]" />
+            Mes commandes sur mesure ({customRequests.length})
+          </h2>
+          {customRequests.length === 0 ? (
+            <p className="text-xs text-stone-500">Aucune demande sur mesure envoyée.</p>
+          ) : (
+            <div className="space-y-3">
+              {customRequests.map((c) => (
+                <div key={c.id} className="rounded-xl border border-stone-200 p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-stone-900">{c.title}</p>
+                    <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-bold text-[#B45309]">
+                      {c.status}
+                    </span>
+                  </div>
+                  {c.designerNote && (
+                    <p className="text-stone-600">Note graphiste : {c.designerNote}</p>
+                  )}
+                  {c.status !== 'Terminée' && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void onUpdateCustomRequestClient(c, 'Terminée')}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white"
+                      >
+                        <Check className="w-3.5 h-3.5" /> Valider la maquette
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRetouchId(c.id)}
+                        className="rounded-lg border border-stone-300 px-3 py-1.5 font-bold text-stone-700"
+                      >
+                        Demander des retouches
+                      </button>
+                    </div>
+                  )}
+                  {retouchId === c.id && (
+                    <div className="flex gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={retouchNote}
+                        onChange={(e) => setRetouchNote(e.target.value)}
+                        placeholder="Précisez la retouche souhaitée..."
+                        className="flex-1 rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!retouchNote.trim()) return;
+                          await onUpdateCustomRequestClient(
+                            c,
+                            'En conception',
+                            retouchNote.trim()
+                          );
+                          setRetouchId(null);
+                          setRetouchNote('');
+                        }}
+                        className="rounded-lg bg-[#1F1863] px-3 py-1.5 font-bold text-white"
+                      >
+                        Envoyer
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* REÇUS DE PAIEMENT */}
+      {receipts.length > 0 && (
+        <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-3">
+          <h2 className="font-display text-lg font-bold text-stone-900 flex items-center gap-2">
+            <Receipt className="w-5 h-5 text-emerald-700" />
+            Mes reçus de paiement
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {receipts.map((r) => (
+              <div
+                key={r.id}
+                className="rounded-xl border border-stone-200 bg-[#FAF9F6] p-3.5 text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between font-bold text-stone-900">
+                  <span className="font-mono">{r.receiptNumber}</span>
+                  <span className="text-emerald-700 uppercase">{r.status}</span>
+                </div>
+                <p className="text-stone-700">{r.label}</p>
+                <p className="font-mono font-bold text-[#1F1863] tabular-nums">
+                  {r.amountXof.toLocaleString('fr-FR')} FCFA
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* MODALE REFAIRE POUR UNE NOUVELLE DATE */}
+      {redateTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4">
+          <form
+            onSubmit={handleConfirmRedate}
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+          >
+            <h3 className="font-display text-xl font-bold text-stone-900">
+              Refaire pour une nouvelle date
+            </h3>
+            <p className="text-xs text-stone-600">
+              Réutilise toutes les informations et le style de « {redateTarget.title} » en un clic.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-stone-600 mb-1">
+                Nouvelle date *
+              </label>
+              <input
+                type="text"
+                required
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
+                placeholder="Ex : Samedi 10 Janvier 2027"
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-stone-600 mb-1">
+                Nouvelle heure
+              </label>
+              <input
+                type="text"
+                value={newTime}
+                onChange={(e) => setNewTime(e.target.value)}
+                placeholder="Ex : 19h00"
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-stone-600 mb-1">
+                Lieu (laisser tel quel si inchangé)
+              </label>
+              <input
+                type="text"
+                value={newVenue}
+                onChange={(e) => setNewVenue(e.target.value)}
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRedateTarget(null)}
+                className="flex-1 rounded-xl border border-stone-300 py-2.5 text-xs font-bold text-stone-700"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                className="flex-1 rounded-xl bg-[#1F1863] py-2.5 text-xs font-bold text-white"
+              >
+                Régénérer en 1 clic
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

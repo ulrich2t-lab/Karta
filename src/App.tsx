@@ -1,751 +1,548 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  CheckCircle2,
-  CreditCard,
+  Crown,
+  FolderHeart,
+  Home,
   LayoutGrid,
-  PenTool,
-  Printer,
-  QrCode,
-  User,
+  Shield,
+  Sparkles,
+  Tag,
 } from 'lucide-react';
-import { CatalogView } from './components/CatalogView.tsx';
-import { templateToProject } from './components/DesignPreviewCard.tsx';
-import { EditorView } from './components/EditorView.tsx';
-import { EventsAndScanView } from './components/EventsAndScanView.tsx';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton.tsx';
-import {
-  HelpAndContactView,
-  PricingView,
-  PrintOrderView,
-} from './components/PrintAndPricingView.tsx';
-import {
-  PublicEventCheckoutView,
-  PublicInvitationView,
-} from './components/PublicPagesView.tsx';
-import { WorkspaceAndAdminView } from './components/WorkspaceAndAdminView.tsx';
-import { INITIAL_TEMPLATES } from './data/templates.ts';
 import type {
+  CustomDesignRequest,
+  CustomRequestStatus,
   DesignProject,
-  EventRecord,
-  PaymentRecord,
-  PricingConfig,
+  LocalUserAccount,
+  OccasionType,
+  PaymentReceipt,
+  PricingGridConfig,
   PrintOrder,
-  PrintShop,
+  PrintOrderStatus,
   TemplateItem,
-  UserAccount,
-} from './types/karta.ts';
+} from './types/fetecarte.ts';
+import { FORMAT_SPECS } from './data/formats.ts';
+import { DEFAULT_PRICING_GRID } from './data/offers.ts';
+import { INITIAL_TEMPLATES } from './data/templates.ts';
+import { idbStorage } from './utils/idbStorage.ts';
+import { HomeView } from './components/HomeView.tsx';
+import { PricingView } from './components/PricingView.tsx';
+import { CatalogView } from './components/CatalogView.tsx';
+import { EditorView } from './components/EditorView.tsx';
+import { ProStudioView } from './components/ProStudioView.tsx';
+import { PreviewAndExportView } from './components/PreviewAndExportView.tsx';
+import { WorkspaceAndAdminView } from './components/WorkspaceAndAdminView.tsx';
+import { PublicInvitationView } from './components/PublicPagesView.tsx';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton.tsx';
 
-type AppTab =
+type AppView =
+  | 'home'
   | 'catalog'
   | 'editor'
-  | 'events'
-  | 'print'
+  | 'studio'
+  | 'preview'
   | 'pricing'
   | 'workspace'
-  | 'help';
+  | 'admin';
 
-const VALID_TABS: ReadonlySet<AppTab> = new Set([
-  'catalog',
-  'editor',
-  'events',
-  'print',
-  'pricing',
-  'workspace',
-  'help',
-]);
+export function App() {
+  const [hashRoute, setHashRoute] = useState<string>(
+    typeof window !== 'undefined' ? window.location.hash : ''
+  );
 
-const AUTH_TOKEN_KEY = 'karta_auth_token';
-const AUTH_USER_KEY = 'karta_auth_user';
-const ACTIVE_TAB_KEY = 'karta_active_tab';
-const SAVED_PROJECTS_CACHE_KEY = 'karta_saved_projects_cache';
+  const [view, setView] = useState<AppView>('home');
+  const [catalogOccasion, setCatalogOccasion] = useState<OccasionType | 'all'>('all');
+  const [studioOccasion, setStudioOccasion] = useState<OccasionType | undefined>(undefined);
 
-export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>(() => {
-    try {
-      const saved = localStorage.getItem(ACTIVE_TAB_KEY) as AppTab | null;
-      if (saved && VALID_TABS.has(saved)) return saved;
-    } catch {
-      // ignore
-    }
-    return 'catalog';
-  });
+  const [user, setUser] = useState<LocalUserAccount | null>(null);
+  const [knownUsers, setKnownUsers] = useState<LocalUserAccount[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
-  const [pricing, setPricing] = useState<PricingConfig>({
-    proEventXof: 2500,
-    proMonthlyXof: 9500,
-    megaProEventXof: 7500,
-    megaProMonthlyXof: 24000,
-    ticketCommissionPct: 5,
-    printCommissionPct: 12,
-  });
-  const [printShops, setPrintShops] = useState<PrintShop[]>([]);
-  const [publicEvents, setPublicEvents] = useState<EventRecord[]>([]);
-  const [fedapayConfigured, setFedapayConfigured] = useState<boolean>(false);
-  const [fedaPayNotice, setFedaPayNotice] = useState<{
-    message: string;
-    ok: boolean;
-    ticketSerial?: string;
-    qrDataUrl?: string;
-  } | null>(null);
+  const [pricingGrid, setPricingGrid] = useState<PricingGridConfig>(DEFAULT_PRICING_GRID);
+  const [projects, setProjects] = useState<DesignProject[]>([]);
+  const [receipts, setReceipts] = useState<PaymentReceipt[]>([]);
+  const [printOrders, setPrintOrders] = useState<PrintOrder[]>([]);
+  const [customRequests, setCustomRequests] = useState<CustomDesignRequest[]>([]);
 
-  // Persisted session token & user profile across page refreshes
-  const [authToken, setAuthToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(AUTH_TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  });
-  const [user, setUser] = useState<UserAccount | null>(() => {
-    try {
-      const raw = localStorage.getItem(AUTH_USER_KEY);
-      return raw ? (JSON.parse(raw) as UserAccount) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [savedProjects, setSavedProjects] = useState<DesignProject[]>(() => {
-    try {
-      const raw = localStorage.getItem(SAVED_PROJECTS_CACHE_KEY);
-      return raw ? (JSON.parse(raw) as DesignProject[]) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [orders, setOrders] = useState<PrintOrder[]>([]);
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
-
-  // Public shared links (?invite=...&guest=... or ?event=...)
-  const [publicInvite, setPublicInvite] = useState<{
-    projectId: string;
-    guestToken?: string;
-  } | null>(() => {
-    const params = new URLSearchParams(window.location.search);
-    const inv = params.get('invite');
-    if (inv) {
-      return { projectId: inv, guestToken: params.get('guest') ?? undefined };
-    }
-    return null;
-  });
-
-  const [publicEventId, setPublicEventId] = useState<string | null>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('event');
-  });
-
-  const [adminPortalRequested, setAdminPortalRequested] = useState<boolean>(false);
-  const tapCountRef = useRef(0);
-  const tapTimerRef = useRef<number | null>(null);
-
-  const handleSecretFooterTap = () => {
-    if (tapTimerRef.current !== null) {
-      window.clearTimeout(tapTimerRef.current);
-    }
-    tapCountRef.current += 1;
-    if (tapCountRef.current >= 3) {
-      tapCountRef.current = 0;
-      tapTimerRef.current = null;
-      setPublicInvite(null);
-      setPublicEventId(null);
-      setAdminPortalRequested(true);
-      setActiveTab('workspace');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      tapTimerRef.current = window.setTimeout(() => {
-        tapCountRef.current = 0;
-        tapTimerRef.current = null;
-      }, 1500);
-    }
-  };
-
-  // Active draft project with automatic localStorage persistence
-  const [activeProject, setActiveProject] = useState<DesignProject>(() => {
-    try {
-      const cached = localStorage.getItem('karta_active_draft');
-      if (cached) return JSON.parse(cached) as DesignProject;
-    } catch {
-      // ignore
-    }
-    return templateToProject(INITIAL_TEMPLATES[0]);
-  });
-
-  const handleProjectChange = (next: DesignProject) => {
-    setActiveProject(next);
-    try {
-      localStorage.setItem('karta_active_draft', JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-  };
+  const [activeEditorProject, setActiveEditorProject] = useState<DesignProject | null>(
+    null
+  );
+  const [activeStudioProject, setActiveStudioProject] = useState<DesignProject | null>(
+    null
+  );
+  const [activePackProjects, setActivePackProjects] = useState<DesignProject[]>([]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(ACTIVE_TAB_KEY, activeTab);
-    } catch {
-      // ignore
-    }
-  }, [activeTab]);
-
-  const handleLogout = useCallback(() => {
-    setAuthToken(null);
-    setUser(null);
-    setAdminPortalRequested(false);
-    setSavedProjects([]);
-    setOrders([]);
-    setPayments([]);
-    try {
-      localStorage.removeItem(AUTH_TOKEN_KEY);
-      localStorage.removeItem(AUTH_USER_KEY);
-      localStorage.removeItem(SAVED_PROJECTS_CACHE_KEY);
-    } catch {
-      // ignore
-    }
+    const onHash = () => setHashRoute(window.location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const fetchBootstrap = useCallback(async () => {
-    try {
-      const resp = await fetch('/api/bootstrap', {
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
-      });
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (data.templates?.length) setTemplates(data.templates);
-      if (data.pricing) setPricing(data.pricing);
-      if (data.printShops) setPrintShops(data.printShops);
-      if (data.publicEvents) setPublicEvents(data.publicEvents);
-      if (typeof data.fedapayConfigured === 'boolean') {
-        setFedapayConfigured(data.fedapayConfigured);
-      }
-      if (data.user) {
-        setUser(data.user);
-        try {
-          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
-        } catch {
-          // ignore
-        }
-      }
-      // Do NOT clear local session automatically on cold-start / transient mismatch;
-      // the user stays signed in until they explicitly click "Déconnexion".
-    } catch {
-      // offline fallback uses initial bundled templates & cached user
-    }
-  }, [authToken]);
-
   useEffect(() => {
-    fetchBootstrap();
-  }, [fetchBootstrap]);
+    let mounted = true;
+    async function hydrate() {
+      const [
+        savedUser,
+        usersList,
+        savedProjects,
+        savedReceipts,
+        savedPrintOrders,
+        savedCustomRequests,
+        savedGrid,
+        savedTemplates,
+      ] = await Promise.all([
+        idbStorage.getCurrentUser(),
+        idbStorage.listKnownUsers(),
+        idbStorage.listProjects(),
+        idbStorage.listReceipts(),
+        idbStorage.listPrintOrders(),
+        idbStorage.listCustomRequests(),
+        idbStorage.getPricingGrid(),
+        idbStorage.getCustomTemplates(),
+      ]);
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const isReturn = params.get('fedapay_return');
-    const txId = params.get('id');
-    if (!isReturn || !txId) return;
+      if (!mounted) return;
+      setUser(savedUser);
+      setKnownUsers(usersList);
+      setProjects(savedProjects);
+      setReceipts(savedReceipts);
+      setPrintOrders(savedPrintOrders);
+      setCustomRequests(savedCustomRequests);
+      setPricingGrid(savedGrid);
+      if (savedTemplates && savedTemplates.length >= 12) {
+        setTemplates(savedTemplates);
+      }
 
-    window.history.replaceState({}, '', window.location.pathname);
-    fetch('/api/fedapay/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transactionId: txId }),
-    })
-      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
-      .then(async ({ ok, d }) => {
-        if (!ok) {
-          setFedaPayNotice({
-            ok: false,
-            message: d.error ?? 'Vérification FedaPay impossible.',
-          });
-          return;
-        }
-        if (d.status === 'approved') {
-          if (d.user) setUser(d.user);
-          if (d.payment) setPayments((prev) => [d.payment, ...prev]);
-          if (d.order) setOrders((prev) => [d.order, ...prev]);
-          let qrDataUrl: string | undefined;
-          if (d.ticket?.qrPayload) {
-            const qrResp = await fetch('/api/qr/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ data: d.ticket.qrPayload }),
-            });
-            if (qrResp.ok) {
-              const q = await qrResp.json();
-              qrDataUrl = q.dataUrl;
+      // Synchronisation non bloquante avec le serveur (pour connexion lente, n'écrase rien si hors ligne)
+      try {
+        const res = await fetch('/api/bootstrap');
+        if (res.ok) {
+          const data = await res.json();
+          if (mounted) {
+            if (Array.isArray(data.templates) && data.templates.length >= 12) {
+              setTemplates(data.templates);
+            }
+            if (data.pricing) {
+              setPricingGrid(data.pricing);
             }
           }
-          setFedaPayNotice({
-            ok: true,
-            message: d.payment
-              ? `Paiement FedaPay confirmé (${d.payment.invoiceNumber}) · ${d.payment.label}`
-              : 'Paiement FedaPay confirmé.',
-            ticketSerial: d.ticket?.serial,
-            qrDataUrl,
-          });
-        } else {
-          setFedaPayNotice({
-            ok: false,
-            message: `Paiement FedaPay non finalisé (statut : ${d.status}).`,
-          });
         }
-      })
-      .catch(() => {
-        setFedaPayNotice({
-          ok: false,
-          message: 'Erreur réseau lors de la vérification FedaPay.',
-        });
-      });
-  }, []);
-
-  const loadAccountData = useCallback(async (token: string) => {
-    try {
-      const headers = { Authorization: `Bearer ${token}` };
-      const [pResp, oResp, payResp] = await Promise.all([
-        fetch('/api/projects', { headers }),
-        fetch('/api/orders', { headers }),
-        fetch('/api/payments/my', { headers }),
-      ]);
-      if (pResp.ok) {
-        const d = await pResp.json();
-        const serverProjects: DesignProject[] = d.projects ?? [];
-        let cachedProjects: DesignProject[] = [];
-        try {
-          const raw = localStorage.getItem(SAVED_PROJECTS_CACHE_KEY);
-          cachedProjects = raw ? (JSON.parse(raw) as DesignProject[]) : [];
-        } catch {
-          cachedProjects = [];
-        }
-        // Merge server projects with any cached local creations (preserving offline/cold-start saves)
-        const serverIds = new Set(serverProjects.map((p) => p.id));
-        const mergedProjects = [
-          ...serverProjects,
-          ...cachedProjects.filter((p) => !serverIds.has(p.id)),
-        ];
-        setSavedProjects(mergedProjects);
-        try {
-          localStorage.setItem(SAVED_PROJECTS_CACHE_KEY, JSON.stringify(mergedProjects));
-        } catch {
-          // ignore
-        }
-      }
-      if (oResp.ok) {
-        const d = await oResp.json();
-        setOrders(d.orders ?? []);
-      }
-      if (payResp.ok) {
-        const d = await payResp.json();
-        setPayments(d.payments ?? []);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  useEffect(() => {
-    if (authToken) {
-      loadAccountData(authToken);
-    }
-  }, [authToken, loadAccountData]);
-
-  const handleAuthSuccess = (token: string, nextUser: UserAccount) => {
-    setAuthToken(token);
-    setUser(nextUser);
-    try {
-      localStorage.setItem(AUTH_TOKEN_KEY, token);
-      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(nextUser));
-    } catch {
-      // ignore
-    }
-    loadAccountData(token);
-  };
-
-  const handleSelectTemplate = (tpl: TemplateItem) => {
-    const draft = templateToProject(tpl);
-    handleProjectChange(draft);
-    setActiveTab('editor');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleSaveToAccount = async (proj: DesignProject) => {
-    if (!authToken) {
-      setActiveTab('workspace');
-      return;
-    }
-    const resp = await fetch('/api/projects', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
-      },
-      body: JSON.stringify(proj),
-    });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error ?? 'Erreur d’enregistrement');
-    handleProjectChange(data.project);
-    setSavedProjects((prev) => {
-      const next = [data.project, ...prev.filter((p) => p.id !== data.project.id)];
-      try {
-        localStorage.setItem(SAVED_PROJECTS_CACHE_KEY, JSON.stringify(next));
       } catch {
-        // ignore
+        // Hors ligne : IndexedDB reste pleinement opérationnel
       }
-      return next;
-    });
-    await loadAccountData(authToken);
+    }
+    void hydrate();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Route publique d'invitation animée (#/invitation/:id)
+  const inviteMatch = hashRoute.match(/^#\/invitation\/([^/?]+)/);
+  if (inviteMatch) {
+    return (
+      <PublicInvitationView
+        invitationId={inviteMatch[1]}
+        onExitPublic={() => {
+          window.location.hash = '';
+          setHashRoute('');
+        }}
+      />
+    );
+  }
+
+  const handleSelectStandardTemplate = (tpl: TemplateItem) => {
+    const spec = FORMAT_SPECS[tpl.formatKey];
+    const now = new Date().toISOString();
+    const project: DesignProject = {
+      id: `prj_std_${Date.now().toString(36)}`,
+      ownerId: user?.id ?? 'local_user',
+      source: 'standard',
+      templateId: tpl.id,
+      title: tpl.title,
+      type: tpl.type,
+      occasion: tpl.occasion,
+      language: tpl.language,
+      formatKey: tpl.formatKey,
+      widthCm: spec.widthCm,
+      heightCm: spec.heightCm,
+      palette: tpl.palette,
+      elements: tpl.elements.map((e) => ({ ...e })),
+      createdAt: now,
+      updatedAt: now,
+    };
+    setActiveEditorProject(project);
+    setView('editor');
   };
 
-  const handleDuplicateProject = (proj: DesignProject) => {
-    const copy: DesignProject = {
-      ...proj,
-      id: `draft_${Date.now()}`,
-      title: `${proj.title} (Copie)`,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    handleProjectChange(copy);
-    setActiveTab('editor');
+  const handleSaveProject = async (project: DesignProject) => {
+    await idbStorage.saveProject(project);
+    const updated = await idbStorage.listProjects();
+    setProjects(updated);
   };
 
   const handleDeleteProject = async (id: string) => {
-    if (!authToken) return;
-    const resp = await fetch(`/api/projects/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    if (resp.ok || resp.status === 404) {
-      setSavedProjects((list) => {
-        const next = list.filter((p) => p.id !== id);
-        try {
-          localStorage.setItem(SAVED_PROJECTS_CACHE_KEY, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
+    await idbStorage.deleteProject(id);
+    const updated = await idbStorage.listProjects();
+    setProjects(updated);
+  };
+
+  const handleSaveUserProfile = async (firstName: string, phone: string) => {
+    const now = new Date().toISOString();
+    const nextUser: LocalUserAccount = user
+      ? { ...user, firstName, phone }
+      : {
+          id: `usr_${Date.now().toString(36)}`,
+          firstName,
+          phone,
+          plan: 'standard',
+          createdAt: now,
+        };
+    await idbStorage.saveCurrentUser(nextUser);
+    setUser(nextUser);
+    setKnownUsers(await idbStorage.listKnownUsers());
+  };
+
+  const handleSelectStudioProposition = async (
+    project: DesignProject,
+    pack: DesignProject[]
+  ) => {
+    await handleSaveProject(project);
+    setActiveStudioProject(project);
+    setActivePackProjects(pack);
+    setView('preview');
+  };
+
+  const handleCreatePrintOrder = async (order: PrintOrder) => {
+    await idbStorage.savePrintOrder(order);
+    setPrintOrders(await idbStorage.listPrintOrders());
+    try {
+      await fetch('/api/orders/print', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(order),
       });
+    } catch {
+      // Hors ligne toléré
     }
   };
 
-  const clearPublicQuery = () => {
-    setPublicInvite(null);
-    setPublicEventId(null);
-    if (window.location.search) {
-      window.history.replaceState({}, '', window.location.pathname);
+  const handleSubmitCustomRequest = async (reqItem: CustomDesignRequest) => {
+    await idbStorage.saveCustomRequest(reqItem);
+    setCustomRequests(await idbStorage.listCustomRequests());
+    try {
+      await fetch('/api/orders/custom', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reqItem),
+      });
+    } catch {
+      // Hors ligne toléré
     }
+  };
+
+  const handleUpdateCustomRequestClient = async (
+    reqItem: CustomDesignRequest,
+    status: CustomRequestStatus,
+    retouchFeedback?: string
+  ) => {
+    const updated: CustomDesignRequest = {
+      ...reqItem,
+      status,
+      retouchFeedback: retouchFeedback ?? reqItem.retouchFeedback,
+      updatedAt: new Date().toISOString(),
+    };
+    await idbStorage.saveCustomRequest(updated);
+    setCustomRequests(await idbStorage.listCustomRequests());
+  };
+
+  const navItems: Array<{ id: AppView; label: string; icon: React.ReactNode }> = [
+    { id: 'home', label: 'Accueil', icon: <Home className="w-4 h-4" /> },
+    { id: 'catalog', label: 'Modèles', icon: <LayoutGrid className="w-4 h-4" /> },
+    { id: 'studio', label: 'Studio Pro', icon: <Sparkles className="w-4 h-4" /> },
+    { id: 'pricing', label: 'Tarifs', icon: <Tag className="w-4 h-4" /> },
+    { id: 'workspace', label: 'Mes créations', icon: <FolderHeart className="w-4 h-4" /> },
+  ];
+
+  const navigateTo = (target: AppView) => {
+    setView(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-stone-900">
-      {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-[#FAF9F6]/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single text element wordmark */}
+    <div className="min-h-screen bg-[#FAF9F6] text-[#1C1917] flex flex-col">
+      {/* BARRE HAUTE 3 ZONES */}
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-[#FAF9F6]/95 backdrop-blur-md">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* ZONE 1 : MARQUE */}
           <button
             type="button"
-            onClick={() => {
-              clearPublicQuery();
-              setActiveTab('catalog');
-            }}
-            className="text-lg sm:text-xl font-bold tracking-tight text-[#1F1863] font-display whitespace-nowrap shrink-0"
+            onClick={() => navigateTo('home')}
+            className="flex items-center gap-2.5 text-left shrink-0"
           >
-            Karta Service
+            <div className="w-9 h-9 rounded-xl bg-[#1F1863] text-amber-300 flex items-center justify-center font-display font-bold text-base shadow-sm">
+              FC
+            </div>
+            <div>
+              <span className="font-display text-lg font-bold tracking-tight text-[#1F1863] block leading-none">
+                FêteCarte
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B45309]">
+                Invitations & Tickets
+              </span>
+            </div>
           </button>
 
-          {/* Zone 2: 5 concise single-line text nav links (Desktop) */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600">
-            {(
-              [
-                { id: 'catalog', label: 'Modèles' },
-                { id: 'editor', label: 'Éditeur' },
-                { id: 'events', label: 'Événements' },
-                { id: 'print', label: 'Impression' },
-                { id: 'pricing', label: 'Tarifs' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  clearPublicQuery();
-                  setActiveTab(item.id);
-                }}
-                className={`whitespace-nowrap shrink-0 py-1.5 transition-colors duration-150 border-b-2 ${
-                  activeTab === item.id && !publicInvite && !publicEventId
-                    ? 'border-[#1F1863] text-stone-950 font-semibold'
-                    : 'border-transparent hover:text-stone-950'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          {/* ZONE 2 : NAVIGATION DESKTOP */}
+          <nav className="hidden md:flex items-center gap-1">
+            {navItems.map((item) => {
+              const active =
+                view === item.id ||
+                (item.id === 'catalog' && view === 'editor') ||
+                (item.id === 'studio' && view === 'preview');
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateTo(item.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#1F1863] text-white'
+                      : 'text-stone-700 hover:bg-stone-200/60'
+                  }`}
+                >
+                  {item.icon}
+                  {item.label}
+                </button>
+              );
+            })}
           </nav>
 
-          {/* Zone 3: 1 primary action */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* ZONE 3 : ACTIONS & COMPTE */}
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
+            {user?.plan === 'pro' ? (
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1.5 text-[11px] font-bold text-amber-950">
+                <Crown className="w-3.5 h-3.5 text-amber-700" />
+                Pro actif
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigateTo('pricing')}
+                className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-stone-950 hover:bg-amber-400"
+              >
+                Passer Pro
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                clearPublicQuery();
-                setActiveTab('workspace');
-              }}
-              className="rounded-xl bg-[#1F1863] px-4 py-2 text-xs font-semibold text-white hover:bg-[#16104B] transition-colors duration-150 whitespace-nowrap shrink-0 min-h-[40px]"
+              onClick={() => navigateTo('admin')}
+              title="Espace administrateur"
+              aria-label="Espace administrateur"
+              className={`rounded-xl border p-2 transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center ${
+                view === 'admin'
+                  ? 'border-[#1F1863] bg-indigo-50 text-[#1F1863]'
+                  : 'border-stone-200 text-stone-600 hover:bg-stone-100'
+              }`}
             >
-              {user ? user.name.split(' ')[0] : 'Mon espace'}
+              <Shield className="w-4 h-4" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-20 md:pb-12">
-        {fedaPayNotice && (
-          <div
-            className={`mb-6 rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-              fedaPayNotice.ok
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
-                : 'border-amber-200 bg-amber-50 text-amber-950'
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-              <div className="text-xs space-y-1">
-                <div className="font-bold">{fedaPayNotice.message}</div>
-                {fedaPayNotice.ticketSerial && (
-                  <div className="font-mono font-semibold">
-                    Billet généré : {fedaPayNotice.ticketSerial}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              {fedaPayNotice.qrDataUrl && (
-                <img
-                  src={fedaPayNotice.qrDataUrl}
-                  alt="QR Code Billet"
-                  className="w-16 h-16 rounded-lg bg-white p-1 border border-emerald-200"
-                />
-              )}
-              <button
-                type="button"
-                onClick={() => setFedaPayNotice(null)}
-                className="text-xs font-semibold underline"
-              >
-                Fermer
-              </button>
-            </div>
-          </div>
+      {/* CONTENU PRINCIPAL */}
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-12">
+        {view === 'home' && (
+          <HomeView
+            templates={templates}
+            onOpenCatalog={(occ) => {
+              setCatalogOccasion(occ ?? 'all');
+              navigateTo('catalog');
+            }}
+            onOpenStudio={(occ) => {
+              setStudioOccasion(occ);
+              navigateTo('studio');
+            }}
+            onOpenPricing={() => navigateTo('pricing')}
+          />
         )}
 
-        {publicInvite ? (
-          <PublicInvitationView
-            projectId={publicInvite.projectId}
-            guestToken={publicInvite.guestToken}
-            onBack={clearPublicQuery}
-          />
-        ) : publicEventId ? (
-          <PublicEventCheckoutView
-            eventId={publicEventId}
-            fedapayConfigured={fedapayConfigured}
-            onBack={clearPublicQuery}
-          />
-        ) : activeTab === 'catalog' ? (
+        {view === 'catalog' && (
           <CatalogView
             templates={templates}
-            onSelectTemplate={handleSelectTemplate}
-            onNavigate={(tab) => setActiveTab(tab)}
+            initialOccasion={catalogOccasion}
+            onSelectTemplate={handleSelectStandardTemplate}
+            onOpenStudio={(occ) => {
+              setStudioOccasion(occ);
+              navigateTo('studio');
+            }}
           />
-        ) : activeTab === 'editor' ? (
+        )}
+
+        {view === 'editor' && activeEditorProject && (
           <EditorView
-            project={activeProject}
+            project={activeEditorProject}
+            onSaveProject={handleSaveProject}
+            onOpenStudio={() => navigateTo('studio')}
+            onBackToCatalog={() => navigateTo('catalog')}
+          />
+        )}
+
+        {view === 'studio' && (
+          <ProStudioView
             user={user}
-            authToken={authToken}
-            onChangeProject={handleProjectChange}
-            onSaveToAccount={handleSaveToAccount}
-            onDuplicateProject={handleDuplicateProject}
-            onOpenPrintOrder={(proj) => {
-              handleProjectChange(proj);
-              setActiveTab('print');
-            }}
-            onOpenPricing={() => setActiveTab('pricing')}
-            onOpenAuth={() => setActiveTab('workspace')}
-            onOpenPublicPreview={(projectId, guestToken) =>
-              setPublicInvite({ projectId, guestToken })
-            }
+            initialOccasion={studioOccasion}
+            customServicePriceXof={pricingGrid.customServiceXof}
+            onSelectProposition={handleSelectStudioProposition}
+            onSubmitCustomRequest={handleSubmitCustomRequest}
+            onOpenPricing={() => navigateTo('pricing')}
           />
-        ) : activeTab === 'events' ? (
-          <EventsAndScanView
-            authToken={authToken}
+        )}
+
+        {view === 'preview' && activeStudioProject && (
+          <PreviewAndExportView
+            project={activeStudioProject}
+            packProjects={activePackProjects}
             user={user}
-            publicEvents={publicEvents}
-            onOpenAuth={() => setActiveTab('workspace')}
-            onOpenPublicEvent={(eventId) => setPublicEventId(eventId)}
+            pricingGrid={pricingGrid}
+            onCreatePrintOrder={handleCreatePrintOrder}
+            onOpenPricing={() => navigateTo('pricing')}
+            onBackToStudio={() => navigateTo('studio')}
           />
-        ) : activeTab === 'print' ? (
-          <PrintOrderView
-            project={activeProject}
-            printShops={printShops}
-            orders={orders}
-            authToken={authToken}
-            fedapayConfigured={fedapayConfigured}
-            onOpenAuth={() => setActiveTab('workspace')}
-            onOrderCreated={(ord) => {
-              setOrders((prev) => [ord, ...prev]);
-              if (authToken) loadAccountData(authToken);
-            }}
-            onOrderUpdated={(ord) =>
-              setOrders((prev) => prev.map((o) => (o.id === ord.id ? ord : o)))
-            }
-          />
-        ) : activeTab === 'pricing' ? (
+        )}
+
+        {view === 'pricing' && (
           <PricingView
-            pricing={pricing}
             user={user}
-            authToken={authToken}
-            fedapayConfigured={fedapayConfigured}
-            onOpenAuth={() => setActiveTab('workspace')}
-            onOpenTemplate={(templateId) => {
-              const matched = templates.find((t) => t.id === templateId) ?? templates[0];
-              if (matched) handleSelectTemplate(matched);
+            pricingGrid={pricingGrid}
+            onUserUpdated={setUser}
+            onReceiptCreated={async () => {
+              setReceipts(await idbStorage.listReceipts());
             }}
-            onOpenEvents={() => setActiveTab('events')}
-            onPlanActivated={(updatedUser, payment) => {
-              if (updatedUser) {
-                setUser(updatedUser);
-                try {
-                  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(updatedUser));
-                } catch {
-                  // ignore
-                }
-              }
-              setPayments((prev) => [payment, ...prev]);
-            }}
+            onStartStandard={() => navigateTo('catalog')}
+            onStartStudio={() => navigateTo('studio')}
           />
-        ) : activeTab === 'help' ? (
-          <HelpAndContactView />
-        ) : (
+        )}
+
+        {(view === 'workspace' || view === 'admin') && (
           <WorkspaceAndAdminView
+            mode={view === 'admin' ? 'admin' : 'workspace'}
             user={user}
-            authToken={authToken}
-            projects={savedProjects}
-            orders={orders}
-            payments={payments}
-            onAuthSuccess={handleAuthSuccess}
-            onLogout={handleLogout}
-            onOpenProjectInEditor={(proj) => {
-              handleProjectChange(proj);
-              setActiveTab('editor');
+            knownUsers={knownUsers}
+            projects={projects}
+            receipts={receipts}
+            printOrders={printOrders}
+            customRequests={customRequests}
+            templates={templates}
+            pricingGrid={pricingGrid}
+            onSaveUserProfile={handleSaveUserProfile}
+            onOpenProject={(p) => {
+              if (p.source === 'studio_pro') {
+                setActiveStudioProject(p);
+                setActivePackProjects([p]);
+                navigateTo('preview');
+              } else {
+                setActiveEditorProject(p);
+                navigateTo('editor');
+              }
             }}
-            onDuplicateProject={handleDuplicateProject}
+            onSaveClonedProject={handleSaveProject}
             onDeleteProject={handleDeleteProject}
-            onOrderUpdated={(ord) =>
-              setOrders((prev) => prev.map((o) => (o.id === ord.id ? ord : o)))
-            }
-            onRefreshBootstrap={fetchBootstrap}
-            adminPortalRequested={adminPortalRequested}
+            onUpdateCustomRequestClient={handleUpdateCustomRequestClient}
+            onAdminUpdatePricing={async (grid, code) => {
+              await idbStorage.savePricingGrid(grid);
+              setPricingGrid(grid);
+              await fetch('/api/admin/pricing', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, pricing: grid }),
+              });
+            }}
+            onAdminToggleTemplate={async (id, code) => {
+              const next = templates.map((t) =>
+                t.id === id ? { ...t, published: !t.published } : t
+              );
+              setTemplates(next);
+              await idbStorage.saveCustomTemplates(next);
+              await fetch('/api/admin/templates', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, templates: next }),
+              });
+            }}
+            onAdminUpdatePrintStatus={async (id, status: PrintOrderStatus, code) => {
+              const existing = printOrders.find((o) => o.id === id);
+              if (existing) {
+                const updated = {
+                  ...existing,
+                  status,
+                  updatedAt: new Date().toISOString(),
+                };
+                await idbStorage.savePrintOrder(updated);
+                setPrintOrders(await idbStorage.listPrintOrders());
+              }
+              await fetch(`/api/admin/print-orders/${encodeURIComponent(id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, status }),
+              });
+            }}
+            onAdminUpdateCustomStatus={async (
+              id,
+              status: CustomRequestStatus,
+              note,
+              code
+            ) => {
+              const existing = customRequests.find((c) => c.id === id);
+              if (existing) {
+                const updated = {
+                  ...existing,
+                  status,
+                  designerNote: note,
+                  updatedAt: new Date().toISOString(),
+                };
+                await idbStorage.saveCustomRequest(updated);
+                setCustomRequests(await idbStorage.listCustomRequests());
+              }
+              await fetch(`/api/admin/custom-requests/${encodeURIComponent(id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, status, designerNote: note }),
+              });
+            }}
+            onOpenPricing={() => navigateTo('pricing')}
           />
         )}
       </main>
 
-      {/* Quiet Footer (Desktop) */}
-      <footer className="hidden md:block border-t border-stone-200/80 bg-[#F6F3EC]/70">
-        <div className="max-w-7xl mx-auto px-6 py-7 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-600">
-          <div className="flex items-center gap-4">
-            <span
-              onClick={handleSecretFooterTap}
-              className="font-semibold text-[#1F1863] font-display select-none py-1 px-1 cursor-default"
-            >
-              Karta Service
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>Invitations, Tickets QR & Impression 300 DPI</span>
-          </div>
-          <div className="flex items-center gap-6">
-            <button
-              type="button"
-              onClick={() => {
-                clearPublicQuery();
-                setActiveTab('pricing');
-              }}
-              className="hover:text-stone-950 transition-colors whitespace-nowrap shrink-0"
-            >
-              Tarifs
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                clearPublicQuery();
-                setActiveTab('help');
-              }}
-              className="hover:text-stone-950 transition-colors whitespace-nowrap shrink-0"
-            >
-              Aide & Contact
-            </button>
-            <PWAInstallButton />
-          </div>
-        </div>
-      </footer>
-
-      {/* Mobile Fixed Bottom Thumb Navigation (< md, <= 15% sticky height cap) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-md border-t border-stone-200 pb-safe">
-        <div className="grid grid-cols-5 h-16 items-center">
-          {(
-            [
-              { id: 'catalog', label: 'Modèles', Icon: LayoutGrid },
-              { id: 'editor', label: 'Éditeur', Icon: PenTool },
-              { id: 'events', label: 'Tickets', Icon: QrCode },
-              { id: 'print', label: 'Imprimer', Icon: Printer },
-              { id: 'workspace', label: 'Espace', Icon: User },
-            ] as const
-          ).map(({ id, label, Icon }) => {
-            const active = activeTab === id && !publicInvite && !publicEventId;
+      {/* NAVIGATION MOBILE POUCE (<= 15% HAUTEUR) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-stone-200 bg-white/95 backdrop-blur-md pb-safe">
+        <div className="grid grid-cols-5 h-16">
+          {navItems.map((item) => {
+            const active =
+              view === item.id ||
+              (item.id === 'catalog' && view === 'editor') ||
+              (item.id === 'studio' && view === 'preview');
             return (
               <button
-                key={id}
+                key={item.id}
                 type="button"
-                onClick={() => {
-                  clearPublicQuery();
-                  setActiveTab(id);
-                }}
-                className={`flex flex-col items-center justify-center h-full min-h-[44px] transition-colors ${
+                onClick={() => navigateTo(item.id)}
+                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold ${
                   active ? 'text-[#1F1863]' : 'text-stone-500'
                 }`}
               >
-                <Icon className="w-5 h-5" />
-                <span className="text-[10px] font-medium mt-1">{label}</span>
+                {item.icon}
+                <span className="truncate max-w-[68px]">{item.label}</span>
               </button>
             );
           })}
         </div>
       </nav>
 
-      {/* Mobile subtle footer */}
-      <div className="md:hidden px-4 pb-20 text-center text-xs text-stone-500 flex items-center justify-center gap-4">
-        <button
-          type="button"
-          onClick={() => {
-            clearPublicQuery();
-            setActiveTab('pricing');
-          }}
-          className="inline-flex items-center gap-1 py-2 font-medium text-stone-700"
-        >
-          <CreditCard className="w-3.5 h-3.5" />
-          Tarifs
-        </button>
-        <span aria-hidden="true">·</span>
-        <button
-          type="button"
-          onClick={() => {
-            clearPublicQuery();
-            setActiveTab('help');
-          }}
-          className="py-2 font-medium text-stone-700"
-        >
-          Aide & Contact
-        </button>
-        <span onClick={handleSecretFooterTap} className="select-none py-2 font-medium text-stone-600">
-          · Karta Service
-        </span>
-        <PWAInstallButton />
-      </div>
-
       <OfflineIndicator />
     </div>
   );
 }
+
+export default App;

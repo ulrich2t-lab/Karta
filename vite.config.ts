@@ -15,10 +15,10 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Karta Service — Invitations & Tickets Sécurisés',
-          short_name: 'Karta Service',
-          description: 'Karta Service : créez, partagez, imprimez à 300 DPI et contrôlez vos invitations et tickets QR sécurisés.',
-          theme_color: '#231B6B',
+          name: 'FêteCarte — Invitations & Tickets · Studio Pro',
+          short_name: 'FêteCarte',
+          description: 'FêteCarte : créez gratuitement vos cartes et tickets festifs ou laissez FêteCarte Studio générer votre pack complet prêt à imprimer 300 DPI.',
+          theme_color: '#1F1863',
           background_color: '#FAF9F6',
           display: 'standalone',
           start_url: '/',
@@ -45,6 +45,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {
