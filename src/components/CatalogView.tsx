@@ -17,14 +17,70 @@ interface CatalogViewProps {
 
 const OCCASION_LABELS: Record<OccasionType | 'all', string> = {
   all: 'Toutes occasions',
+  concert_gala: 'Concert & Gala',
+  festival: 'Festival & Plein Air',
+  soiree_club: 'Soirée DJ & Clubbing',
+  gaming_esport: 'Gaming & E-Sport',
+  cinema_humour: 'Cinéma & Stand-Up',
   mariage: 'Mariage',
   bapteme: 'Baptême',
   anniversaire: 'Anniversaire',
   tabaski: 'Tabaski',
   noel: 'Noël',
   nouvel_an: 'Nouvel An',
-  concert_gala: 'Concert & Gala',
 };
+
+const ENTERTAINMENT_SHOWCASES: Array<{
+  id: string;
+  occasion: OccasionType;
+  templateId: string;
+  kicker: string;
+  title: string;
+  meta: string;
+  image: string;
+  alt: string;
+}> = [
+  {
+    id: 'show_concert',
+    occasion: 'concert_gala',
+    templateId: 'tpl_ticket_concert_vip',
+    kicker: 'Scène Live',
+    title: 'Concerts & Galas VIP',
+    meta: 'Pass souche · QR anti-fraude',
+    image: '/src/assets/images/concert_stage_showcase_1797582838086.jpg',
+    alt: 'Scène de concert live et soirée gala éclairée par des projecteurs ambre',
+  },
+  {
+    id: 'show_festival',
+    occasion: 'festival',
+    templateId: 'tpl_festival_afrobeats_vip',
+    kicker: 'Plein Air',
+    title: 'Festivals & Shows',
+    meta: 'Pass multi-scènes · Billetterie',
+    image: '/src/assets/images/festival_night_vip_1797582838548.jpg',
+    alt: 'Festival musical en plein air au crépuscule avec scène illuminée',
+  },
+  {
+    id: 'show_gaming',
+    occasion: 'gaming_esport',
+    templateId: 'tpl_gaming_esport_cup',
+    kicker: 'Compétition',
+    title: 'Tournois E-Sport & Gaming',
+    meta: 'Affiche carrée · Pass joueur',
+    image: '/src/assets/images/gaming_esport_arena_1797582840990.jpg',
+    alt: 'Arène e-sport et compétition gaming sur grand écran',
+  },
+  {
+    id: 'show_cinema',
+    occasion: 'cinema_humour',
+    templateId: 'tpl_cinema_standup_night',
+    kicker: 'Salle & Théâtre',
+    title: 'Cinéma, Stand-Up & Club',
+    meta: 'A5 dorure · Réservation QR',
+    image: '/src/assets/images/cinema_comedy_premiere_1797582839083.jpg',
+    alt: 'Salle de première cinéma et spectacle stand-up au velours chaleureux',
+  },
+];
 
 const TYPE_LABELS: Record<CreationType | 'all', string> = {
   all: 'Tous types',
@@ -70,28 +126,38 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [langFilter, setLangFilter] = useState<ContentLanguage | 'all'>('all');
   const [tierFilter, setTierFilter] = useState<'all' | 'gratuit' | 'premium'>('all');
 
-  // Interactive Hero Press Bench Showcase (switches between real signature templates)
+  // Interactive Hero Press Bench Showcase (leads with vibrant Entertainment pieces)
   const heroShowcaseTemplates = useMemo(() => {
-    const inv = templates.find((t) => t.type === 'invitation') ?? templates[0];
-    const ticket = templates.find((t) => t.type === 'ticket') ?? templates[1] ?? templates[0];
+    const ticket =
+      templates.find((t) => t.id === 'tpl_festival_afrobeats_vip') ??
+      templates.find((t) => t.type === 'ticket') ??
+      templates[0];
+    const inv =
+      templates.find((t) => t.id === 'tpl_soiree_rooftop_dj') ??
+      templates.find((t) => t.type === 'invitation') ??
+      templates[0];
     const square =
+      templates.find((t) => t.id === 'tpl_gaming_esport_cup') ??
       templates.find((t) => t.formatKey === 'carre') ??
       templates.find((t) => t.id !== inv?.id && t.id !== ticket?.id) ??
       templates[0];
-    const list: Array<{ key: 'invitation' | 'ticket' | 'carre'; label: string; tpl: TemplateItem }> = [];
-    if (inv) list.push({ key: 'invitation', label: 'Invitation A5', tpl: inv });
-    if (ticket) list.push({ key: 'ticket', label: 'Ticket QR', tpl: ticket });
-    if (square && square.id !== inv?.id) list.push({ key: 'carre', label: 'Format Carré', tpl: square });
+    const list: Array<{ key: 'ticket' | 'invitation' | 'carre'; label: string; tpl: TemplateItem }> = [];
+    if (ticket) list.push({ key: 'ticket', label: 'Pass Festival QR', tpl: ticket });
+    if (inv) list.push({ key: 'invitation', label: 'Soirée & Gala', tpl: inv });
+    if (square && square.id !== inv?.id) list.push({ key: 'carre', label: 'Tournoi Carré', tpl: square });
     return list;
   }, [templates]);
 
-  const [showcaseKey, setShowcaseKey] = useState<'invitation' | 'ticket' | 'carre'>('invitation');
+  const [showcaseKey, setShowcaseKey] = useState<'ticket' | 'invitation' | 'carre'>('ticket');
   const activeShowcase =
     heroShowcaseTemplates.find((s) => s.key === showcaseKey) ?? heroShowcaseTemplates[0];
-  const showcaseDims = activeShowcase ? getTemplateDims(activeShowcase.tpl.formatKey) : { w: 14.8, h: 21 };
+  const showcaseDims = activeShowcase ? getTemplateDims(activeShowcase.tpl.formatKey) : { w: 21, h: 7 };
 
   const ticketSpotlight = useMemo(
-    () => templates.find((t) => t.type === 'ticket') ?? templates[0],
+    () =>
+      templates.find((t) => t.id === 'tpl_festival_afrobeats_vip') ??
+      templates.find((t) => t.type === 'ticket') ??
+      templates[0],
     [templates]
   );
 
@@ -122,21 +188,21 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-wide text-[#9A630D]">
             <span>Karta Service</span>
             <span aria-hidden="true">·</span>
-            <span>Atelier d’invitations, tickets QR & impression 300 DPI</span>
+            <span>Divertissement, billetterie QR & impression 300 DPI</span>
           </div>
 
           <h1 className="text-[clamp(2.25rem,4.1vw,3.65rem)] font-bold tracking-[-0.025em] text-stone-950 leading-[1.06] max-w-2xl [text-wrap:balance]">
-            Des créations{' '}
+            Des visuels &amp; billets{' '}
             <span className="font-editorial italic font-semibold text-[#1F1863]">
-              prêtes pour l’imprimerie
+              qui remplissent vos salles
             </span>{' '}
             en 5 minutes.
           </h1>
 
           <p className="text-[15px] sm:text-base text-stone-600 max-w-xl leading-[1.65]">
-            Concevez vos faire-part et billets sur téléphone en français, anglais, haoussa, zarma ou
-            arabe RTL. Partagez par lien WhatsApp, contrôlez les entrées par QR sécurisé ou
-            exportez en PDF 300 DPI avec fond perdu de 3 mm.
+            Créez des pass VIP, affiches de concert, soirées DJ, tournois gaming, spectacles ou
+            faire-part sur téléphone en 5 langues. Vendez vos billets en ligne, scannez par QR
+            chiffré hors connexion et imprimez en 300 DPI.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -148,7 +214,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               }}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F1863] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#16104B] transition-colors duration-150 ease-atelier min-h-[48px] whitespace-nowrap shrink-0"
             >
-              Créer gratuitement
+              Créer un visuel ou pass
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
@@ -157,18 +223,25 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-5 py-3.5 text-sm font-semibold text-stone-800 hover:border-stone-400 hover:bg-stone-50 transition-colors duration-150 ease-atelier min-h-[48px] whitespace-nowrap shrink-0"
             >
               <QrCode className="w-4 h-4 text-[#1F1863]" />
-              Tickets QR & Scan
+              Billetterie &amp; Scan QR
             </button>
           </div>
 
-          {/* Quick occasion selector */}
+          {/* Quick occasion selector leading with Entertainment */}
           <div className="pt-3 border-t border-stone-200/80">
             <div className="text-xs font-medium text-stone-500 mb-2.5">
-              Démarrer par occasion
+              Lancer par univers
             </div>
             <div className="flex flex-wrap gap-2">
               {(
-                ['mariage', 'bapteme', 'anniversaire', 'tabaski', 'concert_gala'] as OccasionType[]
+                [
+                  'concert_gala',
+                  'festival',
+                  'soiree_club',
+                  'gaming_esport',
+                  'cinema_humour',
+                  'mariage',
+                ] as OccasionType[]
               ).map((occ) => (
                 <button
                   key={occ}
@@ -191,10 +264,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         {/* Right Column: Interactive Atelier Press Bench */}
         <div className="lg:col-span-5 flex flex-col justify-center">
           {activeShowcase && (
-            <div className="rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 shadow-[0_2px_10px_rgba(28,25,23,0.04)] flex flex-col justify-between h-full">
+            <div className="rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 shadow-[0_14px_38px_-18px_rgba(31,24,99,0.18)] flex flex-col justify-between h-full">
               {/* Interactive format switcher inside Press Bench */}
               <div className="flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-1 rounded-lg bg-stone-100 p-1">
+                <div className="flex items-center gap-1 rounded-lg bg-stone-100 p-1 overflow-x-auto">
                   {heroShowcaseTemplates.map((item) => (
                     <button
                       key={item.key}
@@ -211,8 +284,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   ))}
                 </div>
 
-                {/* Authentic 4-ink CMJN print calibration bars (pure visual print craft) */}
-                <div className="hidden sm:flex items-center gap-1" aria-hidden="true">
+                {/* Authentic 4-ink CMJN print calibration bars */}
+                <div className="hidden sm:flex items-center gap-1 shrink-0" aria-hidden="true">
                   <span className="h-2 w-2 rounded-xs bg-cyan-600" />
                   <span className="h-2 w-2 rounded-xs bg-rose-700" />
                   <span className="h-2 w-2 rounded-xs bg-amber-500" />
@@ -229,7 +302,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
                 <div
                   className={`transition-transform duration-200 ease-atelier ${
-                    showcaseDims.w > showcaseDims.h ? 'w-full max-w-[330px]' : 'w-[200px] sm:w-[220px]'
+                    showcaseDims.w > showcaseDims.h ? 'w-full max-w-[350px]' : 'w-[200px] sm:w-[220px]'
                   }`}
                 >
                   <DesignPreviewCard
@@ -269,7 +342,73 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </div>
       </section>
 
-      {/* 2. EDITORIAL CAPABILITIES INDEX (4-column hairline architectural strip) */}
+      {/* 2. UNIVERS DIVERTISSEMENT À LA UNE (Photographic 4-card Editorial Grid) */}
+      <section className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold tracking-wide text-[#9A630D] mb-1">
+              Spectacles, festivals &amp; nightlife
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-950">
+              Univers Divertissement à la une
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('pricing')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1863] hover:underline whitespace-nowrap shrink-0"
+          >
+            Voir nos offres événements
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {ENTERTAINMENT_SHOWCASES.map((item) => {
+            const matchedTemplate =
+              templates.find((t) => t.id === item.templateId) ??
+              templates.find((t) => t.occasion === item.occasion);
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (matchedTemplate) {
+                    onSelectTemplate(matchedTemplate);
+                  } else {
+                    setOccasionFilter(item.occasion);
+                    document.getElementById('catalogue-section')?.scrollIntoView({
+                      behavior: 'smooth',
+                    });
+                  }
+                }}
+                className="group relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-[#141126] text-left border border-stone-200/80 shadow-[0_12px_28px_-14px_rgba(20,17,38,0.45)]"
+              >
+                <img
+                  src={item.image}
+                  alt={item.alt}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover transition-transform duration-500 ease-atelier group-hover:scale-[1.05]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#141126]/95 via-[#141126]/45 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 space-y-1 text-white">
+                  <div className="text-[11px] font-semibold tracking-wide text-[#E8B24A]">
+                    {item.kicker}
+                  </div>
+                  <div className="text-base font-bold leading-snug">{item.title}</div>
+                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-stone-300">
+                    <span className="truncate">{item.meta}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#E8B24A] transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. EDITORIAL CAPABILITIES INDEX (4-column hairline architectural strip) */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y border-stone-200/90 divide-y sm:divide-y-0 sm:divide-x divide-stone-200/80">
         {[
           {
@@ -303,21 +442,33 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         ))}
       </section>
 
-      {/* 3. ASYMMETRIC SPOTLIGHT PAIR (7 + 5 columns) */}
+      {/* 4. ASYMMETRIC SPOTLIGHT PAIR (7 + 5 columns) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Dark Obsidian Showcase: QR Ticketing & Gate Control */}
-        <div className="lg:col-span-7 rounded-2xl bg-[#141126] text-white p-6 sm:p-8 flex flex-col justify-between gap-6 border border-stone-800">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
+        <div className="relative overflow-hidden lg:col-span-7 rounded-2xl bg-[#141126] text-white p-6 sm:p-8 flex flex-col justify-between gap-6 border border-stone-800">
+          <img
+            src="/src/assets/images/concert_stage_showcase_1797582838086.jpg"
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#141126] via-[#141126]/90 to-[#141126]/80"
+          />
+
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-start justify-between gap-6">
             <div className="space-y-3 max-w-md">
               <div className="text-xs font-semibold tracking-wide text-[#E8B24A]">
-                Billetterie & Contrôle d’accès
+                Billetterie &amp; Contrôle d’accès
               </div>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight [text-wrap:balance]">
                 Vendez vos billets et scannez à l’entrée sans connexion.
               </h2>
               <p className="text-xs sm:text-sm text-stone-300 leading-relaxed tracking-[0.01em]">
-                Chaque billet génère un QR code chiffré impossible à dupliquer. Téléchargez la liste
-                avant votre événement et contrôlez les entrées par caméra sur téléphone.
+                Chaque billet de concert, soirée ou tournoi génère un QR code chiffré impossible à
+                dupliquer. Contrôlez les entrées en direct sur téléphone.
               </p>
             </div>
             <button
@@ -331,8 +482,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           </div>
 
           {ticketSpotlight && (
-            <div className="rounded-xl border border-white/10 bg-white/5 p-4 sm:p-5">
-              <div className="max-w-[420px] mx-auto">
+            <div className="relative z-10 rounded-xl border border-white/10 bg-white/5 backdrop-blur-[2px] p-4 sm:p-5">
+              <div className="max-w-[430px] mx-auto">
                 <DesignPreviewCard
                   widthCm={21}
                   heightCm={7}
@@ -347,7 +498,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </div>
 
         {/* Warm Parchment Showcase: Print Craft & Partner Network */}
-        <div className="lg:col-span-5 rounded-2xl border border-stone-200/90 bg-[#F3EFE6] p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <div className="lg:col-span-5 rounded-2xl border border-stone-200/90 bg-[#F3EFE6] p-6 sm:p-8 flex flex-col justify-between gap-5">
           <div className="space-y-3">
             <div className="text-xs font-semibold tracking-wide text-[#9A630D]">
               Impression directe 300 DPI
@@ -356,12 +507,21 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               Du design validé jusqu’au papier entre vos mains.
             </h2>
             <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-              Transmettez votre création contrôlée à une imprimerie partenaire avec choix du papier,
-              dorure à chaud, tirage test et suivi jusqu’au retrait ou à la livraison.
+              Transmettez vos pass VIP, flyers ou cartons à une imprimerie partenaire avec dorure à
+              chaud, papier épais et tirage test.
             </p>
           </div>
 
-          <div className="border-t border-stone-300/70 pt-4 space-y-2.5 text-xs">
+          <div className="overflow-hidden rounded-xl border border-stone-300/70 bg-[#141126] aspect-[16/9]">
+            <img
+              src="/src/assets/images/craft_gold_foil_print_1797582840117.jpg"
+              alt="Cartons d'invitation et billets VIP imprimés avec dorure à chaud"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+          </div>
+
+          <div className="border-t border-stone-300/70 pt-3.5 space-y-2 text-xs">
             {[
               ['Papiers atelier', 'Couché mat 300 g · Texturé · Carton 400 g'],
               ['Finitions', 'Dorure à chaud · Pelliculage · Coins arrondis'],
@@ -385,7 +545,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </div>
       </section>
 
-      {/* 4. CATALOGUE DE MODÈLES */}
+      {/* 5. CATALOGUE DE MODÈLES */}
       <section id="catalogue-section" className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
@@ -393,7 +553,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               Catalogue de modèles
             </h2>
             <p className="text-sm text-stone-600 mt-1">
-              Créations dessinées pour les cérémonies, réceptions et grands événements.
+              Pass VIP, affiches de soirée, tournois gaming, spectacles et faire-part prêts à
+              personnaliser.
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs text-stone-500 tabular-nums">

@@ -12,13 +12,17 @@ export type PlanTier = 'gratuit' | 'pro' | 'mega_pro';
 export type CreationType = 'invitation' | 'ticket' | 'remerciement';
 
 export type OccasionType =
+  | 'concert_gala'
+  | 'festival'
+  | 'soiree_club'
+  | 'gaming_esport'
+  | 'cinema_humour'
   | 'mariage'
   | 'bapteme'
   | 'anniversaire'
   | 'tabaski'
   | 'noel'
-  | 'nouvel_an'
-  | 'concert_gala';
+  | 'nouvel_an';
 
 export type StyleType = 'classique' | 'moderne' | 'traditionnel' | 'festif' | 'minimaliste';
 
@@ -75,6 +79,7 @@ export interface DesignPalette {
   textPrimary: string;
   textSecondary: string;
   borderStyle: 'double-gold' | 'geometric-sahel' | 'minimal-hairline' | 'ticket-perforated' | 'festive-arch';
+  motif?: 'stage-spotlight' | 'festival-arch' | 'esport-grid' | 'velvet-marquee' | 'gold-foil';
 }
 
 export interface TemplateItem {

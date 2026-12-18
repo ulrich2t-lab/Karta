@@ -902,13 +902,17 @@ export const EditorView: React.FC<EditorViewProps> = ({
                     }
                     className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium"
                   >
+                    <option value="concert_gala">Concert &amp; Gala</option>
+                    <option value="festival">Festival &amp; Plein Air</option>
+                    <option value="soiree_club">Soirée DJ &amp; Clubbing</option>
+                    <option value="gaming_esport">Gaming &amp; E-Sport</option>
+                    <option value="cinema_humour">Cinéma &amp; Stand-Up</option>
                     <option value="mariage">Mariage</option>
                     <option value="bapteme">Baptême</option>
                     <option value="anniversaire">Anniversaire</option>
                     <option value="tabaski">Tabaski</option>
                     <option value="noel">Noël</option>
                     <option value="nouvel_an">Nouvel An</option>
-                    <option value="concert_gala">Concert & Gala</option>
                   </select>
                 </div>
 

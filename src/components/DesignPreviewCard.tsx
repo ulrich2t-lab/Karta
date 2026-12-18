@@ -38,12 +38,49 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
   const aspectRatio = `${widthCm} / ${heightCm}`;
   const isTicket = widthCm > heightCm * 1.4;
 
+  const resolvedMotif =
+    palette.motif ??
+    (palette.borderStyle === 'ticket-perforated'
+      ? 'stage-spotlight'
+      : palette.borderStyle === 'festive-arch'
+        ? 'festival-arch'
+        : palette.borderStyle === 'double-gold'
+          ? 'gold-foil'
+          : undefined);
+
+  const motifBackdropStyle: React.CSSProperties = (() => {
+    if (resolvedMotif === 'stage-spotlight') {
+      return {
+        backgroundImage: `radial-gradient(circle at 22% 18%, ${palette.accent}36 0%, transparent 52%), radial-gradient(circle at 82% 85%, ${palette.accent}24 0%, transparent 48%)`,
+      };
+    }
+    if (resolvedMotif === 'festival-arch') {
+      return {
+        backgroundImage: `radial-gradient(circle at 50% 15%, ${palette.accent}38 0%, transparent 55%), radial-gradient(circle at 50% 100%, ${palette.accent}1E 0%, transparent 55%)`,
+      };
+    }
+    if (resolvedMotif === 'esport-grid') {
+      return {
+        backgroundImage: `radial-gradient(circle at 80% 16%, ${palette.accent}33 0%, transparent 46%), radial-gradient(circle at 18% 82%, ${palette.accent}26 0%, transparent 45%)`,
+      };
+    }
+    if (resolvedMotif === 'velvet-marquee') {
+      return {
+        backgroundImage: `radial-gradient(circle at 50% 24%, ${palette.accent}2B 0%, transparent 58%), radial-gradient(circle at 50% 88%, ${palette.accent}1A 0%, transparent 45%)`,
+      };
+    }
+    return {
+      backgroundImage: `radial-gradient(circle at 50% 20%, ${palette.accent}18 0%, transparent 55%)`,
+    };
+  })();
+
   const borderContent = (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
       style={{
         aspectRatio,
         backgroundColor: palette.background,
+        ...motifBackdropStyle,
         filter: cmykPreview ? 'saturate(0.82) contrast(0.95)' : undefined,
       }}
       className={`relative w-full overflow-hidden select-none transition-all duration-200 ${
@@ -54,12 +91,117 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
             : 'shadow-sm rounded-sm'
       }`}
     >
-      {/* Ornamental SVG Border */}
+      {/* Expressive Motif + Ornamental SVG Artwork */}
       <svg
         className="pointer-events-none absolute inset-0 h-full w-full"
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
       >
+        {resolvedMotif === 'stage-spotlight' && (
+          <>
+            <polygon
+              points="18,0 44,100 8,100"
+              fill={palette.accent}
+              fillOpacity="0.065"
+            />
+            <polygon
+              points="82,0 92,100 56,100"
+              fill={palette.accent}
+              fillOpacity="0.05"
+            />
+            <circle
+              cx="50"
+              cy="50"
+              r="38"
+              fill="none"
+              stroke={palette.accent}
+              strokeOpacity="0.12"
+              strokeWidth="0.35"
+              strokeDasharray="1.5 2.5"
+            />
+          </>
+        )}
+
+        {resolvedMotif === 'festival-arch' && (
+          <>
+            <path
+              d="M 10 92 L 10 34 Q 50 4 90 34 L 90 92"
+              fill="none"
+              stroke={palette.accent}
+              strokeOpacity="0.22"
+              strokeWidth="0.55"
+            />
+            <circle
+              cx="50"
+              cy="20"
+              r="14"
+              fill="none"
+              stroke={palette.accent}
+              strokeOpacity="0.18"
+              strokeWidth="0.4"
+            />
+            <line
+              x1="50"
+              y1="2"
+              x2="50"
+              y2="10"
+              stroke={palette.accent}
+              strokeOpacity="0.35"
+              strokeWidth="0.45"
+            />
+          </>
+        )}
+
+        {resolvedMotif === 'esport-grid' && (
+          <>
+            <path
+              d="M 0 20 L 100 20 M 0 80 L 100 80 M 20 0 L 20 100 M 80 0 L 80 100"
+              stroke={palette.accent}
+              strokeOpacity="0.11"
+              strokeWidth="0.3"
+            />
+            <polygon
+              points="50,9 91,50 50,91 9,50"
+              fill="none"
+              stroke={palette.accent}
+              strokeOpacity="0.18"
+              strokeWidth="0.4"
+            />
+          </>
+        )}
+
+        {resolvedMotif === 'velvet-marquee' && (
+          <>
+            <path
+              d="M 8 16 Q 50 6 92 16"
+              fill="none"
+              stroke={palette.accent}
+              strokeOpacity="0.35"
+              strokeWidth="0.55"
+            />
+            <path
+              d="M 8 84 Q 50 94 92 84"
+              fill="none"
+              stroke={palette.accent}
+              strokeOpacity="0.35"
+              strokeWidth="0.55"
+            />
+            <circle cx="50" cy="11" r="1.2" fill={palette.accent} fillOpacity="0.65" />
+            <circle cx="50" cy="89" r="1.2" fill={palette.accent} fillOpacity="0.65" />
+          </>
+        )}
+
+        {resolvedMotif === 'gold-foil' && (
+          <>
+            <path
+              d="M 4.5 15 L 15 4.5 M 85 4.5 L 95.5 15 M 4.5 85 L 15 95.5 M 85 95.5 L 95.5 85"
+              stroke={palette.accent}
+              strokeOpacity="0.45"
+              strokeWidth="0.5"
+            />
+          </>
+        )}
+
         {palette.borderStyle === 'double-gold' && (
           <>
             <rect
@@ -131,9 +273,20 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
               y="5"
               width="94"
               height="90"
+              rx="2"
               fill="none"
               stroke={palette.accent}
-              strokeWidth="0.5"
+              strokeWidth="0.55"
+            />
+            <rect
+              x="4.2"
+              y="7.5"
+              width="67.5"
+              height="85"
+              fill="none"
+              stroke={palette.accent}
+              strokeOpacity="0.22"
+              strokeWidth="0.3"
             />
             <line
               x1="74"
@@ -141,12 +294,26 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
               x2="74"
               y2="94"
               stroke={palette.accent}
-              strokeWidth="0.5"
+              strokeWidth="0.55"
               strokeDasharray="2 2"
             />
           </>
         )}
       </svg>
+
+      {/* Authentic semi-circular tear notches for perforated tickets */}
+      {palette.borderStyle === 'ticket-perforated' && (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-[74%] -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-stone-200/90 border border-stone-300/60"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-[74%] -translate-x-1/2 translate-y-1/2 w-3.5 h-3.5 rounded-full bg-stone-200/90 border border-stone-300/60"
+          />
+        </>
+      )}
 
       {/* Optional 3mm Bleed & Safe Zone Guides */}
       {showGuides && (

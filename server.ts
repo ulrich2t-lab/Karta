@@ -278,6 +278,47 @@ function createInitialDb(existingTicketSecret?: string): DatabaseSchema {
         commissionRatePct: 5,
         createdAt: now,
       },
+      {
+        id: 'evt_afrobeats_festival',
+        ownerId: 'public_demo',
+        title: 'Afro-Beats Festival Night',
+        description:
+          'Festival plein air · 3 scènes live, DJ sets afro-house, espace lounge & carré VIP sous contrôle QR.',
+        date: '2026-11-27',
+        time: '18:00',
+        venue: 'Esplanade Stade Seyni Kountché, Niamey',
+        mapsUrl: 'https://maps.google.com/?q=Stade+General+Seyni+Kountche+Niamey',
+        maxCapacity: 1200,
+        categories: [
+          { id: 'cat_fosse', name: 'Simple', priceXof: 3000, quota: 900, sold: 42 },
+          { id: 'cat_vip_stage', name: 'VIP', priceXof: 10000, quota: 250, sold: 18 },
+          { id: 'cat_lounge', name: 'Table', priceXof: 60000, quota: 50, sold: 6 },
+        ],
+        controllerCode: 'FEST2026',
+        publicSalesEnabled: true,
+        commissionRatePct: 5,
+        createdAt: now,
+      },
+      {
+        id: 'evt_gaming_esport_cup',
+        ownerId: 'public_demo',
+        title: 'Arena Champions Cup · E-Sport',
+        description:
+          'Grand tournoi FC 26, Street Fighter 6 & Valorant sur écran géant avec pass joueur et public.',
+        date: '2026-11-15',
+        time: '14:00',
+        venue: 'Cyber Arena Plateau, Niamey',
+        mapsUrl: 'https://maps.google.com/?q=Plateau+Niamey',
+        maxCapacity: 240,
+        categories: [
+          { id: 'cat_spectateur', name: 'Simple', priceXof: 2000, quota: 160, sold: 24 },
+          { id: 'cat_joueur', name: 'VIP', priceXof: 5000, quota: 80, sold: 19 },
+        ],
+        controllerCode: 'ARENA26',
+        publicSalesEnabled: true,
+        commissionRatePct: 5,
+        createdAt: now,
+      },
     ],
     tickets: demoTickets,
     scanLogs: [],
@@ -411,9 +452,29 @@ function loadDb(): DatabaseSchema {
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
+    const initial = createInitialDb(parsed.ticketSecret);
+
+    // Sync any newly added templates from INITIAL_TEMPLATES while preserving custom/admin edits
+    const existingTemplates = Array.isArray(parsed.templates) ? parsed.templates : initial.templates;
+    const existingTplIds = new Set(existingTemplates.map((t) => t.id));
+    const newDefaultTemplates = initial.templates.filter((t) => !existingTplIds.has(t.id));
+    const mergedTemplates =
+      newDefaultTemplates.length > 0
+        ? [...newDefaultTemplates, ...existingTemplates]
+        : existingTemplates;
+
+    // Sync any newly added demo entertainment events if missing
+    const existingEvents = Array.isArray(parsed.events) ? parsed.events : initial.events;
+    const existingEventIds = new Set(existingEvents.map((ev) => ev.id));
+    const missingDemoEvents = initial.events.filter((ev) => !existingEventIds.has(ev.id));
+    const mergedEvents =
+      missingDemoEvents.length > 0 ? [...existingEvents, ...missingDemoEvents] : existingEvents;
+
     return {
-      ...createInitialDb(parsed.ticketSecret),
+      ...initial,
       ...parsed,
+      templates: mergedTemplates,
+      events: mergedEvents,
       pendingFedaPay: parsed.pendingFedaPay ?? {},
     };
   } catch {

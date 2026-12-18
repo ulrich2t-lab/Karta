@@ -571,6 +571,11 @@ export default function App() {
             authToken={authToken}
             fedapayConfigured={fedapayConfigured}
             onOpenAuth={() => setActiveTab('workspace')}
+            onOpenTemplate={(templateId) => {
+              const matched = templates.find((t) => t.id === templateId) ?? templates[0];
+              if (matched) handleSelectTemplate(matched);
+            }}
+            onOpenEvents={() => setActiveTab('events')}
             onPlanActivated={(updatedUser, payment) => {
               if (updatedUser) {
                 setUser(updatedUser);

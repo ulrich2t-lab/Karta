@@ -31,7 +31,52 @@ interface PricingViewProps {
   fedapayConfigured: boolean;
   onOpenAuth: () => void;
   onPlanActivated: (user: UserAccount | null, payment: PaymentRecord) => void;
+  onOpenTemplate?: (templateId: string) => void;
+  onOpenEvents?: () => void;
 }
+
+const ENTERTAINMENT_OFFER_PACKS = [
+  {
+    id: 'pack_concert',
+    templateId: 'tpl_ticket_concert_vip',
+    kicker: 'Concert & Gala',
+    title: 'Pack Concert & Scène Live',
+    desc: 'Tickets à souche VIP, carré Or & contrôle QR rapide aux portes.',
+    recommended: 'Mega Pro · 7 500 FCFA',
+    image: '/src/assets/images/concert_stage_showcase_1797582838086.jpg',
+    alt: 'Scène de concert live et soirée gala éclairée',
+  },
+  {
+    id: 'pack_festival',
+    templateId: 'tpl_festival_afrobeats_vip',
+    kicker: 'Festival & Show',
+    title: 'Pack Festival & Plein Air',
+    desc: 'Vente de billets Mobile Money, quotas par catégorie & scan multi-contrôleurs.',
+    recommended: 'Mega Pro · 7 500 FCFA',
+    image: '/src/assets/images/festival_night_vip_1797582838548.jpg',
+    alt: 'Festival de musique en plein air au coucher du soleil',
+  },
+  {
+    id: 'pack_gaming',
+    templateId: 'tpl_gaming_esport_cup',
+    kicker: 'E-Sport & Gaming',
+    title: 'Pack Tournoi & Arena Cup',
+    desc: 'Affiches carrées pour réseaux sociaux, pass joueurs & spectateurs.',
+    recommended: 'Gratuit ou Pro',
+    image: '/src/assets/images/gaming_esport_arena_1797582840990.jpg',
+    alt: 'Tournoi gaming et scène e-sport',
+  },
+  {
+    id: 'pack_cinema',
+    templateId: 'tpl_cinema_standup_night',
+    kicker: 'Cinéma, Humour & Club',
+    title: 'Pack Stand-Up, Ciné & Club',
+    desc: 'Cartons avant-première dorés, soirées DJ rooftop & réservations VIP.',
+    recommended: 'Pro · 2 500 FCFA',
+    image: '/src/assets/images/cinema_comedy_premiere_1797582839083.jpg',
+    alt: 'Salle de cinéma et spectacle stand-up au velours chaleureux',
+  },
+] as const;
 
 export const PricingView: React.FC<PricingViewProps> = ({
   pricing,
@@ -40,6 +85,8 @@ export const PricingView: React.FC<PricingViewProps> = ({
   fedapayConfigured,
   onOpenAuth,
   onPlanActivated,
+  onOpenTemplate,
+  onOpenEvents,
 }) => {
   const [cadence, setCadence] = useState<'event' | 'monthly'>('event');
   const [checkoutTarget, setCheckoutTarget] = useState<'pro' | 'mega_pro' | null>(null);
@@ -161,14 +208,15 @@ export const PricingView: React.FC<PricingViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/80 pb-6">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B47914] mb-1.5">
-            Tarification transparente
+            Offres Divertissement &amp; Billetterie
           </div>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
-            Offres &amp; Licences Studio
+            Offres Spectacles, Soirées &amp; Studio
           </h2>
           <p className="text-sm text-stone-600 mt-1.5 max-w-2xl">
-            Gratuit pour créer et partager. Payez uniquement pour l’export 300 DPI sans filigrane
-            ou les tickets QR sécurisés.
+            Pensées pour les concerts, festivals, soirées DJ, tournois gaming, ciné-clubs et
+            cérémonies. Créez gratuitement, débloquez l’export 300 DPI ou la billetterie QR à la
+            demande.
           </p>
         </div>
 
@@ -226,17 +274,19 @@ export const PricingView: React.FC<PricingViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="rounded-2xl border border-stone-200 bg-white p-6 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
-            <div className="text-xs font-semibold text-stone-500">Particuliers & Découverte</div>
-            <h3 className="text-xl font-bold text-stone-900">Gratuit</h3>
+            <div className="text-xs font-semibold text-stone-500">
+              Showcase, Gaming &amp; Découverte
+            </div>
+            <h3 className="text-xl font-bold text-stone-900">Pass Scène Ouverte</h3>
             <div className="font-mono text-2xl font-bold text-stone-900 tabular-nums">0 FCFA</div>
             <ul className="space-y-2 text-xs text-stone-600 pt-2">
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                Modèles de base & personnalisation complète
+                Modèles soirées DJ, gaming &amp; spectacles personnalisables
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                Partage WhatsApp & page invitation basique
+                Partage WhatsApp &amp; lien événement basique
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
@@ -244,17 +294,28 @@ export const PricingView: React.FC<PricingViewProps> = ({
               </li>
             </ul>
           </div>
-          <div className="text-xs font-semibold text-stone-500">
-            {user?.plan === 'gratuit' || !user ? 'Offre active par défaut' : 'Inclus'}
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <span className="text-xs font-semibold text-stone-500">
+              {user?.plan === 'gratuit' || !user ? 'Offre active par défaut' : 'Inclus'}
+            </span>
+            {onOpenTemplate && (
+              <button
+                type="button"
+                onClick={() => onOpenTemplate('tpl_soiree_rooftop_dj')}
+                className="text-xs font-semibold text-[#1F1863] hover:underline whitespace-nowrap shrink-0"
+              >
+                Créer gratuitement
+              </button>
+            )}
           </div>
         </div>
 
         <div className="rounded-2xl border-2 border-[#1F1863] bg-white p-6 flex flex-col justify-between space-y-6 shadow-[0_14px_34px_-18px_rgba(31,24,99,0.22)]">
           <div className="space-y-3">
             <div className="text-xs font-semibold text-[#1F1863]">
-              Mariages, Baptêmes & Cérémonies
+              Soirées DJ, Cinéma, Stand-Up &amp; Galas
             </div>
-            <h3 className="text-xl font-bold text-stone-900">Pro</h3>
+            <h3 className="text-xl font-bold text-stone-900">Pass Spectacle &amp; Club Pro</h3>
             <div className="font-mono text-2xl font-bold text-stone-900 tabular-nums">
               {proPrice.toLocaleString('fr-FR')} FCFA
               <span className="text-xs font-sans font-normal text-stone-500">
@@ -265,15 +326,15 @@ export const PricingView: React.FC<PricingViewProps> = ({
             <ul className="space-y-2 text-xs text-stone-600 pt-2">
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                Tous les modèles premium & logo personnalisé
+                Tous les visuels premium, logo club &amp; typographies
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                Export HD sans filigrane + PDF 300 DPI fond perdu 3 mm
+                Affiches &amp; cartons PDF 300 DPI sans filigrane (3 mm)
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                Page personnalisée par invité & suivi RSVP
+                Pass VIP nominatifs, suivi RSVP &amp; itinéraire Maps
               </li>
             </ul>
           </div>
@@ -285,16 +346,18 @@ export const PricingView: React.FC<PricingViewProps> = ({
             }}
             className="w-full rounded-xl bg-[#1F1863] py-3 text-xs font-semibold text-white hover:bg-[#16104B] transition-colors min-h-[44px]"
           >
-            {user?.plan === 'pro' ? 'Offre Pro active' : 'Activer Pro'}
+            {user?.plan === 'pro' ? 'Offre Pro active' : 'Activer le Pass Pro'}
           </button>
         </div>
 
         <div className="rounded-2xl border border-stone-800 bg-[#141126] text-white p-6 flex flex-col justify-between space-y-6 shadow-[0_20px_44px_-22px_rgba(20,17,38,0.6)]">
           <div className="space-y-3">
             <div className="text-xs font-semibold text-[#E8B24A]">
-              Concerts, Galas, Agences & Salles
+              Concerts, Festivals, Tournois E-Sport &amp; Salles
             </div>
-            <h3 className="text-xl font-bold tracking-[0.01em]">Mega Pro</h3>
+            <h3 className="text-xl font-bold tracking-[0.01em]">
+              Pass Festival &amp; Billetterie Mega Pro
+            </h3>
             <div className="font-mono text-2xl font-bold tabular-nums">
               {megaPrice.toLocaleString('fr-FR')} FCFA
               <span className="text-xs font-sans font-normal text-stone-400">
@@ -305,15 +368,15 @@ export const PricingView: React.FC<PricingViewProps> = ({
             <ul className="space-y-2 text-xs text-stone-300 pt-2">
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-[#E8B24A] shrink-0" />
-                Tout l’espace Pro + gestion complète des invités
+                Tout le Pass Pro + gestion illimitée des listes VIP
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-[#E8B24A] shrink-0" />
-                Tickets QR chiffrés, validation unique & scan hors ligne
+                Tickets QR anti-fraude, souche &amp; scan hors connexion
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-[#E8B24A] shrink-0" />
-                Billetterie en ligne & assistance WhatsApp prioritaire
+                Billetterie FedaPay / Mobile Money &amp; stats d’entrées live
               </li>
             </ul>
           </div>
@@ -454,27 +517,94 @@ export const PricingView: React.FC<PricingViewProps> = ({
         </form>
       )}
 
+      {/* Formules Divertissement prêtes à lancer */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B47914] mb-1">
+              Domaines de divertissement
+            </div>
+            <h3 className="text-xl font-bold text-stone-900">
+              Formules Divertissement prêtes à lancer
+            </h3>
+          </div>
+          {onOpenEvents && (
+            <button
+              type="button"
+              onClick={onOpenEvents}
+              className="text-xs font-semibold text-[#1F1863] hover:underline whitespace-nowrap shrink-0"
+            >
+              Ouvrir la billetterie &amp; les événements
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {ENTERTAINMENT_OFFER_PACKS.map((pack) => (
+            <div
+              key={pack.id}
+              className="group rounded-2xl border border-stone-200/90 bg-white overflow-hidden flex flex-col justify-between shadow-sm hover:border-stone-300 transition-colors"
+            >
+              <div>
+                <div className="relative aspect-[4/3] bg-[#141126] overflow-hidden">
+                  <img
+                    src={pack.image}
+                    alt={pack.alt}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover transition-transform duration-500 ease-atelier group-hover:scale-[1.04]"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#141126]/85 via-transparent to-transparent" />
+                  <div className="absolute bottom-2.5 left-3 right-3 text-[11px] font-semibold text-[#E8B24A]">
+                    {pack.kicker}
+                  </div>
+                </div>
+                <div className="p-4 space-y-1.5">
+                  <div className="text-sm font-bold text-stone-950">{pack.title}</div>
+                  <p className="text-xs text-stone-600 leading-relaxed">{pack.desc}</p>
+                </div>
+              </div>
+              <div className="px-4 pb-4 pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-semibold text-stone-700 tabular-nums">
+                  {pack.recommended}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onOpenTemplate) onOpenTemplate(pack.templateId);
+                    else if (!authToken) onOpenAuth();
+                    else setCheckoutTarget('mega_pro');
+                  }}
+                  className="rounded-lg bg-[#1F1863] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#16104B] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Lancer
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Detailed Comparison Matrix */}
       <div className="rounded-2xl border border-stone-200/90 bg-white overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="bg-[#F6F3EC] border-b border-stone-200 text-stone-700">
             <tr>
               <th className="p-3.5 font-semibold">Fonction</th>
-              <th className="p-3.5 font-semibold">Gratuit</th>
-              <th className="p-3.5 font-semibold">Pro</th>
-              <th className="p-3.5 font-semibold">Mega Pro</th>
+              <th className="p-3.5 font-semibold">Scène Ouverte (Gratuit)</th>
+              <th className="p-3.5 font-semibold">Spectacle &amp; Club Pro</th>
+              <th className="p-3.5 font-semibold">Festival &amp; Billetterie Mega Pro</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100 text-stone-700">
             {[
-              ['Modèles', 'Sélection de base', 'Tous les modèles', 'Tous les modèles'],
-              ['Personnalisation', 'Textes, couleurs, photos', 'Oui + logo & polices', 'Oui + logo & polices'],
+              ['Modèles & affiches', 'Sélection de base', 'Tous les modèles & galas', 'Tous les modèles & festivals'],
+              ['Personnalisation', 'Textes, couleurs, photos', 'Oui + logo club & polices', 'Oui + logo & charte scène'],
               ['Export', 'Standard avec filigrane', 'HD + PDF 300 DPI imprimable', 'HD + PDF 300 DPI imprimable'],
               ['Partage WhatsApp & lien', 'Oui', 'Oui', 'Oui'],
-              ['Page d’invitation numérique', 'Basique', 'Personnalisée par invité', 'Personnalisée par invité'],
-              ['RSVP et liste d’invités', 'Non', 'Limité', 'Complet + import Excel'],
+              ['Page événement / invitation', 'Basique', 'Personnalisée par invité', 'Personnalisée + billetterie'],
+              ['RSVP & liste VIP', 'Non', 'Limité', 'Complet + import Excel'],
               ['Tickets QR sécurisés & scan', 'Non', 'Non', 'Oui (hors connexion inclus)'],
-              ['Vente de billets & stats', 'Non', 'Non', 'Oui'],
+              ['Vente de billets & stats live', 'Non', 'Non', 'Oui (FedaPay & Mobile Money)'],
               ['Assistance', 'Aide en ligne', 'Standard', 'Prioritaire par WhatsApp'],
             ].map(([fn, g, p, m]) => (
               <tr key={fn}>

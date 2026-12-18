@@ -201,6 +201,93 @@ async function renderProjectToCanvas(
   ctx.fillStyle = project.palette.background || '#FAF7F0';
   ctx.fillRect(0, 0, widthPx, heightPx);
 
+  const [ar, ag, ab] = hexToRgb(project.palette.accent || '#B45309');
+  const resolvedMotif =
+    project.palette.motif ??
+    (project.palette.borderStyle === 'ticket-perforated'
+      ? 'stage-spotlight'
+      : project.palette.borderStyle === 'festive-arch'
+        ? 'festival-arch'
+        : project.palette.borderStyle === 'double-gold'
+          ? 'gold-foil'
+          : undefined);
+
+  // Subtle ambient spotlight glow matching preview motif
+  const drawRadialGlow = (gx: number, gy: number, radius: number, alpha: number) => {
+    const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, radius);
+    grad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${alpha})`);
+    grad.addColorStop(1, `rgba(${ar}, ${ag}, ${ab}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, widthPx, heightPx);
+  };
+
+  if (resolvedMotif === 'stage-spotlight') {
+    drawRadialGlow(bleedPx + trimW * 0.22, bleedPx + trimH * 0.18, Math.max(trimW, trimH) * 0.55, 0.22);
+    drawRadialGlow(bleedPx + trimW * 0.82, bleedPx + trimH * 0.85, Math.max(trimW, trimH) * 0.5, 0.16);
+    ctx.save();
+    ctx.fillStyle = `rgba(${ar}, ${ag}, ${ab}, 0.06)`;
+    ctx.beginPath();
+    ctx.moveTo(bleedPx + trimW * 0.18, bleedPx);
+    ctx.lineTo(bleedPx + trimW * 0.44, bleedPx + trimH);
+    ctx.lineTo(bleedPx + trimW * 0.08, bleedPx + trimH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(bleedPx + trimW * 0.82, bleedPx);
+    ctx.lineTo(bleedPx + trimW * 0.92, bleedPx + trimH);
+    ctx.lineTo(bleedPx + trimW * 0.56, bleedPx + trimH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  } else if (resolvedMotif === 'festival-arch') {
+    drawRadialGlow(bleedPx + trimW * 0.5, bleedPx + trimH * 0.15, Math.max(trimW, trimH) * 0.58, 0.22);
+    ctx.save();
+    ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, 0.22)`;
+    ctx.lineWidth = Math.max(1.5, trimW * 0.003);
+    ctx.beginPath();
+    ctx.moveTo(bleedPx + trimW * 0.1, bleedPx + trimH * 0.92);
+    ctx.lineTo(bleedPx + trimW * 0.1, bleedPx + trimH * 0.34);
+    ctx.quadraticCurveTo(
+      bleedPx + trimW * 0.5,
+      bleedPx + trimH * 0.04,
+      bleedPx + trimW * 0.9,
+      bleedPx + trimH * 0.34
+    );
+    ctx.lineTo(bleedPx + trimW * 0.9, bleedPx + trimH * 0.92);
+    ctx.stroke();
+    ctx.restore();
+  } else if (resolvedMotif === 'esport-grid') {
+    drawRadialGlow(bleedPx + trimW * 0.8, bleedPx + trimH * 0.16, Math.max(trimW, trimH) * 0.5, 0.2);
+    drawRadialGlow(bleedPx + trimW * 0.18, bleedPx + trimH * 0.82, Math.max(trimW, trimH) * 0.45, 0.15);
+    ctx.save();
+    ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, 0.12)`;
+    ctx.lineWidth = Math.max(1, trimW * 0.002);
+    ctx.beginPath();
+    ctx.moveTo(bleedPx + trimW * 0.5, bleedPx + trimH * 0.09);
+    ctx.lineTo(bleedPx + trimW * 0.91, bleedPx + trimH * 0.5);
+    ctx.lineTo(bleedPx + trimW * 0.5, bleedPx + trimH * 0.91);
+    ctx.lineTo(bleedPx + trimW * 0.09, bleedPx + trimH * 0.5);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  } else if (resolvedMotif === 'velvet-marquee') {
+    drawRadialGlow(bleedPx + trimW * 0.5, bleedPx + trimH * 0.24, Math.max(trimW, trimH) * 0.58, 0.18);
+    ctx.save();
+    ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, 0.32)`;
+    ctx.lineWidth = Math.max(1.5, trimW * 0.003);
+    ctx.beginPath();
+    ctx.moveTo(bleedPx + trimW * 0.08, bleedPx + trimH * 0.16);
+    ctx.quadraticCurveTo(bleedPx + trimW * 0.5, bleedPx + trimH * 0.06, bleedPx + trimW * 0.92, bleedPx + trimH * 0.16);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(bleedPx + trimW * 0.08, bleedPx + trimH * 0.84);
+    ctx.quadraticCurveTo(bleedPx + trimW * 0.5, bleedPx + trimH * 0.94, bleedPx + trimW * 0.92, bleedPx + trimH * 0.84);
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    drawRadialGlow(bleedPx + trimW * 0.5, bleedPx + trimH * 0.2, Math.max(trimW, trimH) * 0.55, 0.1);
+  }
+
   // Ornamental border inside trim area
   const bx = bleedPx + trimW * 0.045;
   const by = bleedPx + trimH * 0.045;
@@ -231,6 +318,15 @@ async function renderProjectToCanvas(
     ctx.moveTo(bleedPx + trimW * 0.74, bleedPx + trimH * 0.06);
     ctx.lineTo(bleedPx + trimW * 0.74, bleedPx + trimH * 0.94);
     ctx.stroke();
+    // Tear-off punch circles on top/bottom edges
+    const notchR = Math.max(6, trimH * 0.045);
+    ctx.fillStyle = '#E7E5E4';
+    ctx.beginPath();
+    ctx.arc(bleedPx + trimW * 0.74, bleedPx, notchR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(bleedPx + trimW * 0.74, bleedPx + trimH, notchR, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   } else {
     ctx.lineWidth = Math.max(1.5, trimW * 0.0025);
