@@ -279,7 +279,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
         </div>
 
         <p className="text-center text-[11px] text-stone-400">
-          Vente et paiement directement auprès de l’organisateur — ticket décoratif sans contrôle d’entrée.
+          Vente et paiement directement auprès de l’organisateur — billet avec QR code scannable.
         </p>
 
         <div className="text-center">

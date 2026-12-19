@@ -612,7 +612,17 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 watermark={!isPro}
                 cmykPreview={cmykPreview}
                 ecoBwPreview={ecoBw}
+                qrPayload={qrTickets[0]?.qrPayload}
+                qrLabel={qrTickets[0]?.category}
               />
+              {project.type === 'ticket' && (
+                <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                  <QrCode className="h-3.5 w-3.5" />
+                  {qrTickets.length > 0
+                    ? `QR scannable signé actif (${qrTickets[0].serial} · série de ${qrTickets.length})`
+                    : 'QR code scannable intégré sur la souche (prêt à imprimer)'}
+                </div>
+              )}
             </div>
           </div>
 
@@ -830,6 +840,8 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 type={project.type}
                 language={project.language}
                 metallicFoil={project.metallicFoil}
+                qrPayload={qrTickets[0]?.qrPayload}
+                qrLabel={qrTickets[0]?.category}
                 compact
               />
             </div>
@@ -873,7 +885,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 Vente directe & Marketing (vers le créateur)
               </div>
               <p className="mt-1 text-xs text-stone-600">
-                Publiez une vitrine présentant votre ticket, vos tarifs et vos contacts : les acheteurs réservent et règlent directement auprès de vous (aucune commission, aucun scan ni contrôle d’entrée).
+                Publiez une vitrine présentant votre ticket QR scannable, vos tarifs et vos contacts : les acheteurs réservent et règlent directement auprès de vous, sans commission.
               </p>
             </div>
             <select

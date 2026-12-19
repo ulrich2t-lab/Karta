@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { DesignElement, DesignPalette, MetallicFoilId, PaperFinish } from '../types/karta.ts';
 import { buildPhotoFilterCss } from '../utils/canvasRenderer.ts';
 import { buildBackgroundCss, buildMetallicGradientCss } from '../utils/colorUtils.ts';
+import { buildTicketQrPayload, generateQrDataUrl } from '../utils/qrUtils.ts';
 
 interface DesignPreviewCardProps {
   title: string;
@@ -27,6 +28,9 @@ interface DesignPreviewCardProps {
   selectedElementId?: string | null;
   onSelectElement?: (id: string) => void;
   onPointerDownElement?: (e: React.PointerEvent, id: string) => void;
+  qrPayload?: string;
+  qrLabel?: string;
+  showQr?: boolean;
   compact?: boolean;
   className?: string;
 }
@@ -55,11 +59,15 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
   selectedElementId,
   onSelectElement,
   onPointerDownElement,
+  qrPayload,
+  qrLabel,
+  showQr = true,
   compact = false,
   className = '',
 }) => {
   const aspectRatio = `${widthCm} / ${heightCm}`;
   const isTicket = type === 'ticket' || widthCm / heightCm > 2;
+  const showTicketQr = isTicket && showQr && side === 'recto';
   const activeFoil: MetallicFoilId =
     metallicFoil || palette.metallicFoil || (goldFoil ? 'gold' : 'none');
   const foilCss = buildMetallicGradientCss(activeFoil);
@@ -67,6 +75,36 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
   const ornamentColor = palette.ornamentColor || palette.accent;
   const stubColor = palette.stubColor || palette.accent;
   const bgCss = buildBackgroundCss(palette);
+
+  const resolvedQrPayload = useMemo(() => {
+    if (!showTicketQr) return '';
+    return buildTicketQrPayload({
+      title,
+      elements,
+      qrPayloadOverride: qrPayload,
+    });
+  }, [showTicketQr, title, elements, qrPayload]);
+
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!resolvedQrPayload) {
+      setQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    void generateQrDataUrl(resolvedQrPayload, compact ? 180 : 280).then((url) => {
+      if (!cancelled) setQrDataUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedQrPayload, compact]);
+
+  // Compute exact square QR width relative to the 28% ticket stub
+  const stubW = Math.max(1, widthCm * 0.28);
+  const qrSideCm = Math.min(stubW * 0.78, heightCm * (qrLabel ? 0.5 : 0.56));
+  const qrWidthPctOfStub = Math.min(82, Math.max(48, (qrSideCm / stubW) * 100));
 
   const previewFilterClass = ecoBwPreview
     ? 'eco-bw-preview'
@@ -195,7 +233,7 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
         </>
       )}
 
-      {/* Ticket perforated stub (decorative only, no QR) */}
+      {/* Ticket perforated stub with real scannable QR code */}
       {isTicket && (
         <>
           <div
@@ -208,6 +246,35 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
           />
           <div className="pointer-events-none absolute -top-2 left-[72%] h-4 w-4 -translate-x-1/2 rounded-full bg-neutral-100" />
           <div className="pointer-events-none absolute -bottom-2 left-[72%] h-4 w-4 -translate-x-1/2 rounded-full bg-neutral-100" />
+          {showTicketQr && (
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex w-[28%] flex-col items-center justify-start pt-[7%]">
+              {qrLabel && !compact && (
+                <div
+                  className="mb-1 max-w-[90%] truncate text-[8px] font-bold tracking-[0.14em] uppercase"
+                  style={{ color: palette.accent }}
+                >
+                  {qrLabel}
+                </div>
+              )}
+              <div
+                className={`flex aspect-square items-center justify-center rounded-[4px] bg-white shadow-sm ${
+                  compact ? 'p-[2px]' : 'p-[4px]'
+                }`}
+                style={{ width: `${qrWidthPctOfStub}%` }}
+                aria-label="QR code scannable du billet"
+              >
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt="QR billet"
+                    className="h-full w-full object-contain [image-rendering:pixelated]"
+                  />
+                ) : (
+                  <div className="h-full w-full bg-stone-100" />
+                )}
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -290,6 +357,13 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
           const computedPx = Math.max(compact ? 6.5 : 8, Math.round(el.fontSizePt * fontScale * 1.45));
           const useFoilOnTitle = Boolean(foilCss && el.role === 'title');
 
+          const isSerialOnTicket =
+            showTicketQr && (el.role === 'serial' || /N°\s*KS-/i.test(el.text || ''));
+          const effectiveLeft = isSerialOnTicket ? 72.5 : el.xPct;
+          const effectiveTop = isSerialOnTicket ? (qrLabel ? 78 : 74) : el.yPct;
+          const effectiveWidth = isSerialOnTicket ? 27 : el.widthPct;
+          const effectiveAlign = isSerialOnTicket ? 'center' : el.align;
+
           return (
             <div
               key={el.id}
@@ -305,10 +379,10 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
                 interactive ? 'cursor-move touch-none' : ''
               } ${isSelected ? 'outline-1 outline-dashed outline-amber-400' : ''}`}
               style={{
-                left: `${el.xPct}%`,
-                top: `${el.yPct}%`,
-                width: `${el.widthPct}%`,
-                textAlign: el.align,
+                left: `${effectiveLeft}%`,
+                top: `${effectiveTop}%`,
+                width: `${effectiveWidth}%`,
+                textAlign: effectiveAlign,
                 fontFamily: `"${el.fontFamily}", "Noto Sans Arabic", sans-serif`,
                 fontSize: `${computedPx}px`,
                 fontWeight: el.fontWeight,

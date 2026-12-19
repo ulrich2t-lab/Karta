@@ -866,4 +866,26 @@ export const dataRepository = {
       return [];
     }
   },
+
+  async adminSetUserPlan(
+    targetUid: string,
+    plan: 'standard' | 'pro',
+    durationDays?: number
+  ): Promise<void> {
+    const cleanUid = sanitizeId(targetUid);
+    const patch: Record<string, unknown> = {
+      plan,
+      updatedAt: serverTimestamp(),
+    };
+    if (plan === 'pro' && durationDays && durationDays > 0) {
+      patch.planRenewalAt = new Date(
+        Date.now() + durationDays * 24 * 60 * 60 * 1000
+      ).toISOString();
+    }
+    try {
+      await updateDoc(doc(db, 'users', cleanUid), patch);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${cleanUid}`);
+    }
+  },
 };

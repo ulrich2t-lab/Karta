@@ -5,8 +5,8 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
-import type { DesignProject, PricingConfig, TemplateItem } from './src/types/karta.ts';
-import { DEFAULT_PRICING_CONFIG } from './src/data/offers.ts';
+import type { CurrencyCode, DesignProject, PricingConfig, TemplateItem } from './src/types/karta.ts';
+import { DEFAULT_PRICING_CONFIG, convertFromEur } from './src/data/offers.ts';
 import { INITIAL_TEMPLATES } from './src/data/templates.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
@@ -99,6 +99,170 @@ export function createApiApp(): express.Express {
       pricing: db.pricing,
       geminiConfigured: Boolean((process.env.GEMINI_API_KEY ?? '').trim()),
     });
+  });
+
+  // ---- Payment Gateways Configuration (public status flags only; zero secrets) ----
+  const ALLOWED_PLAN_KINDS = new Set(['pro_evenement', 'pro_mensuel', 'pro_annuel']);
+  const ALLOWED_CURRENCIES = new Set<CurrencyCode>(['EUR', 'USD', 'XOF', 'GBP', 'MAD', 'CAD']);
+  const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,128}$/;
+
+  function getPlanMeta(planKind: string): { label: string; eur: number } | null {
+    if (planKind === 'pro_evenement') {
+      return { label: 'Pass Karta Studio · 1 Événement', eur: db.pricing.proEventEur };
+    }
+    if (planKind === 'pro_mensuel') {
+      return { label: 'Abonnement Karta Studio · Mensuel', eur: db.pricing.proMonthlyEur };
+    }
+    if (planKind === 'pro_annuel') {
+      return { label: 'Abonnement Karta Studio · Annuel', eur: db.pricing.proAnnualEur };
+    }
+    return null;
+  }
+
+  function resolveSafeBaseUrl(req: Request): string {
+    const envUrl = (process.env.APP_URL ?? '').trim().replace(/\/+$/, '');
+    if (envUrl.startsWith('https://') || envUrl.startsWith('http://')) {
+      return envUrl;
+    }
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
+    const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
+    return `${proto}://${host}`;
+  }
+
+  app.get('/api/payments/config', (_req: Request, res: Response) => {
+    const fedapayKey = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
+    res.json({
+      fedapayConfigured: fedapayKey.length > 10,
+      fedapayEnv: process.env.FEDAPAY_ENV === 'live' ? 'live' : 'sandbox',
+    });
+  });
+
+  // ---- FedaPay Checkout (Mobile Money & Visa/Mastercard) ----
+  app.post('/api/payments/fedapay/checkout', async (req: Request, res: Response) => {
+    const fedapayKey = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
+    if (!fedapayKey) {
+      res.status(503).json({
+        error: 'FedaPay n’est pas encore configuré (ajoutez FEDAPAY_SECRET_KEY dans les Secrets).',
+      });
+      return;
+    }
+    const { planKind, uid, email, firstName } = req.body ?? {};
+    if (typeof planKind !== 'string' || !ALLOWED_PLAN_KINDS.has(planKind)) {
+      res.status(400).json({ error: 'Offre invalide.' });
+      return;
+    }
+    if (typeof uid !== 'string' || !SAFE_ID_RE.test(uid)) {
+      res.status(401).json({ error: 'Utilisateur non authentifié.' });
+      return;
+    }
+    const meta = getPlanMeta(planKind);
+    if (!meta) {
+      res.status(400).json({ error: 'Offre introuvable.' });
+      return;
+    }
+
+    const amountXof = convertFromEur(meta.eur, 'XOF');
+    const apiBase =
+      process.env.FEDAPAY_ENV === 'live'
+        ? 'https://api.fedapay.com'
+        : 'https://sandbox-api.fedapay.com';
+    const baseUrl = resolveSafeBaseUrl(req);
+
+    try {
+      const txRes = await fetch(`${apiBase}/v1/transactions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${fedapayKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          description: meta.label,
+          amount: Math.round(amountXof),
+          currency: { iso: 'XOF' },
+          callback_url: `${baseUrl}/?payment=fedapay&plan=${encodeURIComponent(planKind)}`,
+          custom_metadata: { uid, planKind },
+          customer: {
+            firstname: typeof firstName === 'string' && firstName.trim() ? firstName.trim().slice(0, 60) : 'Client',
+            email: typeof email === 'string' && email.includes('@') ? email.trim().slice(0, 160) : 'client@karta.app',
+          },
+        }),
+      });
+      const txData = (await txRes.json()) as {
+        'v1/transaction'?: { id?: number };
+        message?: string;
+      };
+      const txId = txData['v1/transaction']?.id;
+      if (!txRes.ok || !txId) {
+        res.status(502).json({
+          error: txData.message || 'Impossible de créer la transaction FedaPay.',
+        });
+        return;
+      }
+
+      const tokenRes = await fetch(`${apiBase}/v1/transactions/${txId}/token`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${fedapayKey}` },
+      });
+      const tokenData = (await tokenRes.json()) as { url?: string };
+      if (!tokenRes.ok || !tokenData.url) {
+        res.status(502).json({ error: 'Impossible d’obtenir le lien de paiement FedaPay.' });
+        return;
+      }
+
+      res.json({ transactionId: String(txId), url: tokenData.url });
+    } catch {
+      res.status(502).json({ error: 'Erreur de communication avec FedaPay.' });
+    }
+  });
+
+  app.post('/api/payments/fedapay/verify', async (req: Request, res: Response) => {
+    const fedapayKey = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
+    if (!fedapayKey) {
+      res.status(503).json({ error: 'FedaPay non configuré.' });
+      return;
+    }
+    const { transactionId, planKind } = req.body ?? {};
+    const idStr = String(transactionId ?? '').trim();
+    if (!/^\d{1,24}$/.test(idStr)) {
+      res.status(400).json({ error: 'Identifiant FedaPay invalide.' });
+      return;
+    }
+    const apiBase =
+      process.env.FEDAPAY_ENV === 'live'
+        ? 'https://api.fedapay.com'
+        : 'https://sandbox-api.fedapay.com';
+    try {
+      const response = await fetch(`${apiBase}/v1/transactions/${idStr}`, {
+        headers: { Authorization: `Bearer ${fedapayKey}` },
+      });
+      const data = (await response.json()) as {
+        'v1/transaction'?: {
+          id?: number;
+          status?: string;
+          amount?: number;
+          custom_metadata?: { uid?: string; planKind?: string };
+        };
+      };
+      const tx = data['v1/transaction'];
+      if (!response.ok || !tx || tx.status !== 'approved') {
+        res.status(400).json({ error: 'Paiement FedaPay non confirmé.' });
+        return;
+      }
+      const resolvedKind = tx.custom_metadata?.planKind || (typeof planKind === 'string' ? planKind : 'pro_mensuel');
+      const meta = getPlanMeta(resolvedKind);
+      res.json({
+        verified: true,
+        provider: 'mobile_money',
+        reference: `FP-${idStr}`,
+        uid: tx.custom_metadata?.uid || '',
+        planKind: resolvedKind,
+        label: meta?.label || 'Karta Studio Pro',
+        currency: 'XOF',
+        amount: Number(tx.amount || convertFromEur(meta?.eur || 9.9, 'XOF')),
+      });
+    } catch {
+      res.status(502).json({ error: 'Vérification FedaPay impossible.' });
+    }
   });
 
   // Global multicultural copywriting assistant via @google/genai Interactions API

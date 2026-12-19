@@ -75,7 +75,7 @@ export const FORMAT_SPECS: Record<FormatKey, FormatSpec> = {
     heightCm: 7.0,
     label: { fr: 'Ticket avec souche', en: 'Ticket with stub', ar: 'تذكرة مع قسيمة' },
     description: {
-      fr: 'Billet décoratif détachable avec numérotation de série',
+      fr: 'Billet détachable avec QR code scannable et numérotation de série',
       en: 'Decorative ticket with tear-off stub and serial number',
       ar: 'تذكرة زخرفية بقسيمة ورقم تسلسلي جمالي',
     },
@@ -225,7 +225,7 @@ export const OCCASION_META: Array<{
     id: 'concert',
     label: { fr: 'Concert', en: 'Concert', ar: 'حفلة موسيقية' },
     tagline: {
-      fr: 'Affiches live & tickets décoratifs',
+      fr: 'Affiches live & tickets QR scannables',
       en: 'Live shows & collectible tickets',
       ar: 'عروض حية وتذاكر فنية',
     },

@@ -508,7 +508,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                 {(
                   [
                     ['invitation_seule', 'Invitation seule', 'Format principal HD prêt à imprimer'],
-                    ['ticket_seul', 'Ticket seul', 'Tickets décoratifs imprimables avec souche'],
+                    ['ticket_seul', 'Ticket seul', 'Tickets imprimables avec souche et QR scannable'],
                     ['pack_evenement', 'Pack événement complet', 'Carte + carré + 9:16 + remerciement + ticket'],
                   ] as const
                 ).map(([scope, title, desc]) => (

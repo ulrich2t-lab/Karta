@@ -13,6 +13,7 @@ import type {
 import { FORMAT_SPECS } from '../data/formats.ts';
 import { getMetallicFoilSpec } from '../data/palettes.ts';
 import { contrastRatio } from './colorUtils.ts';
+import { buildTicketQrPayload, generateQrDataUrl } from './qrUtils.ts';
 
 const CM_TO_INCH = 1 / 2.54;
 const BLEED_CM = 0.3; // 3 mm bleed
@@ -301,6 +302,9 @@ export async function renderProjectToCanvas(
     guestOverride?: GuestBatchEntry;
     serialOverride?: string;
     groupColorOverride?: string;
+    qrPayloadOverride?: string;
+    qrLabelOverride?: string;
+    hideQr?: boolean;
   }
 ): Promise<HTMLCanvasElement> {
   await waitForFontsReady();
@@ -473,19 +477,84 @@ export async function renderProjectToCanvas(
       }
     }
 
+    const showTicketQr = isTicket && !options?.hideQr;
+    let qrBottomY = bleedPx + trimH * 0.72;
+
+    if (showTicketQr) {
+      const splitX = bleedPx + trimW * 0.72;
+      const stubW = trimW * 0.28;
+      const labelSpace = options?.qrLabelOverride ? trimH * 0.12 : 0;
+      const qrBoxSize = Math.round(Math.min(stubW * 0.78, trimH * (options?.qrLabelOverride ? 0.5 : 0.56)));
+      const qrBoxX = Math.round(splitX + (stubW - qrBoxSize) / 2);
+      const qrBoxY = Math.round(bleedPx + trimH * 0.08 + labelSpace);
+      const quietPad = Math.max(4, Math.round(qrBoxSize * 0.055));
+
+      if (options?.qrLabelOverride) {
+        ctx.save();
+        ctx.fillStyle = options?.groupColorOverride || project.palette.accent;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = `700 ${Math.max(10, Math.round((7.5 / 72) * dpi))}px "Plus Jakarta Sans", sans-serif`;
+        ctx.fillText(
+          options.qrLabelOverride.toUpperCase().slice(0, 18),
+          splitX + stubW / 2,
+          bleedPx + trimH * 0.075
+        );
+        ctx.restore();
+      }
+
+      const payload = buildTicketQrPayload({
+        title: project.title,
+        elements: project.elements,
+        serialOverride: options?.serialOverride,
+        qrPayloadOverride: options?.qrPayloadOverride,
+      });
+
+      const qrUrl = await generateQrDataUrl(payload, Math.max(240, Math.round(qrBoxSize * 1.4)));
+      const qrImg = await loadImage(qrUrl);
+
+      ctx.save();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, Math.max(4, Math.round(qrBoxSize * 0.04)));
+      ctx.fill();
+
+      if (qrImg) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          qrImg,
+          qrBoxX + quietPad,
+          qrBoxY + quietPad,
+          qrBoxSize - quietPad * 2,
+          qrBoxSize - quietPad * 2
+        );
+      }
+      ctx.restore();
+
+      qrBottomY = qrBoxY + qrBoxSize + Math.max(6, trimH * 0.055);
+    }
+
     const texts: DesignElement[] = project.elements.filter((el) => el.kind === 'text');
     for (const el of texts) {
       let content = el.text ?? '';
-      if (options?.serialOverride && /N°\s*KS-/i.test(content)) {
+      const isSerialEl = el.role === 'serial' || /N°\s*KS-/i.test(content);
+      if (options?.serialOverride && isSerialEl) {
         content = options.serialOverride;
       }
       if (el.uppercase) content = content.toUpperCase();
       if (!content.trim()) continue;
 
       const fontSizePx = Math.max(10, (el.fontSizePt / 72) * dpi);
-      const boxW = Math.max(40, (el.widthPct / 100) * trimW);
-      const boxX = bleedPx + (el.xPct / 100) * trimW;
-      const boxY = bleedPx + (el.yPct / 100) * trimH;
+      const isSerialOnTicket = showTicketQr && isSerialEl;
+      const boxW = isSerialOnTicket
+        ? trimW * 0.26
+        : Math.max(40, (el.widthPct / 100) * trimW);
+      const boxX = isSerialOnTicket
+        ? bleedPx + trimW * 0.73
+        : bleedPx + (el.xPct / 100) * trimW;
+      const boxY = isSerialOnTicket
+        ? qrBottomY
+        : bleedPx + (el.yPct / 100) * trimH;
 
       ctx.save();
       ctx.fillStyle = el.color || project.palette.textPrimary;
@@ -494,12 +563,13 @@ export async function renderProjectToCanvas(
       ctx.textBaseline = 'top';
       const hasArabic = /[\u0600-\u06FF]/.test(content);
       ctx.direction = hasArabic || project.language === 'ar' ? 'rtl' : 'ltr';
-      ctx.textAlign = el.align;
+      const effectiveAlign = isSerialOnTicket ? 'center' : el.align;
+      ctx.textAlign = effectiveAlign;
 
       const lines = wrapTextLines(ctx, content, boxW);
       const lineHeight = fontSizePx * 1.26;
       const anchorX =
-        el.align === 'center' ? boxX + boxW / 2 : el.align === 'right' ? boxX + boxW : boxX;
+        effectiveAlign === 'center' ? boxX + boxW / 2 : effectiveAlign === 'right' ? boxX + boxW : boxX;
 
       lines.forEach((ln, idx) => {
         ctx.fillText(ln, anchorX, boxY + idx * lineHeight);
@@ -568,6 +638,8 @@ export async function exportProjectBlob(
     side?: 'recto' | 'verso';
     guestOverride?: GuestBatchEntry;
     serialOverride?: string;
+    qrPayloadOverride?: string;
+    qrLabelOverride?: string;
   }
 ): Promise<{ blob: Blob; filename: string }> {
   const isWhatsapp = options.format === 'whatsapp_jpg';
@@ -580,6 +652,8 @@ export async function exportProjectBlob(
     ecoBw: options.ecoBw ?? false,
     guestOverride: options.guestOverride,
     serialOverride: options.serialOverride,
+    qrPayloadOverride: options.qrPayloadOverride,
+    qrLabelOverride: options.qrLabelOverride,
   });
 
   const mime = options.format === 'png' ? 'image/png' : 'image/jpeg';
@@ -863,6 +937,10 @@ export async function exportBatchGuests(params: {
         watermark: false,
         guestOverride: g,
         serialOverride: isTicket ? serial : undefined,
+        qrPayloadOverride: isTicket
+          ? buildTicketQrPayload({ title: project.title, serialOverride: serial })
+          : undefined,
+        qrLabelOverride: isTicket && g.group ? g.group.toUpperCase() : undefined,
         groupColorOverride: groupColor,
       });
       const blob = await new Promise<Blob>((resolve, reject) => {
@@ -911,6 +989,10 @@ export async function exportBatchGuests(params: {
       watermark: false,
       guestOverride: g,
       serialOverride: isTicket ? serial : undefined,
+      qrPayloadOverride: isTicket
+        ? buildTicketQrPayload({ title: project.title, serialOverride: serial })
+        : undefined,
+      qrLabelOverride: isTicket && g.group ? g.group.toUpperCase() : undefined,
       groupColorOverride: groupColor,
     });
     const jpgBlob = await new Promise<Blob>((resolve, reject) => {

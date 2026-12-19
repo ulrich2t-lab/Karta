@@ -1,7 +1,7 @@
-import QRCode from 'qrcode';
 import JSZip from 'jszip';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { DesignProject } from '../types/karta.ts';
+import { renderProjectToCanvas } from './canvasRenderer.ts';
 
 export interface SignedQrTicket {
   serial: string;
@@ -64,20 +64,6 @@ function sanitizePdfText(value: string): string {
     .replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function hexToRgbTuple(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean.padEnd(6, '0').slice(0, 6);
-  const n = parseInt(full, 16);
-  if (Number.isNaN(n)) return [0.06, 0.05, 0.07];
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
 export async function generateQrTicketBatch(params: {
@@ -208,147 +194,75 @@ export async function exportQrTicketSheetPdf(
   tickets: SignedQrTicket[]
 ): Promise<{ blob: Blob; filename: string }> {
   const doc = await PDFDocument.create();
-  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  doc.setTitle(`${manifest.eventName} · Billets QR`);
   const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
 
-  // A4 portrait: 595.28 x 841.89 pt — 2 columns x 5 rows = 10 tickets per page
+  // A4 portrait: 595.28 x 841.89 pt — fit actual designed ticket aspect ratio cleanly (up to 2 cols x 5-6 rows)
   const pageW = 595.28;
   const pageH = 841.89;
   const marginX = 24;
-  const marginY = 28;
+  const marginY = 30;
   const gapX = 12;
   const gapY = 12;
   const cols = 2;
-  const rows = 5;
-  const perPage = cols * rows;
   const cardW = (pageW - marginX * 2 - gapX * (cols - 1)) / cols;
-  const cardH = (pageH - marginY * 2 - gapY * (rows - 1)) / rows;
-
-  const [bgR, bgG, bgB] = hexToRgbTuple(project.palette.background || '#0F0E12');
-  const [acR, acG, acB] = hexToRgbTuple(project.palette.accent || '#D9A441');
-  const [txR, txG, txB] = hexToRgbTuple(project.palette.textPrimary || '#FAF6EE');
-  const [secR, secG, secB] = hexToRgbTuple(project.palette.textSecondary || '#D6D3D1');
+  const ratio = Math.max(0.25, Math.min(0.85, (project.heightCm || 8) / (project.widthCm || 21)));
+  const cardH = cardW * ratio;
+  const rows = Math.max(1, Math.min(6, Math.floor((pageH - marginY * 2 + gapY) / (cardH + gapY))));
+  const perPage = cols * rows;
+  const totalGridH = rows * cardH + (rows - 1) * gapY;
+  const startY = pageH - (pageH - totalGridH) / 2;
+  const cutColor = rgb(0.35, 0.35, 0.35);
 
   for (let idx = 0; idx < tickets.length; idx++) {
     if (idx % perPage === 0) {
       doc.addPage([pageW, pageH]);
+      const p = doc.getPage(doc.getPageCount() - 1);
+      p.drawText(
+        sanitizePdfText(
+          `${manifest.eventName} - ID ${manifest.eventId} - Page ${doc.getPageCount()} - Imprimer a 100%`
+        ),
+        { x: marginX, y: 12, size: 7, font: fontRegular, color: cutColor }
+      );
     }
     const page = doc.getPage(doc.getPageCount() - 1);
     const localIdx = idx % perPage;
     const col = localIdx % cols;
     const row = Math.floor(localIdx / cols);
     const x = marginX + col * (cardW + gapX);
-    const y = pageH - marginY - (row + 1) * cardH - row * gapY;
+    const y = startY - row * (cardH + gapY) - cardH;
 
     const tk = tickets[idx];
+    const canvas = await renderProjectToCanvas(project, {
+      dpi: 200,
+      includeBleed: false,
+      side: 'recto',
+      watermark: false,
+      serialOverride: `N° ${tk.serial}`,
+      qrPayloadOverride: tk.qrPayload,
+      qrLabelOverride: tk.category,
+    });
+    const jpgBlob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Échec rendu billet QR'))), 'image/jpeg', 0.94);
+    });
+    const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
+    const ticketImg = await doc.embedJpg(jpgBytes);
 
-    // Ticket body background
-    page.drawRectangle({
+    page.drawImage(ticketImg, {
       x,
       y,
       width: cardW,
       height: cardH,
-      color: rgb(bgR, bgG, bgB),
-      borderColor: rgb(acR, acG, acB),
-      borderWidth: 1.5,
     });
 
-    // Subtle cut-line / stub separator
-    const stubX = x + cardW - 92;
-    page.drawLine({
-      start: { x: stubX, y: y + 6 },
-      end: { x: stubX, y: y + cardH - 6 },
-      thickness: 0.75,
-      color: rgb(acR, acG, acB),
-      dashArray: [3, 3],
-    });
+    // Subtle corner cut guides
+    const m = 5;
+    page.drawLine({ start: { x: x - m, y }, end: { x: x - 1, y }, thickness: 0.4, color: cutColor });
+    page.drawLine({ start: { x: x + cardW + 1, y }, end: { x: x + cardW + m, y }, thickness: 0.4, color: cutColor });
+    page.drawLine({ start: { x: x - m, y: y + cardH }, end: { x: x - 1, y: y + cardH }, thickness: 0.4, color: cutColor });
+    page.drawLine({ start: { x: x + cardW + 1, y: y + cardH }, end: { x: x + cardW + m, y: y + cardH }, thickness: 0.4, color: cutColor });
 
-    // White quiet zone behind QR code so cameras scan flawlessly
-    const qrSize = 72;
-    const qrX = stubX + (92 - qrSize) / 2;
-    const qrY = y + cardH - qrSize - 16;
-    page.drawRectangle({
-      x: qrX - 3,
-      y: qrY - 3,
-      width: qrSize + 6,
-      height: qrSize + 6,
-      color: rgb(1, 1, 1),
-    });
-
-    const qrDataUrl = await QRCode.toDataURL(tk.qrPayload, {
-      errorCorrectionLevel: 'M',
-      margin: 0,
-      width: 220,
-      color: { dark: '#000000', light: '#FFFFFF' },
-    });
-    const qrBytes = await fetch(qrDataUrl).then((r) => r.arrayBuffer());
-    const qrImg = await doc.embedPng(qrBytes);
-    page.drawImage(qrImg, {
-      x: qrX,
-      y: qrY,
-      width: qrSize,
-      height: qrSize,
-    });
-
-    // Serial under QR
-    page.drawText(sanitizePdfText(tk.serial), {
-      x: stubX + 14,
-      y: y + 16,
-      size: 9,
-      font: fontBold,
-      color: rgb(acR, acG, acB),
-    });
-
-    // Left text block
-    const safeTitle = sanitizePdfText(manifest.eventName).slice(0, 34);
-    const safeCategory = sanitizePdfText(tk.category.toUpperCase()).slice(0, 22);
-    const safeDate = sanitizePdfText(manifest.eventDate || '').slice(0, 34);
-    const safeVenue = sanitizePdfText(manifest.eventVenue || '').slice(0, 34);
-
-    page.drawText(safeCategory, {
-      x: x + 12,
-      y: y + cardH - 22,
-      size: 8.5,
-      font: fontBold,
-      color: rgb(acR, acG, acB),
-    });
-
-    page.drawText(safeTitle, {
-      x: x + 12,
-      y: y + cardH - 46,
-      size: 13,
-      font: fontBold,
-      color: rgb(txR, txG, txB),
-      maxWidth: stubX - x - 20,
-    });
-
-    if (safeDate) {
-      page.drawText(safeDate, {
-        x: x + 12,
-        y: y + 48,
-        size: 9,
-        font: fontRegular,
-        color: rgb(secR, secG, secB),
-      });
-    }
-
-    if (safeVenue) {
-      page.drawText(safeVenue, {
-        x: x + 12,
-        y: y + 32,
-        size: 8.5,
-        font: fontRegular,
-        color: rgb(secR, secG, secB),
-      });
-    }
-
-    page.drawText(sanitizePdfText(`Ticket ${tk.serial}  -  Controle hors ligne`), {
-      x: x + 12,
-      y: y + 14,
-      size: 6.5,
-      font: fontRegular,
-      color: rgb(acR, acG, acB),
-    });
+    if ((idx + 1) % 4 === 0) await new Promise((r) => setTimeout(r, 0));
   }
 
   const pdfBytes = await doc.save();

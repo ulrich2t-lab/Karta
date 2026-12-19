@@ -80,7 +80,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 className="inline-flex min-h-[48px] items-center gap-2 rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/10 px-5 text-sm font-semibold text-[#F2CE7A] transition hover:bg-[#D9A441]/20"
               >
                 <Ticket className="h-4 w-4" />
-                {lang === 'en' ? 'Decorative Tickets' : lang === 'ar' ? 'التذاكر' : 'Tickets décoratifs'}
+                {lang === 'en' ? 'QR Tickets' : lang === 'ar' ? 'تذاكر QR' : 'Tickets QR'}
               </button>
             </div>
             <p className="text-xs text-stone-400">{copy.noPrintOrderNote}</p>
@@ -251,7 +251,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <ul className="space-y-2 text-sm text-stone-700">
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-                <span>16+ modèles (invitations, tickets décoratifs, remerciements)</span>
+                <span>16+ modèles (invitations, tickets QR scannables, remerciements)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
@@ -375,7 +375,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-amber-800">
                 <Ticket className="h-3.5 w-3.5" />
-                {lang === 'en' ? 'Printable Tickets' : lang === 'ar' ? 'تذاكر للطباعة' : 'Tickets décoratifs'}
+                {lang === 'en' ? 'Scannable QR Tickets' : lang === 'ar' ? 'تذاكر QR للطباعة' : 'Tickets QR scannables'}
               </div>
               <h2 className="mt-1 font-serif text-2xl font-bold text-[#0F0E12] sm:text-3xl">
                 {lang === 'en'

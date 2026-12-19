@@ -95,7 +95,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           [
             ['all', 'Tout', counts.all],
             ['invitation', 'Invitations', counts.invitation],
-            ['ticket', 'Tickets décoratifs', counts.ticket],
+            ['ticket', 'Tickets QR', counts.ticket],
             ['remerciement', 'Remerciements', counts.remerciement],
           ] as const
         ).map(([id, label, count]) => {

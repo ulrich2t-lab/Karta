@@ -96,7 +96,7 @@ export const OFFER_COMPARISON: Record<
 > = {
   fr: {
     standardFeatures: [
-      'Bibliothèque de 16 modèles (invitations, tickets décoratifs, remerciements)',
+      'Bibliothèque de 16 modèles (invitations, tickets QR scannables, remerciements)',
       'Éditeur libre : textes, polices, tailles, couleurs, photos & logo',
       '24+ palettes prêtes et sélecteur de couleur libre (HEX / HSL / pipette)',
       'Export PNG & JPG avec petit filigrane « Karta Services » + partage WhatsApp',

@@ -224,6 +224,65 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Verify returning FedaPay payment callback server-side
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('payment') !== 'fedapay') return;
+
+    const txId = params.get('id');
+    const planKind = params.get('plan') || undefined;
+    if (!txId) {
+      window.history.replaceState({}, '', '/');
+      return;
+    }
+
+    const verify = async () => {
+      try {
+        const res = await fetch('/api/payments/fedapay/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transactionId: txId, planKind }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            verified?: boolean;
+            provider?: 'mobile_money';
+            reference?: string;
+            uid?: string;
+            planKind?: PaymentReceipt['kind'];
+            label?: string;
+            currency?: CurrencyCode;
+            amount?: number;
+          };
+          if (
+            data.verified &&
+            data.reference &&
+            data.planKind &&
+            (!data.uid || data.uid === user.uid)
+          ) {
+            const activated = await dataRepository.activateProWithReceipt({
+              user,
+              kind: data.planKind,
+              label: data.label || 'Karta Studio Pro',
+              amount: data.amount || 0,
+              currency: data.currency || 'XOF',
+              provider: 'mobile_money',
+              accountRef: data.reference,
+            });
+            setUser(activated.updatedUser);
+            setReceipts((prev) => [activated.receipt, ...prev]);
+          }
+        }
+      } catch {
+        // ignore verification failure silently after cleaning query
+      } finally {
+        window.history.replaceState({}, '', '/');
+      }
+    };
+    void verify();
+  }, [user?.uid]);
+
   const requireAuth = (reason: string): boolean => {
     if (user) return true;
     setAuthReason(reason);
