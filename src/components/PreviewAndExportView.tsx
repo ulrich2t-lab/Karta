@@ -10,13 +10,20 @@ import {
   FolderArchive,
   Link2,
   MailOpen,
+  MessageCircle,
+  Plus,
   Printer,
+  QrCode,
+  ScanLine,
   Share2,
+  Ticket,
+  Trash2,
   Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import type {
+  CurrencyCode,
   DesignProject,
   GuestBatchEntry,
   MeasureUnit,
@@ -24,10 +31,12 @@ import type {
   PrintSheetSize,
   SavedGuestList,
   StudioBrief,
+  TicketPromoConfig,
   UiLanguage,
   UserProfile,
 } from '../types/karta.ts';
 import { formatDimensionLabel } from '../data/formats.ts';
+import { CURRENCY_SPECS, formatMoney } from '../data/offers.ts';
 import { t } from '../data/i18n.ts';
 import {
   DEFAULT_GUEST_GROUP_COLORS,
@@ -41,6 +50,14 @@ import {
 } from '../utils/canvasRenderer.ts';
 import { buildEventPack, clonePackForNewDate } from '../utils/studioComposer.ts';
 import { buildWhatsAppTextUrl, downloadBlob, shareImageOnWhatsApp } from '../utils/shareUtils.ts';
+import {
+  buildStandaloneScannerHtml,
+  exportFullOfflineTicketKitZip,
+  exportQrTicketSheetPdf,
+  generateQrTicketBatch,
+  type OfflineTicketManifest,
+  type SignedQrTicket,
+} from '../utils/offlineScanner.ts';
 import { dataRepository } from '../utils/dataRepository.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
 
@@ -57,6 +74,7 @@ interface PreviewAndExportViewProps {
   onRequireAuth: (reason: string) => boolean;
   onOpenPricing: () => void;
   onOpenPublicPreview: (id: string) => void;
+  onOpenScanner?: (manifest: OfflineTicketManifest) => void;
 }
 
 export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
@@ -72,6 +90,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   onRequireAuth,
   onOpenPricing,
   onOpenPublicPreview,
+  onOpenScanner,
 }) => {
   const copy = t(lang);
   const isPro = user?.plan === 'pro';
@@ -97,6 +116,34 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   const [newDate, setNewDate] = useState(project.eventDate || '');
   const [newTime, setNewTime] = useState(project.eventTime || '');
   const [newVenue, setNewVenue] = useState(project.eventVenue || '');
+
+  // Direct-to-creator Ticket Marketing & Reservation Showcase
+  const [ticketPromo, setTicketPromo] = useState<TicketPromoConfig>(
+    project.ticketPromo ?? {
+      enabled: project.type === 'ticket',
+      headline: `Réservez vos places — ${project.title}`,
+      description:
+        project.eventMessage ||
+        'Contactez directement l’organisateur pour réserver et régler vos places.',
+      currency: user?.currency ?? 'EUR',
+      creatorWhatsapp: project.eventContact || '',
+      creatorPhone: '',
+      creatorEmail: user?.email || '',
+      tiers: [
+        { id: 'tier_std', label: 'Standard', price: 10, seatsInfo: 'Places disponibles' },
+        { id: 'tier_vip', label: 'VIP', price: 25, seatsInfo: 'Places limitées' },
+      ],
+    }
+  );
+  const [promoLink, setPromoLink] = useState<string | null>(null);
+
+  // Offline QR Tickets & Standalone Scanner Kit
+  const [qrBatches, setQrBatches] = useState<Array<{ id: string; category: string; count: number }>>([
+    { id: 'qb_std', category: 'Standard', count: 30 },
+    { id: 'qb_vip', category: 'VIP', count: 10 },
+  ]);
+  const [qrManifest, setQrManifest] = useState<OfflineTicketManifest | null>(null);
+  const [qrTickets, setQrTickets] = useState<SignedQrTicket[]>([]);
 
   const certificate = useMemo(() => generateQualityCertificate(project), [project]);
 
@@ -240,6 +287,134 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handlePublishTicketPromo = async () => {
+    if (!ensureAuth('Connectez-vous pour publier votre page de vente directe.')) return;
+    setBusy(true);
+    const promoPayload: DesignProject = {
+      ...project,
+      ticketPromo: { ...ticketPromo, enabled: true },
+    };
+    try {
+      const id = await dataRepository.publishPublicInvitation(
+        user!.uid,
+        promoPayload,
+        false
+      );
+      const url = `${window.location.origin}/?invite=${id}`;
+      setPromoLink(url);
+      setPublicLink(url);
+      onChangeProject(promoPayload);
+      notify('Vitrine de vente directe publiée !');
+    } catch {
+      try {
+        const res = await fetch('/api/public/invitation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project: promoPayload, musicEnabled: false }),
+        });
+        const data = (await res.json()) as { id?: string };
+        if (data.id) {
+          const url = `${window.location.origin}/?invite=${data.id}`;
+          setPromoLink(url);
+          setPublicLink(url);
+          onChangeProject(promoPayload);
+          notify('Vitrine de vente directe publiée !');
+        }
+      } catch {
+        notify('Impossible de publier la vitrine actuellement.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const buildPromoMarketingMessage = (): string => {
+    const tiersText = ticketPromo.tiers
+      .filter((tr) => tr.label.trim())
+      .map(
+        (tr) =>
+          `• ${tr.label}: ${formatMoney(tr.price, ticketPromo.currency, lang)}${
+            tr.seatsInfo ? ` (${tr.seatsInfo})` : ''
+          }`
+      )
+      .join('\n');
+    const lines = [
+      `🎟️ ${ticketPromo.headline || project.title}`,
+      project.eventDate || project.eventTime
+        ? `📅 ${[project.eventDate, project.eventTime].filter(Boolean).join(' · ')}`
+        : '',
+      project.eventVenue ? `📍 ${project.eventVenue}` : '',
+      tiersText ? `\nTarifs :\n${tiersText}` : '',
+      promoLink ? `\n👉 Infos & réservation directe : ${promoLink}` : '',
+    ].filter(Boolean);
+    return lines.join('\n');
+  };
+
+  const handleGenerateQrKit = async () => {
+    const total = qrBatches.reduce((sum, b) => sum + Math.max(0, Math.floor(b.count)), 0);
+    if (total === 0) return notify('Indiquez au moins 1 billet à générer.');
+    setBusy(true);
+    setProgressText('Signature des billets QR...');
+    try {
+      const { manifest, tickets } = await generateQrTicketBatch({
+        eventName: project.title,
+        eventDate: project.eventDate,
+        eventVenue: project.eventVenue,
+        batches: qrBatches.map((b) => ({ category: b.category, count: b.count })),
+      });
+      setQrManifest(manifest);
+      setQrTickets(tickets);
+      notify(`${tickets.length} billets QR uniques générés et signés !`);
+    } finally {
+      setBusy(false);
+      setProgressText(null);
+    }
+  };
+
+  const handleDownloadStandaloneScanner = async () => {
+    if (!qrManifest) return;
+    setBusy(true);
+    try {
+      const { blob, filename } = await buildStandaloneScannerHtml(qrManifest);
+      downloadBlob(blob, filename);
+      notify(`Scanner hors connexion prêt : ${filename}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadQrPdf = async () => {
+    if (!qrManifest || qrTickets.length === 0) return;
+    setBusy(true);
+    setProgressText('Création de la planche PDF avec QR codes...');
+    try {
+      const { blob, filename } = await exportQrTicketSheetPdf(project, qrManifest, qrTickets);
+      downloadBlob(blob, filename);
+      notify(`Planche PDF QR téléchargée : ${filename}`);
+    } finally {
+      setBusy(false);
+      setProgressText(null);
+    }
+  };
+
+  const handleDownloadQrZip = async () => {
+    if (!qrManifest || qrTickets.length === 0) return;
+    setBusy(true);
+    setProgressText('Assemblage du kit complet (.zip)...');
+    try {
+      const { blob, filename } = await exportFullOfflineTicketKitZip(
+        project,
+        qrManifest,
+        qrTickets
+      );
+      downloadBlob(blob, filename);
+      notify(`Kit complet téléchargé : ${filename}`);
+    } finally {
+      setBusy(false);
+      setProgressText(null);
     }
   };
 
@@ -687,6 +862,384 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Direct-to-Creator Ticket Marketing & Sales Showcase */}
+      {project.type === 'ticket' && (
+        <section className="space-y-4 rounded-2xl border border-amber-300/70 bg-amber-50/40 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-2 font-serif text-xl font-bold text-[#0F0E12]">
+                <Ticket className="h-5 w-5 text-amber-700" />
+                Vente directe & Marketing (vers le créateur)
+              </div>
+              <p className="mt-1 text-xs text-stone-600">
+                Publiez une vitrine présentant votre ticket, vos tarifs et vos contacts : les acheteurs réservent et règlent directement auprès de vous (aucune commission, aucun scan ni contrôle d’entrée).
+              </p>
+            </div>
+            <select
+              value={ticketPromo.currency}
+              onChange={(e) =>
+                setTicketPromo((prev) => ({
+                  ...prev,
+                  currency: e.target.value as CurrencyCode,
+                }))
+              }
+              className="h-10 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-bold"
+            >
+              {Object.values(CURRENCY_SPECS).map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 text-xs font-semibold text-stone-700">
+              Accroche de l’annonce
+              <input
+                type="text"
+                value={ticketPromo.headline}
+                onChange={(e) =>
+                  setTicketPromo((prev) => ({ ...prev, headline: e.target.value }))
+                }
+                placeholder="Ex : Réservez vos places dès maintenant"
+                className="min-h-[42px] w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-semibold text-stone-700">
+              WhatsApp du créateur (avec indicatif)
+              <input
+                type="text"
+                value={ticketPromo.creatorWhatsapp || ''}
+                onChange={(e) =>
+                  setTicketPromo((prev) => ({ ...prev, creatorWhatsapp: e.target.value }))
+                }
+                placeholder="Ex : +33 6 12 34 56 78"
+                className="min-h-[42px] w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-semibold text-stone-700">
+              Téléphone (optionnel)
+              <input
+                type="text"
+                value={ticketPromo.creatorPhone || ''}
+                onChange={(e) =>
+                  setTicketPromo((prev) => ({ ...prev, creatorPhone: e.target.value }))
+                }
+                placeholder="Numéro d’appel direct"
+                className="min-h-[42px] w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-semibold text-stone-700">
+              E-mail de contact (optionnel)
+              <input
+                type="email"
+                value={ticketPromo.creatorEmail || ''}
+                onChange={(e) =>
+                  setTicketPromo((prev) => ({ ...prev, creatorEmail: e.target.value }))
+                }
+                placeholder="contact@exemple.com"
+                className="min-h-[42px] w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1 text-xs font-semibold text-stone-700">
+            Message marketing / programme
+            <textarea
+              rows={2}
+              value={ticketPromo.description}
+              onChange={(e) =>
+                setTicketPromo((prev) => ({ ...prev, description: e.target.value }))
+              }
+              className="w-full rounded-lg border border-stone-300 bg-white p-2.5 text-sm font-normal"
+            />
+          </label>
+
+          {/* Ticket Tiers */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#0F0E12]">
+                Catégories & tarifs affichés
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setTicketPromo((prev) => ({
+                    ...prev,
+                    tiers: [
+                      ...prev.tiers,
+                      {
+                        id: `tier_${Date.now().toString(36)}`,
+                        label: 'Table',
+                        price: 50,
+                        seatsInfo: '',
+                      },
+                    ],
+                  }))
+                }
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-bold hover:bg-stone-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Ajouter un tarif
+              </button>
+            </div>
+            <div className="space-y-2">
+              {ticketPromo.tiers.map((tier, idx) => (
+                <div
+                  key={tier.id}
+                  className="grid grid-cols-[1fr_110px_1fr_auto] items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={tier.label}
+                    onChange={(e) =>
+                      setTicketPromo((prev) => ({
+                        ...prev,
+                        tiers: prev.tiers.map((x, i) =>
+                          i === idx ? { ...x, label: e.target.value } : x
+                        ),
+                      }))
+                    }
+                    placeholder="Ex : Standard, VIP"
+                    className="min-h-[38px] rounded-lg border border-stone-300 bg-white px-2.5 text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={tier.price}
+                    onChange={(e) =>
+                      setTicketPromo((prev) => ({
+                        ...prev,
+                        tiers: prev.tiers.map((x, i) =>
+                          i === idx ? { ...x, price: Number(e.target.value) } : x
+                        ),
+                      }))
+                    }
+                    className="min-h-[38px] rounded-lg border border-stone-300 bg-white px-2.5 text-xs tabular-nums"
+                  />
+                  <input
+                    type="text"
+                    value={tier.seatsInfo || ''}
+                    onChange={(e) =>
+                      setTicketPromo((prev) => ({
+                        ...prev,
+                        tiers: prev.tiers.map((x, i) =>
+                          i === idx ? { ...x, seatsInfo: e.target.value } : x
+                        ),
+                      }))
+                    }
+                    placeholder="Ex : Places limitées"
+                    className="min-h-[38px] rounded-lg border border-stone-300 bg-white px-2.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Supprimer tarif"
+                    onClick={() =>
+                      setTicketPromo((prev) => ({
+                        ...prev,
+                        tiers: prev.tiers.filter((_, i) => i !== idx),
+                      }))
+                    }
+                    className="rounded-lg border border-rose-200 bg-white p-2 text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handlePublishTicketPromo()}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800 disabled:opacity-60"
+            >
+              <Link2 className="h-4 w-4" />
+              Publier la vitrine de vente directe
+            </button>
+            <a
+              href={buildWhatsAppTextUrl(buildPromoMarketingMessage())}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs font-bold text-white transition hover:bg-emerald-800"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Diffuser l’annonce sur WhatsApp
+            </a>
+          </div>
+
+          {promoLink && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-white p-3 text-xs">
+              <span className="truncate font-mono text-[#0F0E12]">{promoLink}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(promoLink);
+                  notify('Lien de la vitrine copié !');
+                }}
+                className="rounded bg-[#0F0E12] px-2.5 py-1 font-bold text-[#F2CE7A]"
+              >
+                Copier
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = new URL(promoLink).searchParams.get('invite');
+                  if (id) onOpenPublicPreview(id);
+                }}
+                className="rounded border border-stone-300 px-2.5 py-1 font-semibold text-[#0F0E12]"
+              >
+                Voir la vitrine
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Offline Standalone QR Scanner & Signed Tickets Kit */}
+      {project.type === 'ticket' && (
+        <section className="space-y-4 rounded-2xl bg-[#0F0E12] bg-studio-stage p-5 text-[#FAF6EE]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-2 font-serif text-xl font-bold text-[#F2CE7A]">
+                <QrCode className="h-5 w-5" />
+                Billets QR & Scanner hors connexion (hors application)
+              </div>
+              <p className="mt-1 text-xs text-stone-300">
+                Générez des billets numérotés avec QR code unique et téléchargez un{' '}
+                <strong className="text-[#F2CE7A]">scanner autonome (.html)</strong> qui fonctionne
+                sur n’importe quel téléphone sans internet et en dehors de Karta Services.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-stone-200">
+                Quantités de billets à générer
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setQrBatches((prev) => [
+                    ...prev,
+                    { id: `qb_${Date.now().toString(36)}`, category: 'Table', count: 5 },
+                  ])
+                }
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/25 bg-white/5 px-2.5 text-xs font-bold text-[#F2CE7A] hover:bg-white/10"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Ajouter une catégorie
+              </button>
+            </div>
+            <div className="space-y-2">
+              {qrBatches.map((batch, idx) => (
+                <div key={batch.id} className="grid grid-cols-[1fr_110px_auto] items-center gap-2">
+                  <input
+                    type="text"
+                    value={batch.category}
+                    onChange={(e) =>
+                      setQrBatches((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, category: e.target.value } : x))
+                      )
+                    }
+                    placeholder="Catégorie (ex : Standard, VIP)"
+                    className="min-h-[40px] rounded-lg border border-white/20 bg-white/5 px-3 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={batch.count}
+                    onChange={(e) =>
+                      setQrBatches((prev) =>
+                        prev.map((x, i) =>
+                          i === idx ? { ...x, count: Math.max(0, Number(e.target.value)) } : x
+                        )
+                      )
+                    }
+                    className="min-h-[40px] rounded-lg border border-white/20 bg-white/5 px-3 text-xs text-white tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Retirer catégorie"
+                    onClick={() => setQrBatches((prev) => prev.filter((_, i) => i !== idx))}
+                    className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-2 text-rose-300 hover:bg-rose-950/60"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleGenerateQrKit()}
+            className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#D9A441] px-5 text-xs font-bold text-[#0F0E12] transition hover:bg-[#E7B75A] disabled:opacity-60"
+          >
+            <QrCode className="h-4 w-4" />
+            {qrManifest ? 'Régénérer une nouvelle série QR' : 'Générer les billets QR signés'}
+          </button>
+
+          {qrManifest && qrTickets.length > 0 && (
+            <div className="space-y-3 rounded-xl border border-[#D9A441]/40 bg-white/5 p-4">
+              <div className="text-xs text-[#F6DA91]">
+                Série prête : <strong>{qrTickets.length} billets</strong> · ID{' '}
+                <span className="font-mono">{qrManifest.eventId}</span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleDownloadStandaloneScanner()}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#D9A441] px-3 text-xs font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
+                >
+                  <Download className="h-4 w-4" />
+                  Scanner hors connexion (.html)
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleDownloadQrPdf()}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/5 px-3 text-xs font-bold text-white hover:bg-white/10"
+                >
+                  <Printer className="h-4 w-4" />
+                  Planche PDF tickets QR (A4)
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleDownloadQrZip()}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/5 px-3 text-xs font-bold text-white hover:bg-white/10"
+                >
+                  <FolderArchive className="h-4 w-4" />
+                  Kit complet (.zip)
+                </button>
+                {onOpenScanner && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenScanner(qrManifest)}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#D9A441]/60 bg-[#D9A441]/15 px-3 text-xs font-bold text-[#F2CE7A] hover:bg-[#D9A441]/25"
+                  >
+                    <ScanLine className="h-4 w-4" />
+                    Ouvrir le scanner intégré
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-stone-400">
+                Chaque billet scanné passe au VERT une seule fois (DÉJÀ UTILISÉ en ROUGE au second scan). Envoyez le fichier HTML à vos contrôleurs par WhatsApp, câble ou e-mail : il fonctionne sans internet ni compte.
+              </p>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 200+ Guest Batch Personalization */}
       <section className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">

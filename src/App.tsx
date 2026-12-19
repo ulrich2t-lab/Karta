@@ -38,6 +38,8 @@ import { PricingView } from './components/PricingView.tsx';
 import { WorkspaceView } from './components/WorkspaceView.tsx';
 import { AdminView } from './components/AdminView.tsx';
 import { PublicPagesView } from './components/PublicPagesView.tsx';
+import { OfflineScannerView } from './components/OfflineScannerView.tsx';
+import type { OfflineTicketManifest } from './utils/offlineScanner.ts';
 
 type AppRoute =
   | 'home'
@@ -49,7 +51,8 @@ type AppRoute =
   | 'creations'
   | 'account'
   | 'admin'
-  | 'public';
+  | 'public'
+  | 'scanner';
 
 function createProjectFromTemplate(tpl: TemplateItem, ownerId: string): DesignProject {
   const spec = FORMAT_SPECS[tpl.formatKey];
@@ -99,6 +102,7 @@ export function App() {
   const [initialDocType, setInitialDocType] = useState<'all' | 'invitation' | 'ticket' | 'remerciement'>('all');
   const [initialStudioScope, setInitialStudioScope] = useState<StudioBrief['contentScope']>('pack_evenement');
   const [publicInviteId, setPublicInviteId] = useState<string | null>(null);
+  const [scannerManifest, setScannerManifest] = useState<OfflineTicketManifest | null>(null);
   const [guestFavs, setGuestFavs] = useState<string[]>([]);
   const [guestRecents, setGuestRecents] = useState<string[]>([]);
 
@@ -159,13 +163,17 @@ export function App() {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
 
-  // Check URL for public animated invitation link
+  // Check URL for public animated invitation link or offline scanner shortcut
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const inviteId = params.get('invite');
     if (inviteId) {
       setPublicInviteId(inviteId);
       setRoute('public');
+      return;
+    }
+    if (params.get('scanner') === '1') {
+      setRoute('scanner');
     }
   }, []);
 
@@ -321,6 +329,20 @@ export function App() {
           }}
         />
       </div>
+    );
+  }
+
+  if (route === 'scanner') {
+    return (
+      <OfflineScannerView
+        initialManifest={scannerManifest}
+        onExit={() => {
+          if (window.location.search.includes('scanner=')) {
+            window.history.replaceState({}, '', '/');
+          }
+          setRoute(activeProject ? 'export' : 'home');
+        }}
+      />
     );
   }
 
@@ -545,6 +567,10 @@ export function App() {
             onOpenPublicPreview={(id) => {
               setPublicInviteId(id);
               setRoute('public');
+            }}
+            onOpenScanner={(manifest) => {
+              setScannerManifest(manifest);
+              setRoute('scanner');
             }}
           />
         )}

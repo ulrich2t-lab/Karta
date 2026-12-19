@@ -270,10 +270,29 @@ export interface DesignProject {
   metallicFoil?: MetallicFoilId;
   savedBrief?: Partial<StudioBrief>;
   savedGuests?: GuestBatchEntry[];
+  ticketPromo?: TicketPromoConfig;
   status: ProjectStatus;
   deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TicketPromoTier {
+  id: string;
+  label: string;
+  price: number;
+  seatsInfo?: string;
+}
+
+export interface TicketPromoConfig {
+  enabled: boolean;
+  headline: string;
+  description: string;
+  currency: CurrencyCode;
+  creatorWhatsapp?: string;
+  creatorPhone?: string;
+  creatorEmail?: string;
+  tiers: TicketPromoTier[];
 }
 
 export interface QualityCertificate {
