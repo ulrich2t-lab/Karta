@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { DesignProject } from '../types/karta.ts';
 import { renderProjectToCanvas } from './canvasRenderer.ts';
+import { sha256HexPureJs } from './qrUtils.ts';
 
 export interface SignedQrTicket {
   serial: string;
@@ -48,9 +49,32 @@ function randomHex(byteCount: number): string {
 }
 
 export async function sha256Hex(input: string): Promise<string> {
-  const data = new TextEncoder().encode(input);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return bytesToHex(new Uint8Array(digest));
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const data = new TextEncoder().encode(input);
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return bytesToHex(new Uint8Array(digest));
+    }
+  } catch {
+    // Fall back to pure-JS FIPS 180-4 SHA-256 on non-secure origins (e.g. file://)
+  }
+  return sha256HexPureJs(input);
+}
+
+export function explainQrMismatch(code: string, activeEventId: string): string {
+  const trimmed = code.trim();
+  if (trimmed.startsWith('K1.')) {
+    const parts = trimmed.split('.');
+    const scannedEvent = parts[1] || '';
+    const scannedSerial = parts[2] || '';
+    if (scannedEvent.startsWith('PRV')) {
+      return `QR d’aperçu détecté (${scannedSerial || 'modèle'}). Générez et imprimez la planche PDF dans « Billets QR & Scanner » pour le contrôle.`;
+    }
+    if (scannedEvent && scannedEvent !== activeEventId) {
+      return `Ce billet appartient à un autre événement (${scannedEvent}). Sélectionnez ce manifeste (actif : ${activeEventId}).`;
+    }
+  }
+  return 'Ce QR code ne correspond pas à cet événement.';
 }
 
 function sanitizePdfText(value: string): string {
@@ -125,6 +149,66 @@ export async function generateQrTicketBatch(params: {
 
 export function saveManifestToLocalScanner(manifest: OfflineTicketManifest): void {
   localStorage.setItem(`${STORAGE_PREFIX}active_manifest`, JSON.stringify(manifest));
+  try {
+    const list = listSavedManifests().filter((m) => m.eventId !== manifest.eventId);
+    list.unshift(manifest);
+    localStorage.setItem(`${STORAGE_PREFIX}saved_manifests`, JSON.stringify(list.slice(0, 12)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function listSavedManifests(): OfflineTicketManifest[] {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_PREFIX}saved_manifests`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as OfflineTicketManifest[];
+    return Array.isArray(parsed)
+      ? parsed.filter((m) => m && m.eventId && Array.isArray(m.tickets))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveProjectQrBatch(
+  projectId: string,
+  manifest: OfflineTicketManifest,
+  tickets: SignedQrTicket[]
+): void {
+  try {
+    localStorage.setItem(
+      `${STORAGE_PREFIX}project_${projectId}`,
+      JSON.stringify({ manifest, tickets })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+  saveManifestToLocalScanner(manifest);
+}
+
+export function loadProjectQrBatch(projectId: string): {
+  manifest: OfflineTicketManifest;
+  tickets: SignedQrTicket[];
+} | null {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_PREFIX}project_${projectId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      manifest?: OfflineTicketManifest;
+      tickets?: SignedQrTicket[];
+    };
+    if (
+      parsed?.manifest?.eventId &&
+      Array.isArray(parsed.manifest.tickets) &&
+      Array.isArray(parsed.tickets)
+    ) {
+      return { manifest: parsed.manifest, tickets: parsed.tickets };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function loadManifestFromLocalScanner(): OfflineTicketManifest | null {
@@ -283,6 +367,7 @@ async function fetchJsQrInlineSource(): Promise<string> {
     const res = await fetch('/jsQR.js');
     if (!res.ok) return '';
     const src = await res.text();
+    if (!src.includes('jsQR')) return '';
     // Escape closing script tags defensively
     return src.replace(/<\/script/gi, '<\\/script');
   } catch {
@@ -364,16 +449,22 @@ export async function buildStandaloneScannerHtml(
     </div>
 
     <div class="cam">
-      <video id="video" playsinline muted></video>
+      <video id="video" playsinline webkit-playsinline autoplay muted></video>
       <div class="aim"></div>
-      <div id="camHint" style="position:absolute;padding:14px;font-size:13px;color:#E7E5E4;text-align:center;">
-        Appuyez sur « Démarrer la caméra » pour scanner les tickets
+      <div id="camHint" style="position:absolute;padding:16px;font-size:13px;color:#E7E5E4;text-align:center;">
+        Appuyez sur « Démarrer la caméra » ou « Prendre en photo le QR »
       </div>
     </div>
+
+    <div id="camError" class="hidden" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(244,63,94,.45);background:rgba(136,19,55,.4);font-size:12px;color:#FECDD3;"></div>
 
     <div class="controls">
       <button id="btnCam" class="primary">Démarrer la caméra</button>
       <button id="btnFlip" class="ghost">Changer caméra</button>
+    </div>
+
+    <div class="controls" style="margin-top:0;">
+      <label class="btn primary" style="grid-column:1 / -1;">Prendre en photo le QR<input id="camCapture" type="file" accept="image/*" capture="environment" class="hidden" /></label>
     </div>
 
     <div class="manual">
@@ -382,7 +473,7 @@ export async function buildStandaloneScannerHtml(
     </div>
 
     <div class="controls">
-      <label class="btn ghost">Scanner une photo<input id="fileScan" type="file" accept="image/*" class="hidden" /></label>
+      <label class="btn ghost">Choisir une image<input id="fileScan" type="file" accept="image/*" class="hidden" /></label>
       <button id="btnCsv" class="ghost">Exporter journal CSV</button>
     </div>
 
@@ -417,6 +508,17 @@ export async function buildStandaloneScannerHtml(
       bySerial.set(tk.serial.toUpperCase(), tk);
     }
 
+    function esc(s) {
+      return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function showErr(msg) {
+      const box = document.getElementById("camError");
+      if (!msg) { box.className = "hidden"; box.textContent = ""; return; }
+      box.className = "";
+      box.textContent = msg;
+    }
+
     let state = { used: {}, log: [] };
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "null");
@@ -437,14 +539,80 @@ export async function buildStandaloneScannerHtml(
       try { navigator.vibrate && navigator.vibrate(ok ? [80] : [180,80,180]); } catch {}
     }
 
+    // Pure-JS FIPS 180-4 SHA-256 fallback so file:// and non-HTTPS verify signed tickets accurately
+    function sha256PureJs(str) {
+      const bytes = new TextEncoder().encode(str);
+      const K = new Uint32Array([
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+      ]);
+      const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+      const bitLen = bytes.length * 8;
+      const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+      const padded = new Uint8Array(paddedLen);
+      padded.set(bytes); padded[bytes.length] = 0x80;
+      const view = new DataView(padded.buffer);
+      view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+      view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+      const W = new Uint32Array(64);
+      const ror = (x, n) => (x >>> n) | (x << (32 - n));
+      for (let off = 0; off < paddedLen; off += 64) {
+        for (let i = 0; i < 16; i++) W[i] = view.getUint32(off + i * 4, false);
+        for (let i = 16; i < 64; i++) {
+          const s0 = ror(W[i-15],7) ^ ror(W[i-15],18) ^ (W[i-15] >>> 3);
+          const s1 = ror(W[i-2],17) ^ ror(W[i-2],19) ^ (W[i-2] >>> 10);
+          W[i] = (W[i-16] + s0 + W[i-7] + s1) >>> 0;
+        }
+        let a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+        for (let i = 0; i < 64; i++) {
+          const S1 = ror(e,6) ^ ror(e,11) ^ ror(e,25);
+          const ch = (e & f) ^ (~e & g);
+          const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+          const S0 = ror(a,2) ^ ror(a,13) ^ ror(a,22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + maj) >>> 0;
+          h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+        }
+        H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+        H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+      }
+      return Array.from(H).map(x => x.toString(16).padStart(8,"0")).join("");
+    }
+
     async function sha256(str) {
-      const buf = new TextEncoder().encode(str);
-      const hash = await crypto.subtle.digest("SHA-256", buf);
-      return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+      try {
+        if (window.crypto && crypto.subtle) {
+          const buf = new TextEncoder().encode(str);
+          const hash = await crypto.subtle.digest("SHA-256", buf);
+          return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+        }
+      } catch {}
+      return sha256PureJs(str);
+    }
+
+    function explainMismatch(code) {
+      if (code.startsWith("K1.")) {
+        const parts = code.split(".");
+        const ev = parts[1] || "";
+        const ser = parts[2] || "";
+        if (ev.startsWith("PRV")) {
+          return "QR d'aperçu détecté (" + (ser || "modèle") + "). Utilisez la planche PDF générée dans « Billets QR & Scanner ».";
+        }
+        if (ev && ev !== MANIFEST.eventId) {
+          return "Ce billet appartient à un autre événement (" + ev + "). Scanner actif : " + MANIFEST.eventId + ".";
+        }
+      }
+      return "Ce code n'appartient pas à cet événement.";
     }
 
     document.getElementById("evName").textContent = MANIFEST.eventName;
-    document.getElementById("evMeta").textContent = [MANIFEST.eventDate, MANIFEST.eventVenue, MANIFEST.tickets.length + " billets"].filter(Boolean).join(" · ");
+    document.getElementById("evMeta").textContent = [MANIFEST.eventDate, MANIFEST.eventVenue, MANIFEST.tickets.length + " billets", "ID " + MANIFEST.eventId].filter(Boolean).join(" · ");
 
     function renderStats() {
       const validCount = Object.keys(state.used).length;
@@ -458,7 +626,7 @@ export async function buildStandaloneScannerHtml(
         const time = new Date(r.scannedAt).toLocaleTimeString();
         const cls = r.verdict === "valid" ? "tag-ok" : "tag-err";
         const lbl = r.verdict === "valid" ? "VALIDE" : r.verdict === "duplicate" ? "DÉJÀ UTILISÉ" : "INVALIDE";
-        return '<div class="log-row"><span><strong>' + r.serial + '</strong> · ' + r.category + '</span><span class="' + cls + '">' + lbl + ' (' + time + ')</span></div>';
+        return '<div class="log-row"><span><strong>' + esc(r.serial) + '</strong> · ' + esc(r.category) + '</span><span class="' + cls + '">' + lbl + ' (' + esc(time) + ')</span></div>';
       }).join("");
     }
     renderStats();
@@ -467,6 +635,7 @@ export async function buildStandaloneScannerHtml(
     let lastCode = "", lastAt = 0;
     function showVerdict(ok, title, main, sub) {
       verdictOpen = true;
+      showErr("");
       beep(ok);
       const v = document.getElementById("verdict");
       v.className = "verdict show " + (ok ? "ok" : "err");
@@ -487,10 +656,8 @@ export async function buildStandaloneScannerHtml(
       lastCode = code; lastAt = now;
 
       let tk = null;
-      if (window.crypto && crypto.subtle) {
-        const h = await sha256(code);
-        tk = byHash.get(h) || null;
-      }
+      const h = await sha256(code);
+      tk = byHash.get(h) || null;
       if (!tk && allowSerialLookup) {
         tk = bySerial.get(code.toUpperCase()) || null;
       }
@@ -499,7 +666,7 @@ export async function buildStandaloneScannerHtml(
       if (!tk) {
         state.log.unshift({ serial: "—", category: "Inconnu", verdict: "invalid", scannedAt: ts, rawCode: code.slice(0, 64) });
         persist();
-        showVerdict(false, "INVALIDE", "Ticket non reconnu", "Ce code n'appartient pas à cet événement.");
+        showVerdict(false, "INVALIDE", "Ticket non reconnu", explainMismatch(code));
         return;
       }
 
@@ -517,12 +684,64 @@ export async function buildStandaloneScannerHtml(
       showVerdict(true, "VALIDE", tk.serial + " · " + tk.category, "Entrée autorisée");
     }
 
-    // Camera Scanning
-    let stream = null, raf = 0, facing = "environment";
+    // Camera & multi-pass QR Scanning
+    let stream = null, raf = 0, facing = "environment", frameCount = 0, detecting = false;
     const video = document.getElementById("video");
     const cvs = document.getElementById("cvs");
-    const ctx2d = cvs.getContext("2d");
-    const detector = ("BarcodeDetector" in window) ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
+    const ctx2d = cvs.getContext("2d", { willReadFrequently: true });
+    let detector = null;
+    try {
+      if ("BarcodeDetector" in window) {
+        detector = new BarcodeDetector({ formats: ["qr_code"] });
+      }
+    } catch { detector = null; }
+
+    function tryJsQrRegion(src, sx, sy, sw, sh, maxDim, hc) {
+      if (!window.jsQR || sw <= 0 || sh <= 0) return null;
+      const scale = Math.min(2, maxDim / Math.max(sw, sh));
+      const dw = Math.max(1, Math.round(sw * scale));
+      const dh = Math.max(1, Math.round(sh * scale));
+      cvs.width = dw; cvs.height = dh;
+      ctx2d.fillStyle = "#FFFFFF";
+      ctx2d.fillRect(0, 0, dw, dh);
+      ctx2d.drawImage(src, sx, sy, sw, sh, 0, 0, dw, dh);
+      const data = ctx2d.getImageData(0, 0, dw, dh);
+      if (hc) {
+        const d = data.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const lum = d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114;
+          const v = lum > 135 ? 255 : 0;
+          d[i] = v; d[i+1] = v; d[i+2] = v;
+        }
+      }
+      const found = window.jsQR(data.data, data.width, data.height, { inversionAttempts: "attemptBoth" });
+      return found && found.data ? found.data.trim() : null;
+    }
+
+    async function decodeImageMultiPass(img) {
+      if (detector) {
+        try {
+          const codes = await detector.detect(img);
+          if (codes && codes.length && codes[0].rawValue) return codes[0].rawValue.trim();
+        } catch {}
+      }
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const passes = [
+        [0, 0, w, h, 1200, false],
+        [0, 0, w, h, 800, false],
+        [Math.round(w * 0.56), 0, Math.round(w * 0.44), h, 1000, false],
+        [Math.round(w * 0.15), Math.round(h * 0.15), Math.round(w * 0.7), Math.round(h * 0.7), 1000, false],
+        [0, 0, w, h, 1800, false],
+        [Math.round(w * 0.56), 0, Math.round(w * 0.44), h, 1000, true],
+        [0, 0, w, h, 1200, true]
+      ];
+      for (const p of passes) {
+        const hit = tryJsQrRegion(img, p[0], p[1], p[2], p[3], p[4], p[5]);
+        if (hit) return hit;
+      }
+      return null;
+    }
 
     async function stopCam() {
       if (raf) cancelAnimationFrame(raf);
@@ -534,37 +753,103 @@ export async function buildStandaloneScannerHtml(
 
     async function tick() {
       if (!stream) return;
-      if (!verdictOpen && video.readyState >= 2) {
+      if (!verdictOpen && !detecting && video.readyState >= 2 && video.videoWidth > 0) {
+        detecting = true;
         try {
+          let hit = null;
           if (detector) {
-            const codes = await detector.detect(video);
-            if (codes && codes.length && codes[0].rawValue) {
-              await verifyRaw(codes[0].rawValue, false);
-            }
-          } else if (window.jsQR) {
-            cvs.width = video.videoWidth; cvs.height = video.videoHeight;
-            ctx2d.drawImage(video, 0, 0, cvs.width, cvs.height);
-            const img = ctx2d.getImageData(0, 0, cvs.width, cvs.height);
-            const found = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
-            if (found && found.data) await verifyRaw(found.data, false);
+            try {
+              const codes = await detector.detect(video);
+              if (codes && codes.length && codes[0].rawValue) hit = codes[0].rawValue.trim();
+            } catch {}
           }
-        } catch {}
+          if (!hit && window.jsQR) {
+            const vw = video.videoWidth, vh = video.videoHeight;
+            frameCount++;
+            if (frameCount % 2 === 1) {
+              hit = tryJsQrRegion(video, 0, 0, vw, vh, 720, false);
+            } else {
+              const cw = Math.round(vw * 0.65), ch = Math.round(vh * 0.65);
+              hit = tryJsQrRegion(video, Math.round((vw - cw)/2), Math.round((vh - ch)/2), cw, ch, 520, false);
+            }
+          }
+          if (hit) await verifyRaw(hit, false);
+        } finally {
+          detecting = false;
+        }
       }
       raf = requestAnimationFrame(tick);
     }
 
     async function startCam() {
       await stopCam();
+      showErr("");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showErr("Caméra en direct indisponible sur un fichier local (file://) ou navigateur non HTTPS. Appuyez sur « Prendre en photo le QR » ci-dessous : cela ouvre directement votre appareil photo.");
+        return;
+      }
+      const tries = [
+        { video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: facing }, audio: false },
+        { video: true, audio: false }
+      ];
+      let lastErr = null;
+      for (const c of tries) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(c);
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError" || err.name === "SecurityError")) break;
+        }
+      }
+      if (!stream) {
+        const n = lastErr && lastErr.name;
+        if (n === "NotAllowedError" || n === "PermissionDeniedError" || n === "SecurityError") {
+          showErr("Accès caméra refusé. Autorisez la caméra ou appuyez sur « Prendre en photo le QR ».");
+        } else if (n === "NotFoundError") {
+          showErr("Aucune caméra détectée. Utilisez « Prendre en photo le QR » ou « Choisir une image ».");
+        } else {
+          showErr("Impossible d'ouvrir la caméra en direct. Appuyez sur « Prendre en photo le QR ».");
+        }
+        return;
+      }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
+        video.setAttribute("playsinline", "true");
+        video.setAttribute("autoplay", "true");
+        video.muted = true;
         video.srcObject = stream;
         await video.play();
         document.getElementById("camHint").style.display = "none";
         document.getElementById("btnCam").textContent = "Arrêter la caméra";
         tick();
       } catch {
-        alert("Impossible d'ouvrir la caméra. Utilisez « Scanner une photo » ou la saisie manuelle.");
+        await stopCam();
+        showErr("Lecture vidéo bloquée. Utilisez « Prendre en photo le QR ».");
       }
+    }
+
+    function handleFileInput(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      showErr("");
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = async () => {
+        try {
+          const hit = await decodeImageMultiPass(img);
+          if (hit) await verifyRaw(hit, false);
+          else showErr("Aucun QR code détecté sur cette image. Rapprochez-vous du QR code (carré blanc sur la droite du ticket) et réessayez.");
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showErr("Impossible de lire cette image.");
+      };
+      img.src = url;
+      e.target.value = "";
     }
 
     document.getElementById("btnCam").onclick = () => stream ? stopCam() : startCam();
@@ -577,28 +862,8 @@ export async function buildStandaloneScannerHtml(
     document.getElementById("manualCode").addEventListener("keydown", e => {
       if (e.key === "Enter") document.getElementById("btnManual").click();
     });
-
-    document.getElementById("fileScan").onchange = async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const img = new Image();
-      img.onload = async () => {
-        cvs.width = img.width; cvs.height = img.height;
-        ctx2d.drawImage(img, 0, 0);
-        if (window.jsQR) {
-          const data = ctx2d.getImageData(0, 0, cvs.width, cvs.height);
-          const found = window.jsQR(data.data, data.width, data.height);
-          if (found && found.data) return verifyRaw(found.data, false);
-        }
-        if (detector) {
-          const codes = await detector.detect(img);
-          if (codes && codes.length && codes[0].rawValue) return verifyRaw(codes[0].rawValue, false);
-        }
-        alert("Aucun QR code détecté sur cette image.");
-      };
-      img.src = URL.createObjectURL(file);
-      e.target.value = "";
-    };
+    document.getElementById("camCapture").onchange = handleFileInput;
+    document.getElementById("fileScan").onchange = handleFileInput;
 
     function downloadText(content, name, mime) {
       const a = document.createElement("a");
@@ -606,7 +871,7 @@ export async function buildStandaloneScannerHtml(
       a.download = name; a.click();
     }
     document.getElementById("btnCsv").onclick = () => {
-      const csv = ["horodatage,serie,categorie,resultat", ...state.log.map(r => [r.scannedAt, r.serial, '"' + r.category + '"', r.verdict].join(","))].join("\\n");
+      const csv = ["horodatage,serie,categorie,resultat", ...state.log.map(r => [r.scannedAt, r.serial, '"' + String(r.category).replace(/"/g,'""') + '"', r.verdict].join(","))].join("\\n");
       downloadText(csv, "journal-scan-" + MANIFEST.eventId + ".csv", "text/csv;charset=utf-8");
     };
     document.getElementById("btnBackup").onclick = () => {
@@ -617,13 +882,13 @@ export async function buildStandaloneScannerHtml(
       if (!file) return;
       try {
         const other = JSON.parse(await file.text());
-        if (other.eventId !== MANIFEST.eventId) return alert("Ce fichier appartient à un autre événement.");
+        if (other.eventId !== MANIFEST.eventId) return showErr("Ce fichier appartient à un autre événement.");
         for (const [k, v] of Object.entries(other.used || {})) {
           if (!state.used[k]) state.used[k] = v;
         }
         persist();
-        alert("Synchronisation réussie !");
-      } catch { alert("Fichier JSON invalide."); }
+        showErr("");
+      } catch { showErr("Fichier JSON invalide."); }
       e.target.value = "";
     };
     document.getElementById("btnReset").onclick = () => {

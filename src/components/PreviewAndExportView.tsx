@@ -55,6 +55,8 @@ import {
   exportFullOfflineTicketKitZip,
   exportQrTicketSheetPdf,
   generateQrTicketBatch,
+  loadProjectQrBatch,
+  saveProjectQrBatch,
   type OfflineTicketManifest,
   type SignedQrTicket,
 } from '../utils/offlineScanner.ts';
@@ -142,8 +144,21 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
     { id: 'qb_std', category: 'Standard', count: 30 },
     { id: 'qb_vip', category: 'VIP', count: 10 },
   ]);
-  const [qrManifest, setQrManifest] = useState<OfflineTicketManifest | null>(null);
-  const [qrTickets, setQrTickets] = useState<SignedQrTicket[]>([]);
+  const [qrManifest, setQrManifest] = useState<OfflineTicketManifest | null>(
+    () => loadProjectQrBatch(project.id)?.manifest ?? null
+  );
+  const [qrTickets, setQrTickets] = useState<SignedQrTicket[]>(
+    () => loadProjectQrBatch(project.id)?.tickets ?? []
+  );
+
+  const activeTicketQr =
+    project.type === 'ticket' && qrTickets[0]
+      ? {
+          serialOverride: `N° ${qrTickets[0].serial}`,
+          qrPayloadOverride: qrTickets[0].qrPayload,
+          qrLabelOverride: qrTickets[0].category,
+        }
+      : undefined;
 
   const certificate = useMemo(() => generateQualityCertificate(project), [project]);
 
@@ -185,6 +200,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
         watermark: !isPro,
         ecoBw,
         side,
+        ...activeTicketQr,
       });
       downloadBlob(blob, filename);
       await onSaveProject({ ...project, status: 'exported' });
@@ -201,6 +217,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
       const { blob, filename } = await exportProjectBlob(project, {
         format: 'whatsapp_jpg',
         watermark: !isPro,
+        ...activeTicketQr,
       });
       await shareImageOnWhatsApp({
         blob,
@@ -218,7 +235,12 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
     if (!isPro) return onOpenPricing();
     setBusy(true);
     try {
-      const { blob, filename } = await exportProjectPrintPdf(project, false, ecoBw);
+      const { blob, filename } = await exportProjectPrintPdf(
+        project,
+        false,
+        ecoBw,
+        activeTicketQr
+      );
       downloadBlob(blob, filename);
       notify(`PDF 300 DPI téléchargé (${filename}).`);
     } finally {
@@ -234,6 +256,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
         sheetSize,
         ecoBw,
         includeWatermark: !isPro,
+        ...activeTicketQr,
       });
       downloadBlob(blob, filename);
       notify(
@@ -365,6 +388,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
         eventVenue: project.eventVenue,
         batches: qrBatches.map((b) => ({ category: b.category, count: b.count })),
       });
+      saveProjectQrBatch(project.id, manifest, tickets);
       setQrManifest(manifest);
       setQrTickets(tickets);
       notify(`${tickets.length} billets QR uniques générés et signés !`);

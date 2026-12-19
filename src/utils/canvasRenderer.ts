@@ -674,7 +674,8 @@ export async function exportProjectBlob(
 export async function exportProjectPrintPdf(
   project: DesignProject,
   includeWatermark: boolean,
-  ecoBw = false
+  ecoBw = false,
+  qrOptions?: { serialOverride?: string; qrPayloadOverride?: string; qrLabelOverride?: string }
 ): Promise<{ blob: Blob; filename: string }> {
   const canvas = await renderProjectToCanvas(project, {
     dpi: 300,
@@ -682,6 +683,9 @@ export async function exportProjectPrintPdf(
     side: 'recto',
     watermark: includeWatermark,
     ecoBw,
+    serialOverride: qrOptions?.serialOverride,
+    qrPayloadOverride: qrOptions?.qrPayloadOverride,
+    qrLabelOverride: qrOptions?.qrLabelOverride,
   });
 
   const pngBlob = await new Promise<Blob>((resolve, reject) => {
@@ -751,7 +755,14 @@ export async function exportProjectPrintPdf(
 
 export async function exportHomePrintPdf(
   project: DesignProject,
-  options: { sheetSize: PrintSheetSize; ecoBw?: boolean; includeWatermark?: boolean }
+  options: {
+    sheetSize: PrintSheetSize;
+    ecoBw?: boolean;
+    includeWatermark?: boolean;
+    serialOverride?: string;
+    qrPayloadOverride?: string;
+    qrLabelOverride?: string;
+  }
 ): Promise<{ blob: Blob; filename: string; cardsPerSheet: number }> {
   const CM_TO_PT = 28.3464567;
   const sheetW = options.sheetSize === 'us_letter' ? 612 : 595.28;
@@ -772,6 +783,9 @@ export async function exportHomePrintPdf(
     side: 'recto',
     watermark: options.includeWatermark ?? false,
     ecoBw: options.ecoBw ?? false,
+    serialOverride: options.serialOverride,
+    qrPayloadOverride: options.qrPayloadOverride,
+    qrLabelOverride: options.qrLabelOverride,
   });
   const jpgBlob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Échec image'))), 'image/jpeg', 0.92);

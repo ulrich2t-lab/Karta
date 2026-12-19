@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import {
   buildScanLogCsv,
+  explainQrMismatch,
+  listSavedManifests,
   loadManifestFromLocalScanner,
   loadScanState,
   saveManifestToLocalScanner,
@@ -20,6 +22,11 @@ import {
   type OfflineScanRecord,
   type OfflineTicketManifest,
 } from '../utils/offlineScanner.ts';
+import {
+  decodeQrFromImage,
+  diagnoseCameraError,
+  openCameraStreamWithFallback,
+} from '../utils/qrUtils.ts';
 import { downloadBlob } from '../utils/shareUtils.ts';
 
 interface OfflineScannerViewProps {
@@ -33,6 +40,9 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
 }) => {
   const [manifest, setManifest] = useState<OfflineTicketManifest | null>(
     () => initialManifest ?? loadManifestFromLocalScanner()
+  );
+  const [savedEvents, setSavedEvents] = useState<OfflineTicketManifest[]>(() =>
+    listSavedManifests()
   );
   const [used, setUsed] = useState<Record<string, string>>({});
   const [log, setLog] = useState<OfflineScanRecord[]>([]);
@@ -51,11 +61,16 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
+  const detectingRef = useRef(false);
+  const frameCountRef = useRef(0);
   const verdictOpenRef = useRef(false);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
   const usedRef = useRef<Record<string, string>>({});
   const logRef = useRef<OfflineScanRecord[]>([]);
   const manifestRef = useRef<OfflineTicketManifest | null>(manifest);
+  const detectorRef = useRef<{
+    detect: (src: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+  } | null>(null);
 
   manifestRef.current = manifest;
   usedRef.current = used;
@@ -63,9 +78,23 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
   verdictOpenRef.current = Boolean(verdict);
 
   useEffect(() => {
+    try {
+      const BD = (window as unknown as {
+        BarcodeDetector?: new (opts: { formats: string[] }) => {
+          detect: (src: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+        };
+      }).BarcodeDetector;
+      if (BD) detectorRef.current = new BD({ formats: ['qr_code'] });
+    } catch {
+      detectorRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
     if (initialManifest) {
       saveManifestToLocalScanner(initialManifest);
       setManifest(initialManifest);
+      setSavedEvents(listSavedManifests());
     }
   }, [initialManifest]);
 
@@ -130,13 +159,8 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
     if (lastScanRef.current.code === code && now - lastScanRef.current.at < 1800) return;
     lastScanRef.current = { code, at: now };
 
-    let matched = null as OfflineTicketManifest['tickets'][number] | null;
-    try {
-      const h = await sha256Hex(code);
-      matched = activeManifest.tickets.find((t) => t.hash === h) ?? null;
-    } catch {
-      // ignore
-    }
+    const h = await sha256Hex(code);
+    let matched = activeManifest.tickets.find((t) => t.hash === h) ?? null;
     if (!matched && allowSerialLookup) {
       matched =
         activeManifest.tickets.find(
@@ -158,12 +182,13 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
       ];
       setLog(nextLog);
       saveScanState(activeManifest.eventId, { used: usedRef.current, log: nextLog });
+      setErrorMsg(null);
       beep(false);
       setVerdict({
         ok: false,
         title: 'INVALIDE',
         main: 'Ticket non reconnu',
-        sub: 'Ce QR code ne correspond pas à cet événement.',
+        sub: explainQrMismatch(code, activeManifest.eventId),
       });
       return;
     }
@@ -181,6 +206,7 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
       ];
       setLog(nextLog);
       saveScanState(activeManifest.eventId, { used: usedRef.current, log: nextLog });
+      setErrorMsg(null);
       beep(false);
       setVerdict({
         ok: false,
@@ -204,6 +230,7 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
     setUsed(nextUsed);
     setLog(nextLog);
     saveScanState(activeManifest.eventId, { used: nextUsed, log: nextLog });
+    setErrorMsg(null);
     beep(true);
     setVerdict({
       ok: true,
@@ -213,48 +240,88 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
     });
   };
 
-  const scanLoop = () => {
+  const scanLoop = async () => {
     if (!streamRef.current) return;
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    if (!verdictOpenRef.current && video && canvas && video.readyState >= 2) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const found = jsQR(img.data, img.width, img.height, {
-          inversionAttempts: 'dontInvert',
-        });
-        if (found?.data) {
-          void verifyCode(found.data, false);
+
+    if (
+      !verdictOpenRef.current &&
+      !detectingRef.current &&
+      video &&
+      canvas &&
+      video.readyState >= 2 &&
+      video.videoWidth > 0
+    ) {
+      detectingRef.current = true;
+      try {
+        let hit: string | null = null;
+        if (detectorRef.current) {
+          try {
+            const codes = await detectorRef.current.detect(video);
+            if (codes?.[0]?.rawValue) hit = codes[0].rawValue.trim();
+          } catch {
+            // fallback to jsQR
+          }
         }
+        if (!hit) {
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            frameCountRef.current += 1;
+            const isCropPass = frameCountRef.current % 2 === 0;
+            const sx = isCropPass ? Math.round(vw * 0.175) : 0;
+            const sy = isCropPass ? Math.round(vh * 0.175) : 0;
+            const sw = isCropPass ? Math.round(vw * 0.65) : vw;
+            const sh = isCropPass ? Math.round(vh * 0.65) : vh;
+            const maxDim = isCropPass ? 520 : 720;
+            const scale = Math.min(1, maxDim / Math.max(sw, sh));
+            const dw = Math.max(1, Math.round(sw * scale));
+            const dh = Math.max(1, Math.round(sh * scale));
+            canvas.width = dw;
+            canvas.height = dh;
+            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+            const img = ctx.getImageData(0, 0, dw, dh);
+            const found = jsQR(img.data, img.width, img.height, {
+              inversionAttempts: 'attemptBoth',
+            });
+            if (found?.data) hit = found.data.trim();
+          }
+        }
+        if (hit) void verifyCode(hit, false);
+      } finally {
+        detectingRef.current = false;
       }
     }
-    rafRef.current = requestAnimationFrame(scanLoop);
+
+    rafRef.current = requestAnimationFrame(() => {
+      void scanLoop();
+    });
   };
 
   const startCamera = async (nextFacing: 'environment' | 'user' = facing) => {
     stopCamera();
     setErrorMsg(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: nextFacing },
-        audio: false,
-      });
+      const stream = await openCameraStreamWithFallback(nextFacing);
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      const video = videoRef.current;
+      if (video) {
+        video.setAttribute('playsinline', 'true');
+        video.setAttribute('autoplay', 'true');
+        video.muted = true;
+        video.srcObject = stream;
+        await video.play();
       }
       setFacing(nextFacing);
       setCameraOn(true);
-      rafRef.current = requestAnimationFrame(scanLoop);
-    } catch {
-      setErrorMsg(
-        'Caméra indisponible ou refusée. Utilisez « Scanner une photo » ou la saisie manuelle.'
-      );
+      rafRef.current = requestAnimationFrame(() => {
+        void scanLoop();
+      });
+    } catch (err) {
+      stopCamera();
+      setErrorMsg(diagnoseCameraError(err));
     }
   };
 
@@ -268,6 +335,7 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
       }
       saveManifestToLocalScanner(parsed);
       setManifest(parsed);
+      setSavedEvents(listSavedManifests());
       setErrorMsg(null);
     } catch {
       setErrorMsg('Fichier manifeste JSON invalide.');
@@ -275,27 +343,29 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
     e.target.value = '';
   };
 
-  const handleImageScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageScan = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !canvasRef.current) return;
+    setErrorMsg(null);
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
-      const canvas = canvasRef.current!;
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(img, 0, 0);
-        const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const found = jsQR(data.data, data.width, data.height);
-        if (found?.data) {
-          void verifyCode(found.data, false);
+    img.onload = async () => {
+      try {
+        const hit = await decodeQrFromImage(img, canvasRef.current!);
+        if (hit) {
+          void verifyCode(hit, false);
         } else {
-          setErrorMsg('Aucun QR code détecté sur cette image.');
+          setErrorMsg(
+            'Aucun QR code détecté sur cette image. Cadrez plus près le carré blanc du QR code (à droite du ticket) puis réessayez.'
+          );
         }
+      } finally {
+        URL.revokeObjectURL(url);
       }
+    };
+    img.onerror = () => {
       URL.revokeObjectURL(url);
+      setErrorMsg('Impossible de lire cette image.');
     };
     img.src = url;
     e.target.value = '';
@@ -347,6 +417,32 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
           </span>
         </div>
 
+        {savedEvents.length > 1 && (
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-stone-400">
+              Événement actif
+            </label>
+            <select
+              value={manifest?.eventId || ''}
+              onChange={(e) => {
+                const found = savedEvents.find((m) => m.eventId === e.target.value);
+                if (found) {
+                  saveManifestToLocalScanner(found);
+                  setManifest(found);
+                  setErrorMsg(null);
+                }
+              }}
+              className="min-h-[40px] w-full rounded-lg border border-white/20 bg-[#17151D] px-3 text-xs font-semibold text-white"
+            >
+              {savedEvents.map((ev) => (
+                <option key={ev.eventId} value={ev.eventId}>
+                  {ev.eventName} · {ev.eventId} ({ev.tickets.length} billets)
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {!manifest ? (
           <div className="space-y-4 rounded-2xl border border-white/15 bg-[#17151D] p-6 text-center">
             <h1 className="font-serif text-2xl font-bold text-[#F2CE7A]">
@@ -373,7 +469,7 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
                 {manifest.eventName}
               </h1>
               <p className="text-xs text-stone-400">
-                {[manifest.eventDate, manifest.eventVenue, `${totalCount} billets`]
+                {[manifest.eventDate, manifest.eventVenue, `${totalCount} billets`, `ID ${manifest.eventId}`]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
@@ -404,13 +500,14 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
               <video
                 ref={videoRef}
                 playsInline
+                autoPlay
                 muted
                 className="h-full w-full object-cover"
               />
               <div className="pointer-events-none absolute h-[64%] w-[64%] rounded-xl border-2 border-[#F2CE7A]" />
               {!cameraOn && (
                 <div className="absolute px-6 text-center text-xs text-stone-300">
-                  Appuyez sur « Démarrer la caméra » pour scanner les QR codes des tickets.
+                  Appuyez sur « Démarrer la caméra » ou « Prendre en photo le QR ».
                 </div>
               )}
             </div>
@@ -444,6 +541,18 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
               </button>
             </div>
 
+            <label className="flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#D9A441]/60 bg-[#D9A441]/15 px-4 text-xs font-bold text-[#F2CE7A] hover:bg-[#D9A441]/25">
+              <Camera className="h-4 w-4" />
+              Prendre en photo le QR (caméra native)
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={handleImageScan}
+              />
+            </label>
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -471,12 +580,12 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <label className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-white/20 bg-[#17151D] text-xs font-bold hover:bg-white/10">
                 <Upload className="h-3.5 w-3.5" />
-                Scanner une photo
+                Choisir une image
                 <input
                   type="file"
                   accept="image/*"
                   className="hidden"
-                  onChange={(e) => void handleImageScan(e)}
+                  onChange={handleImageScan}
                 />
               </label>
               <button
@@ -498,7 +607,7 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
 
             <div className="grid grid-cols-2 gap-2">
               <label className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 text-[11px] font-semibold">
-                Changer événement
+                Importer manifeste
                 <input
                   type="file"
                   accept=".json"
@@ -569,7 +678,7 @@ export const OfflineScannerView: React.FC<OfflineScannerViewProps> = ({
           )}
           <h2 className="mt-4 text-4xl font-black tracking-wide">{verdict.title}</h2>
           <p className="mt-2 text-xl font-bold">{verdict.main}</p>
-          <p className="mt-1 text-sm opacity-90">{verdict.sub}</p>
+          <p className="mt-1 max-w-sm text-sm opacity-90">{verdict.sub}</p>
           <button
             type="button"
             onClick={() => setVerdict(null)}
