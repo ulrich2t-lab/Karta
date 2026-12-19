@@ -1,447 +1,361 @@
 import React, { useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  Crown,
-  Layers,
-  Printer,
-  Sparkles,
-  Wand2,
-} from 'lucide-react';
-import type { OccasionType, TemplateItem } from '../types/fetecarte.ts';
-import { OCCASION_META } from '../data/formats.ts';
-import { STUDIO_AMBIANCES } from '../data/compositions.ts';
+import { ArrowRight, Check, Palette, Printer, Sparkles, Wand2 } from 'lucide-react';
+import type { MeasureUnit, OccasionType, TemplateItem, UiLanguage } from '../types/karta.ts';
+import { t } from '../data/i18n.ts';
+import { OCCASION_META, formatDimensionLabel, FORMAT_SPECS } from '../data/formats.ts';
+import { getPaletteById } from '../data/palettes.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
-import craftGoldFoilImg from '../assets/images/craft_gold_foil_print_1797582840117.jpg';
 
 interface HomeViewProps {
+  lang: UiLanguage;
+  unit: MeasureUnit;
   templates: TemplateItem[];
   onOpenCatalog: (occasion?: OccasionType) => void;
   onOpenStudio: (occasion?: OccasionType) => void;
   onOpenPricing: () => void;
+  onUseTemplate: (tpl: TemplateItem) => void;
 }
 
-const DEMO_CARDS: Array<{
-  id: string;
-  label: string;
-  occasion: OccasionType;
-  names: string;
-  title: string;
-  date: string;
-  venue: string;
-  ambianceIdx: number;
-}> = [
-  {
-    id: 'demo_mariage',
-    label: 'Mariage Royal',
-    occasion: 'mariage',
-    names: 'Aïchatou & Ibrahim',
-    title: 'Cérémonie d’Union & Dîner',
-    date: 'Samedi 14 Nov 2026 · 16h30',
-    venue: 'Palais des Congrès, Niamey',
-    ambianceIdx: 0,
-  },
-  {
-    id: 'demo_tabaski',
-    label: 'Tabaski',
-    occasion: 'tabaski',
-    names: 'Famille Maïga',
-    title: 'Grand Déjeuner de l’Aïd',
-    date: 'Jour de Tabaski · 13h30',
-    venue: 'Quartier Plateau, Niamey',
-    ambianceIdx: 1,
-  },
-  {
-    id: 'demo_concert',
-    label: 'Concert Live',
-    occasion: 'concert',
-    names: 'Nuit du Sahel',
-    title: 'Concert Acoustique & Étoiles',
-    date: 'Sam 21 Nov 2026 · 20h30',
-    venue: 'Palais du 29 Juillet, Niamey',
-    ambianceIdx: 2,
-  },
-  {
-    id: 'demo_gala',
-    label: 'Gala de Prestige',
-    occasion: 'gala',
-    names: 'Lauréats du Niger',
-    title: 'Dîner de Gala Annuel',
-    date: '12 Déc 2026 · 19h30',
-    venue: 'Hôtel Radisson Blu, Niamey',
-    ambianceIdx: 0,
-  },
+const DEMO_PALETTE_IDS = [
+  'saphir_imperial',
+  'emeraude_or',
+  'bordeaux_or',
+  'noir_or_studio',
+  'rose_poudre',
+  'terracotta_soleil',
+  'lagon_turquoise',
+  'or_imperial',
 ];
 
 export const HomeView: React.FC<HomeViewProps> = ({
+  lang,
+  unit,
   templates,
   onOpenCatalog,
   onOpenStudio,
   onOpenPricing,
+  onUseTemplate,
 }) => {
-  const [activeDemoIdx, setActiveDemoIdx] = useState(0);
-  const demo = DEMO_CARDS[activeDemoIdx];
-  const ambiance = STUDIO_AMBIANCES[demo.ambianceIdx];
-  const demoPalette = ambiance.palettes[activeDemoIdx % ambiance.palettes.length];
-
-  const featuredTemplates = templates.slice(0, 3);
+  const copy = t(lang);
+  const [demoPaletteId, setDemoPaletteId] = useState(DEMO_PALETTE_IDS[0]);
+  const demoPalette = getPaletteById(demoPaletteId);
+  const featured = templates.slice(0, 4);
 
   return (
-    <div className="space-y-14 pb-12">
-      {/* HERO EDITORIAL + LIVE STUDIO DEMO */}
-      <section className="relative overflow-hidden rounded-3xl bg-[#1F1863] text-[#FAF9F6] px-5 py-9 sm:px-10 sm:py-12 shadow-xl">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl"
-        />
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-7 space-y-5">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-amber-300">
-              Atelier numérique & Papeterie d’exception · Niger
-            </p>
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08]">
-              Des invitations et tickets dignes d’une grande maison, en quelques secondes.
+    <div className="space-y-14 pb-16">
+      {/* Hero with Live Interactive Palette Switcher */}
+      <section className="overflow-hidden rounded-2xl bg-[#16204A] bg-studio-stage px-5 py-10 text-[#FAF6EE] sm:px-10 sm:py-14">
+        <div className="grid items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="space-y-6">
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#E6BE68]">
+              {copy.heroEyebrow}
+            </div>
+            <h1 className="font-serif text-3xl font-bold leading-[1.08] tracking-tight sm:text-5xl">
+              {copy.heroTitle}
             </h1>
-            <p className="text-base sm:text-lg text-indigo-100/90 max-w-xl leading-relaxed">
-              Mariages, baptêmes, Tabaski, galas ou concerts : modifiez librement un modèle gratuit ou confiez vos informations à{' '}
-              <strong className="text-amber-300">FêteCarte Studio</strong> pour un rendu automatique prêt à imprimer et à partager sur WhatsApp.
+            <p className="max-w-xl text-sm leading-relaxed text-stone-300 sm:text-base">
+              {copy.heroSub}
             </p>
-
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <div className="flex flex-wrap gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => onOpenStudio()}
-                className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-amber-500 px-6 py-3.5 text-sm font-bold text-stone-950 hover:bg-amber-400 transition-colors min-h-[48px]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#D9A441] px-5 text-sm font-bold text-[#16204A] transition hover:bg-[#E7B75A]"
               >
-                <Sparkles className="w-4 h-4" />
-                Lancer FêteCarte Studio (Pro)
+                <Sparkles className="h-4 w-4" />
+                {copy.ctaLaunchStudio}
               </button>
               <button
                 type="button"
                 onClick={() => onOpenCatalog()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white hover:bg-white/20 transition-colors min-h-[48px]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg border border-white/25 bg-white/5 px-5 text-sm font-semibold text-white transition hover:bg-white/10"
               >
-                Modèles gratuits (Standard)
-                <ArrowRight className="w-4 h-4" />
+                {copy.ctaBrowseFree}
+                <ArrowRight className="h-4 w-4" />
               </button>
             </div>
-
-            <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/15 max-w-lg text-xs">
-              <div>
-                <p className="font-mono text-lg font-bold text-amber-300 tabular-nums">300 DPI</p>
-                <p className="text-indigo-200">Prêt imprimeur · Fond perdu 3 mm</p>
-              </div>
-              <div>
-                <p className="font-mono text-lg font-bold text-amber-300 tabular-nums">200+</p>
-                <p className="text-indigo-200">Invités personnalisés en 1 clic</p>
-              </div>
-              <div>
-                <p className="font-mono text-lg font-bold text-amber-300 tabular-nums">9:16</p>
-                <p className="text-indigo-200">Invitation animée & WhatsApp</p>
-              </div>
-            </div>
+            <p className="text-xs text-stone-400">{copy.noPrintOrderNote}</p>
           </div>
 
-          {/* DÉMONSTRATION VISUELLE INTERACTIVE DU STUDIO */}
-          <div className="lg:col-span-5 space-y-3">
-            <div className="flex flex-wrap gap-1.5 justify-center lg:justify-start">
-              {DEMO_CARDS.map((item, idx) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveDemoIdx(idx)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[36px] ${
-                    activeDemoIdx === idx
-                      ? 'bg-amber-400 text-stone-950'
-                      : 'bg-white/10 text-indigo-100 hover:bg-white/20'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+          <div className="mx-auto w-full max-w-[300px] space-y-4">
+            <DesignPreviewCard
+              title="Claire & Karim"
+              palette={demoPalette}
+              widthCm={14.8}
+              heightCm={21}
+              type="invitation"
+              language={lang}
+              metallicFoil={demoPalette.metallicFoil}
+              elements={[
+                {
+                  id: 'h1',
+                  kind: 'text',
+                  label: 'Eyebrow',
+                  role: 'accent',
+                  text: lang === 'ar' ? 'دعوة زفاف' : lang === 'en' ? 'Official Invitation' : 'Invitation officielle',
+                  xPct: 10,
+                  yPct: 18,
+                  widthPct: 80,
+                  fontSizePt: 9,
+                  fontFamily: lang === 'ar' ? 'Noto Sans Arabic' : 'Plus Jakarta Sans',
+                  color: demoPalette.accent,
+                  align: 'center',
+                  fontWeight: '600',
+                  uppercase: lang !== 'ar',
+                  letterSpacingEm: lang === 'ar' ? 0 : 0.16,
+                },
+                {
+                  id: 'h2',
+                  kind: 'text',
+                  label: 'Names',
+                  role: 'title',
+                  text: lang === 'ar' ? 'ليلى وكريم' : 'Claire & Karim',
+                  xPct: 8,
+                  yPct: 34,
+                  widthPct: 84,
+                  fontSizePt: 26,
+                  fontFamily: lang === 'ar' ? 'Amiri' : 'Playfair Display',
+                  color: demoPalette.textPrimary,
+                  align: 'center',
+                  fontWeight: '700',
+                },
+                {
+                  id: 'h3',
+                  kind: 'text',
+                  label: 'Message',
+                  role: 'body',
+                  text:
+                    lang === 'ar'
+                      ? 'يسعدنا دعوتكم لمشاركتنا هذه الأمسية السعيدة.'
+                      : lang === 'en'
+                        ? 'Join us for an evening of joy, music, and celebration.'
+                        : 'Nous avons la joie de vous convier à notre célébration.',
+                  xPct: 12,
+                  yPct: 55,
+                  widthPct: 76,
+                  fontSizePt: 10.5,
+                  fontFamily: lang === 'ar' ? 'Noto Sans Arabic' : 'Plus Jakarta Sans',
+                  color: demoPalette.textSecondary,
+                  align: 'center',
+                  fontWeight: '400',
+                },
+                {
+                  id: 'h4',
+                  kind: 'text',
+                  label: 'Date',
+                  role: 'date',
+                  text: '24 · 08 · 2026 · 19:00',
+                  xPct: 10,
+                  yPct: 75,
+                  widthPct: 80,
+                  fontSizePt: 11,
+                  fontFamily: 'Plus Jakarta Sans',
+                  color: demoPalette.accent,
+                  align: 'center',
+                  fontWeight: '700',
+                },
+              ]}
+            />
 
-            <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm border border-white/15">
-              <div className="flex items-center justify-between text-[11px] text-indigo-100 mb-3">
-                <span className="font-semibold">Aperçu FêteCarte Studio · {ambiance.name}</span>
-                <span className="font-mono text-amber-300">Auto-composé</span>
+            {/* Live palette switcher */}
+            <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-3">
+              <div className="flex items-center justify-between text-[11px] font-medium text-stone-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <Palette className="h-3.5 w-3.5 text-[#E6BE68]" />
+                  Essayez une palette
+                </span>
+                <span className="text-[#E6BE68]">{demoPalette.name}</span>
               </div>
-              <DesignPreviewCard
-                title={demo.title}
-                type="invitation"
-                formatKey="a5"
-                widthCm={14.8}
-                heightCm={21}
-                palette={demoPalette}
-                goldFoil
-                maxWidthPx={260}
-                elements={[
-                  {
-                    id: 'd_k',
-                    kind: 'text',
-                    label: 'En-tête',
-                    text: `INVITATION · ${demo.label.toUpperCase()}`,
-                    xPct: 10,
-                    yPct: 14,
-                    widthPct: 80,
-                    fontSizePt: 9,
-                    fontFamily: 'Plus Jakarta Sans',
-                    color: demoPalette.accent,
-                    align: 'center',
-                    fontWeight: '700',
-                    letterSpacingEm: 0.18,
-                  },
-                  {
-                    id: 'd_n',
-                    kind: 'text',
-                    label: 'Noms',
-                    text: demo.names,
-                    xPct: 10,
-                    yPct: 28,
-                    widthPct: 80,
-                    fontSizePt: 24,
-                    fontFamily: ambiance.titleFont,
-                    color: demoPalette.textPrimary,
-                    align: 'center',
-                    fontWeight: '700',
-                  },
-                  {
-                    id: 'd_t',
-                    kind: 'text',
-                    label: 'Titre',
-                    text: demo.title,
-                    xPct: 12,
-                    yPct: 48,
-                    widthPct: 76,
-                    fontSizePt: 11,
-                    fontFamily: 'Plus Jakarta Sans',
-                    color: demoPalette.textSecondary,
-                    align: 'center',
-                    fontWeight: '600',
-                  },
-                  {
-                    id: 'd_d',
-                    kind: 'text',
-                    label: 'Date',
-                    text: demo.date,
-                    xPct: 12,
-                    yPct: 68,
-                    widthPct: 76,
-                    fontSizePt: 11,
-                    fontFamily: 'Bricolage Grotesque',
-                    color: demoPalette.textPrimary,
-                    align: 'center',
-                    fontWeight: '700',
-                  },
-                  {
-                    id: 'd_v',
-                    kind: 'text',
-                    label: 'Lieu',
-                    text: demo.venue,
-                    xPct: 12,
-                    yPct: 79,
-                    widthPct: 76,
-                    fontSizePt: 10,
-                    fontFamily: 'Plus Jakarta Sans',
-                    color: demoPalette.accent,
-                    align: 'center',
-                    fontWeight: '600',
-                  },
-                ]}
-              />
+              <div className="flex flex-wrap justify-between gap-1.5">
+                {DEMO_PALETTE_IDS.map((id) => {
+                  const p = getPaletteById(id);
+                  const active = id === demoPaletteId;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setDemoPaletteId(id)}
+                      aria-label={p.name}
+                      title={p.name}
+                      className={`h-7 w-7 overflow-hidden rounded-full border-2 transition ${
+                        active ? 'scale-110 border-[#E6BE68]' : 'border-white/25 hover:scale-105'
+                      }`}
+                      style={{
+                        background: `linear-gradient(135deg, ${p.background} 52%, ${p.accent} 52%)`,
+                      }}
+                    />
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* CATÉGORIES D'OCCASIONS */}
+      {/* Occasions Grid */}
       <section className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B45309]">
-              Tous vos grands moments
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-              9 univers festifs & culturels
+            <h2 className="font-serif text-2xl font-bold text-[#16204A] sm:text-3xl">
+              {copy.occasionsTitle}
             </h2>
+            <p className="mt-1 text-sm text-stone-600">{copy.colorsShowcaseSub}</p>
           </div>
           <button
             type="button"
             onClick={() => onOpenCatalog()}
-            className="text-sm font-semibold text-[#1F1863] hover:underline inline-flex items-center gap-1 self-start sm:self-auto"
+            className="text-sm font-semibold text-[#16204A] underline underline-offset-4"
           >
-            Voir tout le catalogue <ArrowRight className="w-4 h-4" />
+            {copy.ctaBrowseFree}
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {OCCASION_META.map((cat) => (
-            <div
-              key={cat.id}
-              className="group rounded-2xl border border-stone-200 bg-white p-5 hover:border-[#1F1863]/40 hover:shadow-md transition-all flex flex-col justify-between gap-4"
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {OCCASION_META.map((occ) => (
+            <button
+              key={occ.id}
+              type="button"
+              onClick={() => onOpenStudio(occ.id)}
+              className="flex flex-col items-start rounded-xl border border-stone-200 bg-white p-4 text-left transition hover:border-amber-500 hover:shadow-sm"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-lg font-bold text-stone-900">
-                    {cat.label}
-                  </h3>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B45309]">
-                    {cat.defaultType === 'ticket' ? 'Ticket & Affiche' : 'Invitation'}
-                  </span>
-                </div>
-                <p className="text-sm text-stone-600 mt-1">{cat.tagline}</p>
-              </div>
-              <div className="flex items-center gap-2 pt-2 border-t border-stone-100">
-                <button
-                  type="button"
-                  onClick={() => onOpenCatalog(cat.id)}
-                  className="flex-1 rounded-lg border border-stone-200 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 min-h-[40px]"
-                >
-                  Modèles gratuits
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenStudio(cat.id)}
-                  className="flex-1 rounded-lg bg-[#1F1863] py-2 text-xs font-semibold text-white hover:bg-[#17124A] min-h-[40px]"
-                >
-                  Créer au Studio
-                </button>
-              </div>
-            </div>
+              <span className="font-serif text-base font-bold text-[#16204A]">
+                {occ.label[lang]}
+              </span>
+              <span className="mt-1 text-xs leading-snug text-stone-500">
+                {occ.tagline[lang]}
+              </span>
+            </button>
           ))}
         </div>
       </section>
 
-      {/* APERÇU DES DEUX OFFRES : STANDARD VS PRO */}
-      <section className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B45309]">
-              Deux façons de créer
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-              Liberté gratuite ou magie automatisée
-            </h2>
+      {/* Two Distinct Offers */}
+      <section className="grid gap-5 md:grid-cols-2">
+        <div className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
+          <div className="space-y-4">
+            <div className="text-xs font-bold uppercase tracking-wider text-stone-500">
+              {copy.standardLabel}
+            </div>
+            <h3 className="font-serif text-2xl font-bold text-[#16204A]">
+              Personnalisez librement un modèle prêt
+            </h3>
+            <ul className="space-y-2 text-sm text-stone-700">
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <span>16+ modèles (invitations, tickets décoratifs, remerciements)</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <span>24+ palettes prêtes, sélecteur libre, photo & logo</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <span>Export PNG / JPG avec discret filigrane « Karta Services »</span>
+              </li>
+            </ul>
           </div>
           <button
             type="button"
-            onClick={onOpenPricing}
-            className="text-sm font-semibold text-[#1F1863] hover:underline inline-flex items-center gap-1 self-start sm:self-auto"
+            onClick={() => onOpenCatalog()}
+            className="mt-6 min-h-[46px] rounded-lg border border-[#16204A] bg-white px-4 text-sm font-bold text-[#16204A] hover:bg-stone-50"
           >
-            Comparer Standard et Pro <ArrowRight className="w-4 h-4" />
+            {copy.ctaBrowseFree}
           </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 text-stone-800">
-                <Layers className="w-5 h-5 text-[#1F1863]" />
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                  Offre Standard
-                </span>
-              </div>
-              <h3 className="font-display text-2xl font-bold text-stone-900 mt-2">
-                Gratuite · Éditeur libre
-              </h3>
-              <p className="text-sm text-stone-600 mt-2 leading-relaxed">
-                Choisissez parmi nos modèles gratuits, personnalisez chaque texte, police, couleur ou photo à la main, puis partagez sur WhatsApp.
-              </p>
-              <ul className="mt-5 space-y-2.5 text-sm text-stone-700">
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>16 modèles prêts (mariage, baptême, Tabaski, tickets…)</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Déplacement, tailles, polices et palettes libres</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Export PNG / JPG avec petit filigrane « FêteCarte »</span>
-                </li>
-              </ul>
+        <div className="flex flex-col justify-between rounded-2xl bg-[#16204A] bg-studio-stage p-6 text-[#FAF6EE] sm:p-8">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#E6BE68]">
+              <Wand2 className="h-3.5 w-3.5" />
+              {copy.proLabel}
             </div>
-            <button
-              type="button"
-              onClick={() => onOpenCatalog()}
-              className="mt-7 w-full rounded-xl border border-[#1F1863] py-3 text-sm font-bold text-[#1F1863] hover:bg-indigo-50 transition-colors min-h-[44px]"
-            >
-              Ouvrir le catalogue gratuit
-            </button>
+            <h3 className="font-serif text-2xl font-bold">
+              Zéro modèle, zéro retouche : le Studio compose tout
+            </h3>
+            <ul className="space-y-2 text-sm text-stone-300">
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
+                <span>4 à 6 propositions automatiques + 66 palettes & 6 dorures</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
+                <span>Pack ZIP, enveloppe animée 9:16 & série 200+ invités par groupe</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
+                <span>PDF Imprimeur 300 DPI + impression maison A4 / US Letter</span>
+              </li>
+            </ul>
           </div>
-
-          <div className="rounded-2xl bg-gradient-to-br from-[#1F1863] to-[#31258F] text-white p-6 sm:p-8 flex flex-col justify-between shadow-lg">
-            <div>
-              <div className="flex items-center gap-2 text-amber-300">
-                <Crown className="w-5 h-5" />
-                <span className="text-xs font-bold uppercase tracking-wider">
-                  Offre Pro · FêteCarte Studio
-                </span>
-              </div>
-              <h3 className="font-display text-2xl font-bold mt-2">
-                Zéro retouche : l’atelier fait tout pour vous
-              </h3>
-              <p className="text-sm text-indigo-100 mt-2 leading-relaxed">
-                Donnez vos informations en 4 étapes : le Studio rédige vos textes, compose 5 propositions exclusives, vérifie la qualité d’impression et prépare tout votre pack.
-              </p>
-              <ul className="mt-5 space-y-2.5 text-sm text-indigo-50">
-                <li className="flex items-start gap-2">
-                  <Wand2 className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                  <span>Pack complet ZIP (A5/A6, Carré, Statut 9:16, Remerciement, Ticket numéroté)</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Wand2 className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                  <span>Invitation animée (enveloppe + dorure) & export vidéo 9:16</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Printer className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                  <span>Série 200+ invités (Excel/CSV → PDF imprimeur + Certificat 300 DPI)</span>
-                </li>
-              </ul>
-            </div>
+          <div className="mt-6 flex flex-wrap gap-3">
             <button
               type="button"
               onClick={() => onOpenStudio()}
-              className="mt-7 w-full rounded-xl bg-amber-500 py-3 text-sm font-bold text-stone-950 hover:bg-amber-400 transition-colors min-h-[44px]"
+              className="min-h-[46px] flex-1 rounded-lg bg-[#D9A441] px-4 text-sm font-bold text-[#16204A] hover:bg-[#E7B75A]"
             >
-              Essayer FêteCarte Studio maintenant
+              {copy.ctaLaunchStudio}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenPricing}
+              className="min-h-[46px] rounded-lg border border-white/25 px-4 text-sm font-semibold text-white hover:bg-white/10"
+            >
+              {copy.navPricing}
             </button>
           </div>
         </div>
       </section>
 
-      {/* APERÇU FINITION IMPRESSION & MODÈLES */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center rounded-3xl border border-stone-200 bg-white p-6 sm:p-8">
-        <div className="lg:col-span-5">
-          <img
-            src={craftGoldFoilImg}
-            alt="Carton imprimé avec finition dorure chaude"
-            className="w-full h-64 object-cover rounded-2xl shadow-md"
-          />
-        </div>
-        <div className="lg:col-span-7 space-y-4">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B45309]">
-            Qualité Imprimeur & Finitions
-          </p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
-            Du téléphone jusqu’au papier cartonné avec dorure
-          </h2>
-          <p className="text-sm sm:text-base text-stone-600 leading-relaxed">
-            Chaque création Pro intègre un fond perdu de 3 mm, des traits de coupe précis et un certificat de conformité 300 DPI. Vous pouvez exporter votre PDF imprimeur ou commander l’impression directement sur papier mat, brillant, texturé ou carton épais.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-1">
-            {featuredTemplates.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => onOpenCatalog(tpl.occasion)}
-                className="rounded-lg border border-stone-200 bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-stone-800 hover:border-[#1F1863]"
-              >
-                {tpl.title}
-              </button>
-            ))}
+      {/* Featured Templates */}
+      <section className="space-y-5">
+        <div className="flex items-center justify-between">
+          <h2 className="font-serif text-2xl font-bold text-[#16204A]">Modèles populaires</h2>
+          <div className="inline-flex items-center gap-1.5 text-xs text-stone-500">
+            <Printer className="h-3.5 w-3.5" />
+            Prêt à imprimer chez vous ({unit.toUpperCase()})
           </div>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {featured.map((tpl) => {
+            const spec = FORMAT_SPECS[tpl.formatKey];
+            return (
+              <div
+                key={tpl.id}
+                className="flex flex-col rounded-xl border border-stone-200 bg-white p-3"
+              >
+                <div className="flex min-h-[210px] items-center justify-center rounded-lg bg-stone-50 p-3">
+                  <div className={tpl.type === 'ticket' ? 'w-full' : 'w-[76%]'}>
+                    <DesignPreviewCard
+                      title={tpl.title}
+                      palette={tpl.palette}
+                      elements={tpl.elements}
+                      widthCm={spec.widthCm}
+                      heightCm={spec.heightCm}
+                      type={tpl.type}
+                      language={tpl.language}
+                      compact
+                      watermark
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-1 flex-col justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold text-[#16204A]">{tpl.title}</div>
+                    <div className="text-xs text-stone-500 tabular-nums">
+                      {spec.label[lang]} · {formatDimensionLabel(spec.widthCm, spec.heightCm, unit)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onUseTemplate(tpl)}
+                    className="min-h-[40px] w-full rounded-lg bg-[#16204A] text-xs font-semibold text-white hover:bg-[#21306B]"
+                  >
+                    Personnaliser
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

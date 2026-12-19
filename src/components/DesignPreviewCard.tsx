@@ -1,364 +1,328 @@
 import React from 'react';
-import type {
-  DesignElement,
-  DesignPalette,
-  FormatKey,
-  PaperFinish,
-} from '../types/fetecarte.ts';
+import type { DesignElement, DesignPalette, MetallicFoilId, PaperFinish } from '../types/karta.ts';
 import { buildPhotoFilterCss } from '../utils/canvasRenderer.ts';
+import { buildBackgroundCss, buildMetallicGradientCss } from '../utils/colorUtils.ts';
 
 interface DesignPreviewCardProps {
   title: string;
-  type: 'invitation' | 'ticket' | 'remerciement';
-  formatKey: FormatKey;
-  widthCm: number;
-  heightCm: number;
   palette: DesignPalette;
   elements: DesignElement[];
-  language?: 'fr' | 'en' | 'ar' | 'bilingue';
+  widthCm: number;
+  heightCm: number;
+  type: 'invitation' | 'ticket' | 'remerciement';
+  language?: string;
   side?: 'recto' | 'verso';
   backSubtitle?: string;
   backMessage?: string;
   eventNames?: string;
+  eventDate?: string;
+  eventTime?: string;
+  eventVenue?: string;
   paperFinish?: PaperFinish;
   goldFoil?: boolean;
+  metallicFoil?: MetallicFoilId;
   watermark?: boolean;
-  interactive?: boolean;
+  cmykPreview?: boolean;
+  ecoBwPreview?: boolean;
   selectedElementId?: string | null;
   onSelectElement?: (id: string) => void;
-  onMoveElement?: (id: string, xPct: number, yPct: number) => void;
+  onPointerDownElement?: (e: React.PointerEvent, id: string) => void;
+  compact?: boolean;
   className?: string;
-  maxWidthPx?: number;
 }
 
 export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
   title,
-  type,
-  formatKey,
-  widthCm,
-  heightCm,
   palette,
   elements,
+  widthCm,
+  heightCm,
+  type,
   language = 'fr',
   side = 'recto',
   backSubtitle,
   backMessage,
   eventNames,
+  eventDate,
+  eventTime,
+  eventVenue,
   paperFinish = 'mat',
   goldFoil = false,
+  metallicFoil,
   watermark = false,
-  interactive = false,
+  cmykPreview = false,
+  ecoBwPreview = false,
   selectedElementId,
   onSelectElement,
-  onMoveElement,
+  onPointerDownElement,
+  compact = false,
   className = '',
-  maxWidthPx = 420,
 }) => {
-  const containerRef = React.useRef<HTMLDivElement | null>(null);
-  const [draggingId, setDraggingId] = React.useState<string | null>(null);
-  const dragStartRef = React.useRef<{
-    clientX: number;
-    clientY: number;
-    origX: number;
-    origY: number;
-  } | null>(null);
+  const aspectRatio = `${widthCm} / ${heightCm}`;
+  const isTicket = type === 'ticket' || widthCm / heightCm > 2;
+  const activeFoil: MetallicFoilId =
+    metallicFoil || palette.metallicFoil || (goldFoil ? 'gold' : 'none');
+  const foilCss = buildMetallicGradientCss(activeFoil);
+  const borderColor = palette.borderColor || palette.accent;
+  const ornamentColor = palette.ornamentColor || palette.accent;
+  const stubColor = palette.stubColor || palette.accent;
+  const bgCss = buildBackgroundCss(palette);
 
-  const isTicket =
-    type === 'ticket' ||
-    formatKey === 'ticket_souche' ||
-    formatKey === 'ticket_compact';
-
-  const aspect = widthCm / (heightCm || 1);
-  const scaleFactor = widthCm > 16 ? 0.88 : 1;
-
-  const handlePointerDown = (
-    e: React.PointerEvent<HTMLDivElement>,
-    el: DesignElement
-  ) => {
-    if (!interactive) return;
-    e.stopPropagation();
-    onSelectElement?.(el.id);
-    setDraggingId(el.id);
-    dragStartRef.current = {
-      clientX: e.clientX,
-      clientY: e.clientY,
-      origX: el.xPct,
-      origY: el.yPct,
-    };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!interactive || !draggingId || !dragStartRef.current || !containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const dxPct = ((e.clientX - dragStartRef.current.clientX) / rect.width) * 100;
-    const dyPct = ((e.clientY - dragStartRef.current.clientY) / rect.height) * 100;
-    const nextX = Math.max(4, Math.min(88, dragStartRef.current.origX + dxPct));
-    const nextY = Math.max(4, Math.min(88, dragStartRef.current.origY + dyPct));
-    onMoveElement?.(draggingId, Math.round(nextX * 10) / 10, Math.round(nextY * 10) / 10);
-  };
-
-  const handlePointerUp = () => {
-    setDraggingId(null);
-    dragStartRef.current = null;
-  };
-
-  const getFrameClipClass = (frame?: string) => {
-    if (frame === 'circle') return 'rounded-full aspect-square object-cover';
-    if (frame === 'arch') return 'rounded-t-full rounded-b-lg object-cover';
-    if (frame === 'rounded') return 'rounded-xl object-cover';
-    return 'rounded-sm object-cover';
-  };
+  const previewFilterClass = ecoBwPreview
+    ? 'eco-bw-preview'
+    : cmykPreview
+      ? 'cmyk-preview'
+      : '';
 
   return (
     <div
-      ref={containerRef}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerLeave={handlePointerUp}
-      style={{
-        aspectRatio: `${aspect}`,
-        maxWidth: `${maxWidthPx}px`,
-        backgroundColor: palette.background,
-      }}
-      className={`relative w-full mx-auto overflow-hidden select-none rounded-lg shadow-[0_18px_45px_-14px_rgba(28,25,23,0.28)] ${
+      className={`relative overflow-hidden select-none rounded-lg transition-all duration-300 ${
         paperFinish === 'brillant'
-          ? 'ring-1 ring-white/50'
-          : paperFinish === 'carton_epais'
-            ? 'ring-2 ring-stone-900/10'
-            : ''
-      } ${className}`}
+          ? 'shadow-[0_18px_38px_-12px_rgba(15,14,18,0.28)]'
+          : 'shadow-[0_14px_30px_-10px_rgba(15,14,18,0.22)]'
+      } ${previewFilterClass} ${className}`}
+      style={{
+        aspectRatio,
+        background: bgCss,
+      }}
     >
-      {/* Texture papier subtil (mat / texturé) */}
-      {(paperFinish === 'texture' || paperFinish === 'carton_epais') && (
+      {/* Subtle metallic sheen overlay */}
+      {foilCss && (
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
+          className="pointer-events-none absolute inset-0 opacity-15 mix-blend-screen"
+          style={{ background: foilCss }}
+        />
+      )}
+
+      {/* Gloss finish highlight */}
+      {paperFinish === 'brillant' && (
+        <div
+          className="pointer-events-none absolute inset-0 opacity-20"
           style={{
-            backgroundImage:
-              'radial-gradient(rgba(0,0,0,0.45) 0.7px, transparent 0.7px)',
-            backgroundSize: '6px 6px',
+            background:
+              'linear-gradient(125deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0) 42%)',
           }}
         />
       )}
 
-      {/* Reflet papier brillant ou dorure simulée */}
-      {paperFinish === 'brillant' && (
+      {/* Textured paper micro-grain */}
+      {paperFinish === 'texture' && (
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/15 to-transparent"
-        />
-      )}
-      {goldFoil && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-20 bg-gradient-to-br from-amber-300/30 via-transparent to-amber-400/20"
+          className="pointer-events-none absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage: 'radial-gradient(#000 0.75px, transparent 0.75px)',
+            backgroundSize: '4px 4px',
+          }}
         />
       )}
 
-      {/* Ornements et bordures vectorielles */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 w-full h-full"
-      >
-        {palette.borderStyle === 'double-gold' && (
-          <>
-            <rect
-              x="4"
-              y="4"
-              width="92"
-              height="92"
-              fill="none"
-              stroke={palette.accent}
-              strokeWidth="0.65"
-              strokeOpacity="0.82"
-            />
-            <rect
-              x="5.8"
-              y="5.8"
-              width="88.4"
-              height="88.4"
-              fill="none"
-              stroke={palette.accent}
-              strokeWidth="0.3"
-              strokeOpacity="0.48"
-            />
-          </>
-        )}
-        {palette.borderStyle === 'geometric-sahel' && (
-          <>
-            <rect
-              x="4.5"
-              y="4.5"
-              width="91"
-              height="91"
-              fill="none"
-              stroke={palette.accent}
-              strokeWidth="0.6"
-              strokeOpacity="0.75"
-            />
-            <polygon points="4.5,2.2 6.8,4.5 4.5,6.8 2.2,4.5" fill={palette.accent} fillOpacity="0.85" />
-            <polygon points="95.5,2.2 97.8,4.5 95.5,6.8 93.2,4.5" fill={palette.accent} fillOpacity="0.85" />
-            <polygon points="4.5,93.2 6.8,95.5 4.5,97.8 2.2,95.5" fill={palette.accent} fillOpacity="0.85" />
-            <polygon points="95.5,93.2 97.8,95.5 95.5,97.8 93.2,95.5" fill={palette.accent} fillOpacity="0.85" />
-          </>
-        )}
-        {palette.borderStyle === 'festive-arch' && (
-          <path
-            d="M 5 95 L 5 26 Q 50 4 95 26 L 95 95 Z"
-            fill="none"
-            stroke={palette.accent}
-            strokeWidth="0.65"
-            strokeOpacity="0.75"
-          />
-        )}
-        {palette.borderStyle === 'minimal-hairline' && (
-          <rect
-            x="4.5"
-            y="4.5"
-            width="91"
-            height="91"
-            fill="none"
-            stroke={palette.accent}
-            strokeWidth="0.35"
-            strokeOpacity="0.35"
-          />
-        )}
-        {palette.motif === 'sahel-filigree' && (
-          <polygon
-            points="38,10 50,7.5 62,10 50,12.5"
-            fill={palette.accent}
-            fillOpacity="0.16"
-          />
-        )}
-        {palette.motif === 'botanical-arch' && (
-          <>
-            <circle cx="15" cy="14" r="6" fill={palette.accent} fillOpacity="0.12" />
-            <circle cx="85" cy="86" r="7" fill={palette.accent} fillOpacity="0.12" />
-          </>
-        )}
-      </svg>
-
-      {/* Souche perforée décorative pour tickets (aucun QR code) */}
-      {isTicket && side === 'recto' && (
+      {/* Borders & decorative motifs */}
+      {palette.borderStyle === 'double-gold' && (
         <>
           <div
-            aria-hidden="true"
-            style={{ borderColor: palette.accent }}
-            className="pointer-events-none absolute top-[6%] bottom-[6%] left-[72%] border-l-2 border-dashed opacity-55"
+            className="pointer-events-none absolute inset-[4.5%] border"
+            style={{ borderColor, opacity: 0.85 }}
           />
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-2 left-[72%] -translate-x-1/2 w-4 h-4 rounded-full bg-[#F3EFE6]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-2 left-[72%] -translate-x-1/2 w-4 h-4 rounded-full bg-[#F3EFE6]"
+            className="pointer-events-none absolute inset-[6.5%] border"
+            style={{ borderColor, opacity: 0.42 }}
           />
         </>
       )}
 
+      {palette.borderStyle === 'geometric-motif' && (
+        <>
+          <div
+            className="pointer-events-none absolute inset-[4.5%] border"
+            style={{ borderColor, opacity: 0.75 }}
+          />
+          {[
+            'top-[3.5%] left-[3.5%]',
+            'top-[3.5%] right-[3.5%]',
+            'bottom-[3.5%] left-[3.5%]',
+            'bottom-[3.5%] right-[3.5%]',
+          ].map((pos) => (
+            <div
+              key={pos}
+              className={`pointer-events-none absolute h-2.5 w-2.5 rotate-45 ${pos}`}
+              style={{ backgroundColor: ornamentColor }}
+            />
+          ))}
+        </>
+      )}
+
+      {palette.borderStyle === 'festive-arch' && (
+        <div
+          className="pointer-events-none absolute inset-[4.5%] rounded-t-[45%] border"
+          style={{ borderColor, opacity: 0.7 }}
+        />
+      )}
+
+      {palette.borderStyle === 'minimal-hairline' && (
+        <div
+          className="pointer-events-none absolute inset-[4.5%] border"
+          style={{ borderColor, opacity: 0.35 }}
+        />
+      )}
+
+      {/* Subtle motif accent */}
+      {(palette.motif === 'crest' || palette.motif === 'filigree') && !isTicket && (
+        <div
+          className="pointer-events-none absolute top-[7.5%] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 opacity-60"
+          style={{ backgroundColor: ornamentColor }}
+        />
+      )}
+
+      {(palette.motif === 'stage-spotlight' || palette.motif === 'festival-burst') && (
+        <div
+          className="pointer-events-none absolute inset-0 opacity-20"
+          style={{
+            background: `radial-gradient(circle at 50% 10%, ${ornamentColor}, transparent 62%)`,
+          }}
+        />
+      )}
+
+      {palette.motif === 'botanical-arch' && !isTicket && (
+        <>
+          <div
+            className="pointer-events-none absolute -top-4 -left-4 h-16 w-16 rounded-full opacity-20"
+            style={{ backgroundColor: ornamentColor }}
+          />
+          <div
+            className="pointer-events-none absolute -right-4 -bottom-4 h-20 w-20 rounded-full opacity-20"
+            style={{ backgroundColor: ornamentColor }}
+          />
+        </>
+      )}
+
+      {/* Ticket perforated stub (decorative only, no QR) */}
+      {isTicket && (
+        <>
+          <div
+            className="pointer-events-none absolute inset-y-0 right-0 w-[28%] opacity-15"
+            style={{ backgroundColor: stubColor }}
+          />
+          <div
+            className="pointer-events-none absolute inset-y-[6%] left-[72%] border-l border-dashed opacity-70"
+            style={{ borderColor }}
+          />
+          <div className="pointer-events-none absolute -top-2 left-[72%] h-4 w-4 -translate-x-1/2 rounded-full bg-neutral-100" />
+          <div className="pointer-events-none absolute -bottom-2 left-[72%] h-4 w-4 -translate-x-1/2 rounded-full bg-neutral-100" />
+        </>
+      )}
+
       {side === 'verso' ? (
-        <div className="relative z-10 h-full w-full flex flex-col items-center justify-center px-8 text-center">
-          <p
+        <div className="absolute inset-0 flex flex-col items-center justify-center px-[12%] text-center">
+          <div
+            className="text-[clamp(7px,1.8vw,10px)] font-bold tracking-[0.2em] uppercase"
             style={{ color: palette.accent }}
-            className="text-[10px] font-bold uppercase tracking-[0.22em]"
           >
-            {backSubtitle || 'INVITATION OFFICIELLE · FÊTECARTE'}
-          </p>
-          <h4
-            style={{
-              color: palette.textPrimary,
-              fontFamily: '"Playfair Display", Georgia, serif',
-            }}
-            className="mt-3 text-xl md:text-2xl font-bold"
+            {backSubtitle || 'INVITATION · KARTA SERVICES'}
+          </div>
+          <div
+            className="mt-2 font-serif text-[clamp(14px,3.6vw,24px)] font-bold leading-tight"
+            style={{ color: palette.textPrimary }}
           >
             {eventNames || title}
-          </h4>
-          <p
+          </div>
+          <div
+            className="mt-2 text-[clamp(8px,2vw,11px)] leading-relaxed opacity-85"
             style={{ color: palette.textSecondary }}
-            className="mt-3 max-w-xs text-xs leading-relaxed"
           >
             {backMessage ||
-              'Nous serons honorés de partager ce moment précieux avec vous.'}
-          </p>
-          <div
-            style={{ backgroundColor: palette.accent }}
-            className="mt-5 h-0.5 w-12 opacity-60"
-          />
+              [eventDate, eventTime, eventVenue].filter(Boolean).join(' · ') ||
+              'Avec toute notre considération.'}
+          </div>
         </div>
       ) : (
         elements.map((el) => {
-          const isSelected = interactive && selectedElementId === el.id;
-          if (el.kind === 'image' && el.imageUrl) {
+          const isSelected = selectedElementId === el.id;
+          const interactive = Boolean(onSelectElement || onPointerDownElement);
+          if (el.kind === 'image') {
+            if (!el.imageUrl) return null;
+            const frame = el.photoSettings?.frame ?? 'rounded';
+            const radiusClass =
+              frame === 'circle'
+                ? 'rounded-full aspect-square object-cover'
+                : frame === 'arch'
+                  ? 'rounded-t-full aspect-[4/4.6] object-cover'
+                  : frame === 'rounded' || frame === 'polaroid'
+                    ? 'rounded-md object-cover'
+                    : 'object-cover';
             return (
               <div
                 key={el.id}
-                onPointerDown={(e) => handlePointerDown(e, el)}
+                onClick={(e) => {
+                  if (onSelectElement) {
+                    e.stopPropagation();
+                    onSelectElement(el.id);
+                  }
+                }}
+                onPointerDown={(e) => onPointerDownElement?.(e, el.id)}
+                className={`absolute ${interactive ? 'cursor-move touch-none' : ''} ${
+                  isSelected ? 'ring-2 ring-amber-400 ring-offset-1' : ''
+                }`}
                 style={{
                   left: `${el.xPct}%`,
                   top: `${el.yPct}%`,
                   width: `${el.widthPct}%`,
                 }}
-                className={`absolute z-10 ${
-                  interactive ? 'cursor-move touch-none' : 'pointer-events-none'
-                } ${isSelected ? 'ring-2 ring-indigo-600 ring-offset-2' : ''}`}
               >
                 <img
                   src={el.imageUrl}
                   alt={el.label}
-                  draggable={false}
+                  className={`w-full ${radiusClass}`}
                   style={{
                     filter: buildPhotoFilterCss(el.photoSettings),
-                    borderColor:
+                    border:
                       el.photoSettings?.frameBorder !== false
-                        ? palette.accent
-                        : 'transparent',
+                        ? `1.5px solid ${borderColor}`
+                        : undefined,
                   }}
-                  className={`w-full border-2 ${getFrameClipClass(
-                    el.photoSettings?.frame
-                  )}`}
                 />
               </div>
             );
           }
 
-          if (el.kind !== 'text' || !el.text) return null;
-          const hasArabic = /[\u0600-\u06FF]/.test(el.text);
-          const fontPx = Math.max(
-            8,
-            Math.round(el.fontSizePt * 1.12 * scaleFactor)
-          );
+          const hasArabic = /[\u0600-\u06FF]/.test(el.text || '');
+          const isRtl = hasArabic || language === 'ar';
+          const fontScale = compact ? 0.52 : 0.72;
+          const computedPx = Math.max(compact ? 6.5 : 8, Math.round(el.fontSizePt * fontScale * 1.45));
+          const useFoilOnTitle = Boolean(foilCss && el.role === 'title');
 
           return (
             <div
               key={el.id}
-              onPointerDown={(e) => handlePointerDown(e, el)}
-              dir={hasArabic || language === 'ar' ? 'rtl' : 'ltr'}
+              onClick={(e) => {
+                if (onSelectElement) {
+                  e.stopPropagation();
+                  onSelectElement(el.id);
+                }
+              }}
+              onPointerDown={(e) => onPointerDownElement?.(e, el.id)}
+              dir={isRtl ? 'rtl' : 'ltr'}
+              className={`absolute leading-[1.22] break-words ${
+                interactive ? 'cursor-move touch-none' : ''
+              } ${isSelected ? 'outline-1 outline-dashed outline-amber-400' : ''}`}
               style={{
                 left: `${el.xPct}%`,
                 top: `${el.yPct}%`,
                 width: `${el.widthPct}%`,
-                color: el.color || palette.textPrimary,
-                fontFamily: `"${el.fontFamily}", sans-serif`,
-                fontSize: `${fontPx}px`,
-                lineHeight: 1.24,
                 textAlign: el.align,
+                fontFamily: `"${el.fontFamily}", "Noto Sans Arabic", sans-serif`,
+                fontSize: `${computedPx}px`,
                 fontWeight: el.fontWeight,
                 fontStyle: el.italic ? 'italic' : 'normal',
-                letterSpacing: el.letterSpacingEm
-                  ? `${el.letterSpacingEm}em`
-                  : undefined,
+                letterSpacing: el.letterSpacingEm ? `${el.letterSpacingEm}em` : undefined,
                 textTransform: el.uppercase ? 'uppercase' : 'none',
+                ...(useFoilOnTitle
+                  ? {
+                      backgroundImage: foilCss!,
+                      WebkitBackgroundClip: 'text',
+                      color: 'transparent',
+                    }
+                  : { color: el.color || palette.textPrimary }),
               }}
-              className={`absolute z-10 whitespace-pre-line break-words ${
-                interactive ? 'cursor-move touch-none' : 'pointer-events-none'
-              } ${
-                isSelected
-                  ? 'ring-2 ring-indigo-600 ring-offset-2 rounded px-1'
-                  : ''
-              }`}
             >
               {el.text}
             </div>
@@ -368,11 +332,14 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
 
       {watermark && (
         <div
-          aria-hidden="true"
-          style={{ color: palette.textPrimary }}
-          className="pointer-events-none absolute bottom-[4%] left-0 right-0 z-20 text-center text-[11px] font-bold opacity-25 tracking-wide"
+          className="pointer-events-none absolute inset-x-0 bottom-[2.5%] text-center font-bold opacity-30"
+          style={{
+            fontSize: compact ? '7px' : '10px',
+            color: palette.textPrimary,
+            fontFamily: '"Bricolage Grotesque", sans-serif',
+          }}
         >
-          FêteCarte
+          Karta Services
         </div>
       )}
     </div>

@@ -1,0 +1,245 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Shared Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'ulrich2t@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints (strict keys, types, sizes, temporal integrity)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'firstName', 'email', 'language', 'currency', 'unit', 'plan', 'acceptedTerms', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'firstName', 'email', 'language', 'currency', 'unit', 'plan', 'planRenewalAt', 'lastReceiptId', 'acceptedTerms', 'favoritePaletteIds', 'recentPaletteIds', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.language in ['fr', 'en', 'ar']
+        && data.currency in ['EUR', 'USD', 'XOF', 'GBP', 'MAD', 'CAD']
+        && data.unit in ['cm', 'in']
+        && data.plan in ['standard', 'pro']
+        && data.acceptedTerms is bool
+        && (!('planRenewalAt' in data) || (data.planRenewalAt is string && data.planRenewalAt.size() <= 40))
+        && (!('lastReceiptId' in data) || (data.lastReceiptId is string && isValidId(data.lastReceiptId)))
+        && (!('favoritePaletteIds' in data) || (data.favoritePaletteIds is list && data.favoritePaletteIds.size() <= 40 && (data.favoritePaletteIds.size() == 0 || data.favoritePaletteIds[0] is string)))
+        && (!('recentPaletteIds' in data) || (data.recentPaletteIds is list && data.recentPaletteIds.size() <= 20 && (data.recentPaletteIds.size() == 0 || data.recentPaletteIds[0] is string)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, userId, projectId) {
+      return data.keys().hasAll(['id', 'ownerId', 'source', 'title', 'type', 'occasion', 'language', 'formatKey', 'status', 'widthCm', 'heightCm', 'palette', 'elements', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'eventGroup', 'source', 'templateId', 'compositionId', 'ambianceId', 'title', 'type', 'occasion', 'language', 'formatKey', 'status', 'widthCm', 'heightCm', 'palette', 'elements', 'eventNames', 'eventDate', 'eventTime', 'eventVenue', 'eventContact', 'eventMessage', 'paperFinish', 'goldFoil', 'metallicFoil', 'backSubtitle', 'backMessage', 'deletedAt', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == projectId
+        && data.ownerId is string && data.ownerId == userId
+        && data.source in ['standard', 'studio_pro']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.type in ['invitation', 'ticket', 'remerciement']
+        && data.occasion is string && data.occasion.size() <= 40
+        && data.language in ['fr', 'en', 'ar', 'bilingue']
+        && data.formatKey is string && data.formatKey.size() <= 40
+        && data.status in ['draft', 'saved', 'exported', 'trashed']
+        && data.widthCm is number && data.widthCm >= 3 && data.widthCm <= 50
+        && data.heightCm is number && data.heightCm >= 3 && data.heightCm <= 60
+        && data.palette is map
+        && data.elements is list && data.elements.size() <= 40 && (data.elements.size() == 0 || data.elements[0] is map)
+        && (!('eventGroup' in data) || (data.eventGroup is string && data.eventGroup.size() <= 100))
+        && (!('deletedAt' in data) || data.deletedAt == null || (data.deletedAt is string && data.deletedAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuestList(data, userId, listId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'guests', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'guests', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == listId
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.guests is list && data.guests.size() <= 300 && (data.guests.size() == 0 || data.guests[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReceipt(data, userId, receiptId) {
+      return data.keys().hasAll(['id', 'ownerId', 'receiptNumber', 'kind', 'label', 'amount', 'currency', 'provider', 'accountRef', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'receiptNumber', 'kind', 'label', 'amount', 'currency', 'provider', 'accountRef', 'status', 'createdAt'])
+        && data.id is string && data.id == receiptId
+        && data.ownerId is string && data.ownerId == userId
+        && data.receiptNumber is string && data.receiptNumber.size() >= 3 && data.receiptNumber.size() <= 64
+        && data.kind in ['pro_evenement', 'pro_mensuel', 'pro_annuel']
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && data.amount is number && data.amount >= 0 && data.amount <= 10000000
+        && data.currency in ['EUR', 'USD', 'XOF', 'GBP', 'MAD', 'CAD']
+        && data.provider is string && data.provider.size() <= 40
+        && data.accountRef is string && data.accountRef.size() <= 80
+        && data.status == 'paid'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicInvitation(data, invitationId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'musicEnabled', 'projectSnapshot', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'musicEnabled', 'envelopeColor', 'projectSnapshot', 'createdAt'])
+        && data.id is string && data.id == invitationId
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.musicEnabled is bool
+        && (!('envelopeColor' in data) || (data.envelopeColor is string && data.envelopeColor.size() <= 20))
+        && data.projectSnapshot is map
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRsvp(data, rsvpId) {
+      return data.keys().hasAll(['id', 'name', 'attending', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'phone', 'attending', 'message', 'createdAt'])
+        && data.id is string && data.id == rsvpId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && data.attending is bool
+        && (!('message' in data) || (data.message is string && data.message.size() <= 240))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPricingConfig(data) {
+      return data.keys().hasAll(['standardMaxSavedProjects', 'proEventEur', 'proMonthlyEur', 'proAnnualEur', 'updatedAt'])
+        && data.keys().hasOnly(['standardMaxSavedProjects', 'proEventEur', 'proMonthlyEur', 'proAnnualEur', 'updatedAt'])
+        && data.standardMaxSavedProjects is number && data.standardMaxSavedProjects >= 1 && data.standardMaxSavedProjects <= 1000
+        && data.proEventEur is number && data.proEventEur >= 0
+        && data.proMonthlyEur is number && data.proMonthlyEur >= 0
+        && data.proAnnualEur is number && data.proAnnualEur >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Admins collection (locked down)
+    match /admins/{adminId} {
+      allow read: if isValidId(adminId) && isOwner(adminId);
+      allow write: if false;
+    }
+
+    // 5. Publicly readable pricing configuration (Admin write only)
+    match /config/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(docId) && isValidPricingConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 6. Users & private subcollections (strict PII isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().plan == 'standard'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['firstName', 'email', 'language', 'currency', 'unit', 'acceptedTerms', 'favoritePaletteIds', 'recentPaletteIds', 'updatedAt'])) ||
+          (isOwner(userId)
+            && incoming().plan == 'pro'
+            && 'lastReceiptId' in incoming()
+            && isValidId(incoming().lastReceiptId)
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/receipts/$(incoming().lastReceiptId))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'planRenewalAt', 'lastReceiptId', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(projectId)
+          && isOwner(userId)
+          && isValidProject(incoming(), userId, projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(projectId)
+          && isValidProject(incoming(), userId, projectId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isOwner(userId) || isAdmin());
+        allow delete: if isValidId(userId) && isValidId(projectId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /guestLists/{listId} {
+        allow get: if isValidId(userId) && isValidId(listId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(listId)
+          && isOwner(userId)
+          && isValidGuestList(incoming(), userId, listId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(listId)
+          && isValidGuestList(incoming(), userId, listId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isOwner(userId) || isAdmin());
+        allow delete: if isValidId(userId) && isValidId(listId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /receipts/{receiptId} {
+        allow get: if isValidId(userId) && isValidId(receiptId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(receiptId)
+          && isOwner(userId)
+          && isValidReceipt(incoming(), userId, receiptId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // 7. Public Animated Invitations (direct link get only; no list scraping)
+    match /publicInvitations/{invitationId} {
+      allow get: if isValidId(invitationId);
+      allow list: if false;
+      allow create: if isValidId(invitationId)
+        && isSignedIn()
+        && isValidPublicInvitation(incoming(), invitationId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(invitationId)
+        && isSignedIn()
+        && isValidPublicInvitation(incoming(), invitationId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(invitationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /rsvps/{rsvpId} {
+        allow get, list: if isSignedIn()
+          && (get(/databases/$(database)/documents/publicInvitations/$(invitationId)).data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isValidId(invitationId)
+          && isValidId(rsvpId)
+          && exists(/databases/$(database)/documents/publicInvitations/$(invitationId))
+          && isValidRsvp(incoming(), rsvpId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && (get(/databases/$(database)/documents/publicInvitations/$(invitationId)).data.ownerId == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}

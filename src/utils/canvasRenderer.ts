@@ -5,13 +5,24 @@ import type {
   DesignPalette,
   DesignProject,
   GuestBatchEntry,
+  MetallicFoilId,
   PhotoRetouchSettings,
+  PrintSheetSize,
   QualityCertificate,
-} from '../types/fetecarte.ts';
+} from '../types/karta.ts';
 import { FORMAT_SPECS } from '../data/formats.ts';
+import { getMetallicFoilSpec } from '../data/palettes.ts';
+import { contrastRatio } from './colorUtils.ts';
 
 const CM_TO_INCH = 1 / 2.54;
-const BLEED_CM = 0.3; // 3 mm fond perdu
+const BLEED_CM = 0.3; // 3 mm bleed
+
+export const DEFAULT_GUEST_GROUP_COLORS: Record<string, string> = {
+  famille: '#B84A27',
+  amis: '#1D4E89',
+  vip: '#C99A3A',
+  collegues: '#4B6B52',
+};
 
 export async function waitForFontsReady(timeoutMs = 1500): Promise<boolean> {
   if (typeof document === 'undefined' || !('fonts' in document)) return false;
@@ -46,7 +57,7 @@ export async function compressImageFor300Dpi(
 
     const origW = img.naturalWidth || img.width;
     const origH = img.naturalHeight || img.height;
-    const maxDim = 2200; // suffisant pour 300 DPI jusqu'à A5 tout en gardant un poids léger
+    const maxDim = 2000;
     const scale = Math.min(1, maxDim / Math.max(origW, origH));
     const targetW = Math.max(1, Math.round(origW * scale));
     const targetH = Math.max(1, Math.round(origH * scale));
@@ -55,28 +66,21 @@ export async function compressImageFor300Dpi(
     canvas.width = targetW;
     canvas.height = targetH;
     const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Contexte graphique indisponible.');
-    }
+    if (!ctx) throw new Error('Contexte graphique indisponible.');
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
     const hasTransparency = file.type === 'image/png' || file.type === 'image/webp';
     const dataUrl = hasTransparency
       ? canvas.toDataURL('image/png')
-      : canvas.toDataURL('image/jpeg', 0.88);
+      : canvas.toDataURL('image/jpeg', 0.86);
 
     const minSide = Math.min(origW, origH);
     const lowResWarning =
       minSide < recommendedMinPx
-        ? `Image de petite résolution (${origW}×${origH} px). Pour une impression 300 DPI ultra-nette, privilégiez une photo d’au moins ${recommendedMinPx} px.`
+        ? `Image de résolution modérée (${origW}×${origH} px). Pour une impression 300 DPI nette, privilégiez ${recommendedMinPx} px minimum.`
         : undefined;
 
-    return {
-      dataUrl,
-      widthPx: origW,
-      heightPx: origH,
-      lowResWarning,
-    };
+    return { dataUrl, widthPx: origW, heightPx: origH, lowResWarning };
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -84,10 +88,7 @@ export async function compressImageFor300Dpi(
 
 export function buildPhotoFilterCss(settings?: PhotoRetouchSettings): string {
   if (!settings || settings.preset === 'original') return 'none';
-  const presetMap: Record<
-    string,
-    { b: number; c: number; s: number; sep: number }
-  > = {
+  const presetMap: Record<string, { b: number; c: number; s: number; sep: number }> = {
     auto: { b: 105, c: 108, s: 112, sep: 4 },
     portrait: { b: 107, c: 103, s: 106, sep: 6 },
     golden: { b: 106, c: 110, s: 118, sep: 18 },
@@ -113,45 +114,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } {
-  const clean = hex.replace('#', '');
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean.padEnd(6, '0');
-  const num = parseInt(full.slice(0, 6), 16);
-  return {
-    r: (num >> 16) & 255,
-    g: (num >> 8) & 255,
-    b: num & 255,
-  };
-}
-
-export function relativeLuminance(hex: string): number {
-  const { r, g, b } = hexToRgb(hex);
-  const conv = (v: number) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * conv(r) + 0.7152 * conv(g) + 0.0722 * conv(b);
-}
-
-export function contrastRatio(hex1: string, hex2: string): number {
-  const l1 = relativeLuminance(hex1);
-  const l2 = relativeLuminance(hex2);
-  const bright = Math.max(l1, l2);
-  const dark = Math.min(l1, l2);
-  return (bright + 0.05) / (dark + 0.05);
-}
-
-function wrapTextLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string[] {
+function wrapTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const paragraphs = text.split('\n');
   const lines: string[] = [];
   for (const para of paragraphs) {
@@ -163,9 +126,8 @@ function wrapTextLines(
     let current = words[0];
     for (let i = 1; i < words.length; i++) {
       const next = `${current} ${words[i]}`;
-      if (ctx.measureText(next).width <= maxWidth) {
-        current = next;
-      } else {
+      if (ctx.measureText(next).width <= maxWidth) current = next;
+      else {
         lines.push(current);
         current = words[i];
       }
@@ -173,6 +135,26 @@ function wrapTextLines(
     lines.push(current);
   }
   return lines;
+}
+
+function createAccentStyle(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  foil: MetallicFoilId | undefined,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): string | CanvasGradient {
+  if (foil && foil !== 'none') {
+    const spec = getMetallicFoilSpec(foil);
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    g.addColorStop(0, spec.stops[0]);
+    g.addColorStop(0.5, spec.stops[1]);
+    g.addColorStop(1, spec.stops[2]);
+    return g;
+  }
+  return color;
 }
 
 function drawMotifsAndBorders(
@@ -183,21 +165,17 @@ function drawMotifsAndBorders(
   trimW: number,
   trimH: number,
   isTicket: boolean,
-  goldFoil?: boolean
+  foil: MetallicFoilId | undefined,
+  borderOverrideColor?: string
 ): void {
-  const strokeGrad = goldFoil
-    ? (() => {
-        const g = ctx.createLinearGradient(trimX, trimY, trimX + trimW, trimY + trimH);
-        g.addColorStop(0, palette.accent);
-        g.addColorStop(0.5, '#FDE68A');
-        g.addColorStop(1, palette.accent);
-        return g;
-      })()
-    : palette.accent;
+  const borderCol = borderOverrideColor || palette.borderColor || palette.accent;
+  const ornamentCol = borderOverrideColor || palette.ornamentColor || palette.accent;
+  const strokeStyle = createAccentStyle(ctx, borderCol, foil, trimX, trimY, trimW, trimH);
+  const ornamentStyle = createAccentStyle(ctx, ornamentCol, foil, trimX, trimY, trimW, trimH);
 
   ctx.save();
-  ctx.strokeStyle = strokeGrad;
-  ctx.fillStyle = strokeGrad;
+  ctx.strokeStyle = strokeStyle;
+  ctx.fillStyle = ornamentStyle;
 
   const pad = Math.min(trimW, trimH) * 0.045;
   const x = trimX + pad;
@@ -206,25 +184,23 @@ function drawMotifsAndBorders(
   const h = trimH - pad * 2;
 
   if (palette.borderStyle === 'double-gold') {
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.88;
     ctx.lineWidth = Math.max(2, trimW * 0.004);
     ctx.strokeRect(x, y, w, h);
     ctx.globalAlpha = 0.45;
     ctx.lineWidth = Math.max(1, trimW * 0.002);
     ctx.strokeRect(x + pad * 0.35, y + pad * 0.35, w - pad * 0.7, h - pad * 0.7);
-  } else if (palette.borderStyle === 'geometric-sahel') {
-    ctx.globalAlpha = 0.75;
+  } else if (palette.borderStyle === 'geometric-motif') {
+    ctx.globalAlpha = 0.8;
     ctx.lineWidth = Math.max(2, trimW * 0.004);
     ctx.strokeRect(x, y, w, h);
-    // Motifs losanges aux 4 coins (inspiration Touareg / Niger)
-    const d = pad * 0.55;
-    const corners: Array<[number, number]> = [
+    const d = pad * 0.5;
+    for (const [cx, cy] of [
       [x, y],
       [x + w, y],
       [x, y + h],
       [x + w, y + h],
-    ];
-    for (const [cx, cy] of corners) {
+    ]) {
       ctx.beginPath();
       ctx.moveTo(cx, cy - d);
       ctx.lineTo(cx + d, cy);
@@ -245,49 +221,53 @@ function drawMotifsAndBorders(
     ctx.closePath();
     ctx.stroke();
   } else if (palette.borderStyle === 'minimal-hairline') {
-    ctx.globalAlpha = 0.35;
+    ctx.globalAlpha = 0.4;
     ctx.lineWidth = Math.max(1.5, trimW * 0.002);
     ctx.strokeRect(x, y, w, h);
   }
 
-  // Motif subtil selon palette.motif
-  if (palette.motif === 'sahel-filigree') {
-    ctx.globalAlpha = 0.12;
+  // Subtle decorative motif
+  if (palette.motif === 'crest' || palette.motif === 'filigree') {
+    ctx.globalAlpha = 0.14;
     const cx = trimX + trimW / 2;
-    const topY = trimY + pad * 1.4;
+    const topY = trimY + pad * 1.45;
     ctx.beginPath();
-    ctx.moveTo(cx - trimW * 0.18, topY);
-    ctx.lineTo(cx, topY - pad * 0.5);
-    ctx.lineTo(cx + trimW * 0.18, topY);
-    ctx.lineTo(cx, topY + pad * 0.5);
+    ctx.moveTo(cx - trimW * 0.14, topY);
+    ctx.lineTo(cx, topY - pad * 0.45);
+    ctx.lineTo(cx + trimW * 0.14, topY);
+    ctx.lineTo(cx, topY + pad * 0.45);
     ctx.closePath();
     ctx.fill();
   } else if (palette.motif === 'botanical-arch') {
-    ctx.globalAlpha = 0.14;
+    ctx.globalAlpha = 0.13;
     ctx.beginPath();
-    ctx.arc(trimX + trimW * 0.15, trimY + trimH * 0.12, pad * 1.4, 0, Math.PI * 2);
-    ctx.arc(trimX + trimW * 0.85, trimY + trimH * 0.88, pad * 1.6, 0, Math.PI * 2);
+    ctx.arc(trimX + trimW * 0.14, trimY + trimH * 0.12, pad * 1.4, 0, Math.PI * 2);
+    ctx.arc(trimX + trimW * 0.86, trimY + trimH * 0.88, pad * 1.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (palette.motif === 'stage-spotlight' || palette.motif === 'festival-burst') {
     ctx.globalAlpha = 0.14;
     const grad = ctx.createRadialGradient(
       trimX + trimW * 0.5,
       trimY + trimH * 0.1,
-      10,
+      8,
       trimX + trimW * 0.5,
       trimY + trimH * 0.35,
       trimW * 0.65
     );
-    grad.addColorStop(0, palette.accent);
+    grad.addColorStop(0, ornamentCol);
     grad.addColorStop(1, 'transparent');
     ctx.fillStyle = grad;
     ctx.fillRect(trimX, trimY, trimW, trimH);
   }
 
-  // Ligne de souche perforée pour les tickets (décorative uniquement, sans QR)
   if (isTicket) {
     const splitX = trimX + trimW * 0.72;
-    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = borderOverrideColor || palette.stubColor || palette.accent;
+    ctx.globalAlpha = 0.14;
+    ctx.fillRect(splitX, trimY, trimW * 0.28, trimH);
+
+    ctx.globalAlpha = 0.75;
+    ctx.strokeStyle = strokeStyle;
     ctx.setLineDash([Math.max(4, trimH * 0.03), Math.max(4, trimH * 0.03)]);
     ctx.lineWidth = Math.max(1.5, trimH * 0.006);
     ctx.beginPath();
@@ -296,7 +276,6 @@ function drawMotifsAndBorders(
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Encoches demi-cercles en haut et en bas de la souche
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#EAE6DC';
     const r = Math.max(6, trimH * 0.055);
@@ -318,8 +297,10 @@ export async function renderProjectToCanvas(
     includeBleed?: boolean;
     side?: 'recto' | 'verso';
     watermark?: boolean;
+    ecoBw?: boolean;
     guestOverride?: GuestBatchEntry;
     serialOverride?: string;
+    groupColorOverride?: string;
   }
 ): Promise<HTMLCanvasElement> {
   await waitForFontsReady();
@@ -342,14 +323,26 @@ export async function renderProjectToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Contexte Canvas indisponible');
 
-  // Fond étendu au fond perdu (3 mm)
-  ctx.fillStyle = project.palette.background;
+  // Background fill (gradient or solid)
+  if (project.palette.gradient?.enabled && project.palette.gradient.colors.length >= 2) {
+    const angle = ((project.palette.gradient.angleDeg ?? 145) * Math.PI) / 180;
+    const x1 = canvasW / 2 - (Math.cos(angle) * canvasW) / 2;
+    const y1 = canvasH / 2 - (Math.sin(angle) * canvasH) / 2;
+    const x2 = canvasW / 2 + (Math.cos(angle) * canvasW) / 2;
+    const y2 = canvasH / 2 + (Math.sin(angle) * canvasH) / 2;
+    const bgGrad = ctx.createLinearGradient(x1, y1, x2, y2);
+    const cols = project.palette.gradient.colors;
+    cols.forEach((c, i) => bgGrad.addColorStop(i / (cols.length - 1), c));
+    ctx.fillStyle = bgGrad;
+  } else {
+    ctx.fillStyle = project.palette.background;
+  }
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // Texture papier subtile si "texture" ou "carton_epais"
-  if (project.paperFinish === 'texture' || project.paperFinish === 'carton_epais') {
+  // Subtle paper texture
+  if (project.paperFinish === 'texture') {
     ctx.save();
-    ctx.globalAlpha = 0.035;
+    ctx.globalAlpha = 0.032;
     ctx.fillStyle = '#000000';
     const step = Math.max(4, Math.round(dpi / 40));
     for (let px = 0; px < canvasW; px += step * 2) {
@@ -365,6 +358,9 @@ export async function renderProjectToCanvas(
     project.formatKey === 'ticket_souche' ||
     project.formatKey === 'ticket_compact';
 
+  const foil: MetallicFoilId =
+    project.metallicFoil || project.palette.metallicFoil || (project.goldFoil ? 'gold' : 'none');
+
   drawMotifsAndBorders(
     ctx,
     project.palette,
@@ -373,7 +369,8 @@ export async function renderProjectToCanvas(
     trimW,
     trimH,
     isTicket,
-    project.goldFoil
+    foil,
+    options?.groupColorOverride
   );
 
   if (side === 'verso') {
@@ -382,32 +379,27 @@ export async function renderProjectToCanvas(
     const cy = bleedPx + trimH / 2;
     ctx.fillStyle = project.palette.accent;
     ctx.textAlign = 'center';
-    ctx.font = `700 ${Math.round((11 / 72) * dpi)}px "Plus Jakarta Sans", sans-serif`;
+    ctx.font = `700 ${Math.round((10.5 / 72) * dpi)}px "Plus Jakarta Sans", sans-serif`;
     ctx.fillText(
-      (project.backSubtitle || 'INVITATION OFFICIELLE · FÊTECARTE').toUpperCase(),
+      (project.backSubtitle || 'INVITATION · KARTA SERVICES').toUpperCase(),
       cx,
       cy - trimH * 0.14
     );
-
     ctx.fillStyle = project.palette.textPrimary;
     ctx.font = `700 ${Math.round((22 / 72) * dpi)}px "Playfair Display", Georgia, serif`;
     ctx.fillText(project.eventNames || project.title, cx, cy);
-
     ctx.fillStyle = project.palette.textSecondary;
     ctx.font = `400 ${Math.round((11 / 72) * dpi)}px "Plus Jakarta Sans", sans-serif`;
-    const versoMsg =
+    const msg =
       project.backMessage ||
-      [project.eventDate, project.eventTime, project.eventVenue]
-        .filter(Boolean)
-        .join(' · ') ||
+      [project.eventDate, project.eventTime, project.eventVenue].filter(Boolean).join(' · ') ||
       'Avec toute notre considération.';
-    const lines = wrapTextLines(ctx, versoMsg, trimW * 0.72);
+    const lines = wrapTextLines(ctx, msg, trimW * 0.72);
     lines.slice(0, 4).forEach((ln, idx) => {
       ctx.fillText(ln, cx, cy + trimH * 0.12 + idx * Math.round((15 / 72) * dpi));
     });
     ctx.restore();
   } else {
-    // RECTO : dessiner d'abord les images, puis les textes
     const images = project.elements.filter((el) => el.kind === 'image' && el.imageUrl);
     for (const el of images) {
       if (!el.imageUrl) continue;
@@ -417,7 +409,7 @@ export async function renderProjectToCanvas(
       const aspect = (img.naturalHeight || 1) / (img.naturalWidth || 1);
       const drawH =
         el.photoSettings?.frame === 'circle' || el.photoSettings?.frame === 'arch'
-          ? drawW * 1.15
+          ? drawW * 1.12
           : Math.min(trimH * 0.48, drawW * aspect);
       const drawX = bleedPx + (el.xPct / 100) * trimW;
       const drawY = bleedPx + (el.yPct / 100) * trimH;
@@ -435,8 +427,7 @@ export async function renderProjectToCanvas(
         ctx.arc(drawX + r, drawY + r, r, Math.PI, 0);
         ctx.lineTo(drawX + drawW, drawY + drawH);
       } else if (frame === 'rounded' || frame === 'polaroid') {
-        const rad = Math.max(8, drawW * 0.06);
-        ctx.roundRect(drawX, drawY, drawW, drawH, rad);
+        ctx.roundRect(drawX, drawY, drawW, drawH, Math.max(8, drawW * 0.06));
       } else {
         ctx.rect(drawX, drawY, drawW, drawH);
       }
@@ -444,7 +435,6 @@ export async function renderProjectToCanvas(
       ctx.clip();
 
       ctx.filter = buildPhotoFilterCss(el.photoSettings);
-      // Cover-crop centré
       const imgAspect = (img.naturalWidth || 1) / (img.naturalHeight || 1);
       const boxAspect = drawW / (drawH || 1);
       let sx = 0;
@@ -463,12 +453,11 @@ export async function renderProjectToCanvas(
 
       if (el.photoSettings?.frameBorder !== false) {
         ctx.save();
-        ctx.strokeStyle = project.palette.accent;
+        ctx.strokeStyle = options?.groupColorOverride || project.palette.borderColor || project.palette.accent;
         ctx.lineWidth = Math.max(2, dpi / 90);
         ctx.beginPath();
         if (frame === 'circle') {
-          const radius = Math.min(drawW, drawH) / 2;
-          ctx.arc(drawX + drawW / 2, drawY + drawH / 2, radius, 0, Math.PI * 2);
+          ctx.arc(drawX + drawW / 2, drawY + drawH / 2, Math.min(drawW, drawH) / 2, 0, Math.PI * 2);
         } else if (frame === 'arch') {
           const r = drawW / 2;
           ctx.moveTo(drawX, drawY + drawH);
@@ -484,11 +473,10 @@ export async function renderProjectToCanvas(
       }
     }
 
-    // Textes
     const texts: DesignElement[] = project.elements.filter((el) => el.kind === 'text');
     for (const el of texts) {
       let content = el.text ?? '';
-      if (options?.serialOverride && /N°\s*FC-/i.test(content)) {
+      if (options?.serialOverride && /N°\s*KS-/i.test(content)) {
         content = options.serialOverride;
       }
       if (el.uppercase) content = content.toUpperCase();
@@ -502,20 +490,16 @@ export async function renderProjectToCanvas(
       ctx.save();
       ctx.fillStyle = el.color || project.palette.textPrimary;
       const styleStr = el.italic ? 'italic ' : '';
-      ctx.font = `${styleStr}${el.fontWeight} ${fontSizePx}px "${el.fontFamily}", sans-serif`;
+      ctx.font = `${styleStr}${el.fontWeight} ${fontSizePx}px "${el.fontFamily}", "Noto Sans Arabic", sans-serif`;
       ctx.textBaseline = 'top';
       const hasArabic = /[\u0600-\u06FF]/.test(content);
       ctx.direction = hasArabic || project.language === 'ar' ? 'rtl' : 'ltr';
       ctx.textAlign = el.align;
 
       const lines = wrapTextLines(ctx, content, boxW);
-      const lineHeight = fontSizePx * 1.24;
+      const lineHeight = fontSizePx * 1.26;
       const anchorX =
-        el.align === 'center'
-          ? boxX + boxW / 2
-          : el.align === 'right'
-            ? boxX + boxW
-            : boxX;
+        el.align === 'center' ? boxX + boxW / 2 : el.align === 'right' ? boxX + boxW : boxX;
 
       lines.forEach((ln, idx) => {
         ctx.fillText(ln, anchorX, boxY + idx * lineHeight);
@@ -523,17 +507,16 @@ export async function renderProjectToCanvas(
       ctx.restore();
     }
 
-    // Bandeau personnalisé Invité + Table lors de la production en série
     if (options?.guestOverride) {
       const g = options.guestOverride;
       ctx.save();
-      const pillW = trimW * 0.72;
-      const pillH = Math.max(30, trimH * 0.065);
-      const px = bleedPx + (trimW - pillW) / 2;
-      const py = bleedPx + trimH - pillH - trimH * 0.045;
-      ctx.fillStyle = project.palette.accent;
+      const barW = trimW * 0.72;
+      const barH = Math.max(28, trimH * 0.062);
+      const px = bleedPx + (trimW - barW) / 2;
+      const py = bleedPx + trimH - barH - trimH * 0.045;
+      ctx.fillStyle = options.groupColorOverride || project.palette.accent;
       ctx.beginPath();
-      ctx.roundRect(px, py, pillW, pillH, pillH / 2);
+      ctx.roundRect(px, py, barW, barH, 6);
       ctx.fill();
 
       ctx.fillStyle = '#FFFFFF';
@@ -541,23 +524,36 @@ export async function renderProjectToCanvas(
       ctx.textBaseline = 'middle';
       ctx.font = `700 ${Math.round((9.5 / 72) * dpi)}px "Plus Jakarta Sans", sans-serif`;
       const guestLabel = g.tableName
-        ? `${g.name} · ${g.tableName}`
-        : `Invité(e) : ${g.name}`;
-      ctx.fillText(guestLabel, bleedPx + trimW / 2, py + pillH / 2);
+        ? `${g.name} · ${g.tableName}${g.group ? ` (${g.group.toUpperCase()})` : ''}`
+        : g.name;
+      ctx.fillText(guestLabel, bleedPx + trimW / 2, py + barH / 2);
       ctx.restore();
     }
   }
 
-  // Filigrane Standard uniquement (Pro = 0 filigrane)
+  // Standard subtle watermark (never on Pro)
   if (watermark) {
     ctx.save();
-    ctx.globalAlpha = 0.22;
+    ctx.globalAlpha = 0.24;
     ctx.fillStyle = project.palette.textPrimary;
-    const wmSize = Math.max(18, Math.round(trimW * 0.045));
+    const wmSize = Math.max(16, Math.round(trimW * 0.038));
     ctx.font = `700 ${wmSize}px "Bricolage Grotesque", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('FêteCarte', canvasW / 2, bleedPx + trimH * 0.94);
+    ctx.fillText('Karta Services', canvasW / 2, bleedPx + trimH * 0.945);
     ctx.restore();
+  }
+
+  // Optional Eco Ink-Saver B&W transform
+  if (options?.ecoBw) {
+    const bwCanvas = document.createElement('canvas');
+    bwCanvas.width = canvasW;
+    bwCanvas.height = canvasH;
+    const bctx = bwCanvas.getContext('2d');
+    if (bctx) {
+      bctx.filter = 'grayscale(100%) brightness(115%) contrast(110%)';
+      bctx.drawImage(canvas, 0, 0);
+      return bwCanvas;
+    }
   }
 
   return canvas;
@@ -568,6 +564,7 @@ export async function exportProjectBlob(
   options: {
     format: 'png' | 'jpg' | 'whatsapp_jpg';
     watermark?: boolean;
+    ecoBw?: boolean;
     side?: 'recto' | 'verso';
     guestOverride?: GuestBatchEntry;
     serialOverride?: string;
@@ -580,6 +577,7 @@ export async function exportProjectBlob(
     includeBleed: false,
     side: options.side ?? 'recto',
     watermark: options.watermark ?? false,
+    ecoBw: options.ecoBw ?? false,
     guestOverride: options.guestOverride,
     serialOverride: options.serialOverride,
   });
@@ -594,24 +592,22 @@ export async function exportProjectBlob(
     );
   });
 
-  const slug = project.title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/gi, '-')
-    .replace(/^-|-$/g, '') || 'creation';
+  const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'creation';
   const ext = options.format === 'png' ? 'png' : 'jpg';
-  const suffix = isWhatsapp ? '-whatsapp' : '';
-  return { blob, filename: `fetecarte-${slug}${suffix}.${ext}` };
+  return { blob, filename: `karta-${slug}${isWhatsapp ? '-whatsapp' : ''}.${ext}` };
 }
 
 export async function exportProjectPrintPdf(
   project: DesignProject,
-  includeWatermark: boolean
+  includeWatermark: boolean,
+  ecoBw = false
 ): Promise<{ blob: Blob; filename: string }> {
   const canvas = await renderProjectToCanvas(project, {
     dpi: 300,
     includeBleed: true,
     side: 'recto',
     watermark: includeWatermark,
+    ecoBw,
   });
 
   const pngBlob = await new Promise<Blob>((resolve, reject) => {
@@ -627,13 +623,10 @@ export async function exportProjectPrintPdf(
   const marginPt = 14;
 
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle(`${project.title} · FêteCarte 300 DPI`);
-  pdfDoc.setCreator('FêteCarte Studio (300 DPI · Fond perdu 3 mm)');
+  pdfDoc.setTitle(`${project.title} · Karta Services 300 DPI`);
+  pdfDoc.setCreator('Karta Studio (300 DPI · 3mm bleed)');
 
-  const page = pdfDoc.addPage([
-    trimW + bleedPt * 2 + marginPt * 2,
-    trimH + bleedPt * 2 + marginPt * 2,
-  ]);
+  const page = pdfDoc.addPage([trimW + bleedPt * 2 + marginPt * 2, trimH + bleedPt * 2 + marginPt * 2]);
   page.setBleedBox(marginPt, marginPt, trimW + bleedPt * 2, trimH + bleedPt * 2);
   page.setTrimBox(marginPt + bleedPt, marginPt + bleedPt, trimW, trimH);
 
@@ -645,14 +638,12 @@ export async function exportProjectPrintPdf(
     height: trimH + bleedPt * 2,
   });
 
-  // Traits de coupe vectoriels aux 4 coins
   const x0 = marginPt + bleedPt;
   const x1 = x0 + trimW;
   const y0 = marginPt + bleedPt;
   const y1 = y0 + trimH;
   const len = 10;
-  const markColor = rgb(0.12, 0.12, 0.12);
-
+  const markColor = rgb(0.15, 0.15, 0.15);
   const marks: Array<[number, number, number, number]> = [
     [x0 - bleedPt - len, y0, x0 - bleedPt - 2, y0],
     [x0, y0 - bleedPt - len, x0, y0 - bleedPt - 2],
@@ -668,7 +659,7 @@ export async function exportProjectPrintPdf(
   }
 
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  page.drawText('FETECARTE · 300 DPI · FOND PERDU 3MM · REPERES DE COUPE', {
+  page.drawText('KARTA SERVICES · 300 DPI · FOND PERDU 3MM · CROP MARKS', {
     x: x0,
     y: 4,
     size: 6,
@@ -677,9 +668,85 @@ export async function exportProjectPrintPdf(
   });
 
   const pdfBytes = await pdfDoc.save();
-  const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
-  const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-') || 'carte';
-  return { blob, filename: `fetecarte-${slug}-imprimeur-300dpi.pdf` };
+  const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-') || 'card';
+  return {
+    blob: new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }),
+    filename: `karta-${slug}-print-300dpi${ecoBw ? '-eco' : ''}.pdf`,
+  };
+}
+
+export async function exportHomePrintPdf(
+  project: DesignProject,
+  options: { sheetSize: PrintSheetSize; ecoBw?: boolean; includeWatermark?: boolean }
+): Promise<{ blob: Blob; filename: string; cardsPerSheet: number }> {
+  const CM_TO_PT = 28.3464567;
+  const sheetW = options.sheetSize === 'us_letter' ? 612 : 595.28;
+  const sheetH = options.sheetSize === 'us_letter' ? 792 : 841.89;
+  const margin = 28;
+  const gap = 14;
+
+  const cardW = project.widthCm * CM_TO_PT;
+  const cardH = project.heightCm * CM_TO_PT;
+
+  const cols = Math.max(1, Math.floor((sheetW - margin * 2 + gap) / (cardW + gap)));
+  const rows = Math.max(1, Math.floor((sheetH - margin * 2 - 22 + gap) / (cardH + gap)));
+  const cardsPerSheet = cols * rows;
+
+  const canvas = await renderProjectToCanvas(project, {
+    dpi: 240,
+    includeBleed: false,
+    side: 'recto',
+    watermark: options.includeWatermark ?? false,
+    ecoBw: options.ecoBw ?? false,
+  });
+  const jpgBlob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Échec image'))), 'image/jpeg', 0.92);
+  });
+  const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
+
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle(`${project.title} · Home Print ${options.sheetSize.toUpperCase()}`);
+  const page = pdfDoc.addPage([sheetW, sheetH]);
+  const embedded = await pdfDoc.embedJpg(jpgBytes);
+
+  const totalW = cols * cardW + (cols - 1) * gap;
+  const totalH = rows * cardH + (rows - 1) * gap;
+  const startX = (sheetW - totalW) / 2;
+  const startY = sheetH - (sheetH - 18 - totalH) / 2;
+
+  const markColor = rgb(0.25, 0.25, 0.25);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = startX + c * (cardW + gap);
+      const y = startY - r * (cardH + gap) - cardH;
+      page.drawImage(embedded, { x, y, width: cardW, height: cardH });
+
+      // Subtle corner cut guides
+      const m = 6;
+      page.drawLine({ start: { x: x - m, y }, end: { x: x - 1, y }, thickness: 0.4, color: markColor });
+      page.drawLine({ start: { x: x + cardW + 1, y }, end: { x: x + cardW + m, y }, thickness: 0.4, color: markColor });
+      page.drawLine({ start: { x: x - m, y: y + cardH }, end: { x: x - 1, y: y + cardH }, thickness: 0.4, color: markColor });
+      page.drawLine({ start: { x: x + cardW + 1, y: y + cardH }, end: { x: x + cardW + m, y: y + cardH }, thickness: 0.4, color: markColor });
+      page.drawLine({ start: { x, y: y - m }, end: { x, y: y - 1 }, thickness: 0.4, color: markColor });
+      page.drawLine({ start: { x, y: y + cardH + 1 }, end: { x, y: y + cardH + m }, thickness: 0.4, color: markColor });
+      page.drawLine({ start: { x: x + cardW, y: y - m }, end: { x: x + cardW, y: y - 1 }, thickness: 0.4, color: markColor });
+      page.drawLine({ start: { x: x + cardW, y: y + cardH + 1 }, end: { x: x + cardW, y: y + cardH + m }, thickness: 0.4, color: markColor });
+    }
+  }
+
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  page.drawText(
+    `Karta Services · ${options.sheetSize === 'us_letter' ? 'US Letter' : 'A4'} · ${cardsPerSheet} card(s)/sheet · Print at 100% / Actual size`,
+    { x: 24, y: 12, size: 7, font, color: rgb(0.4, 0.4, 0.4) }
+  );
+
+  const pdfBytes = await pdfDoc.save();
+  const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-') || 'card';
+  return {
+    blob: new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }),
+    filename: `karta-${slug}-home-${options.sheetSize}${options.ecoBw ? '-eco' : ''}.pdf`,
+    cardsPerSheet,
+  };
 }
 
 export function generateQualityCertificate(project: DesignProject): QualityCertificate {
@@ -692,30 +759,25 @@ export function generateQualityCertificate(project: DesignProject): QualityCerti
       const ratio = contrastRatio(el.color || project.palette.textPrimary, bg);
       if (ratio < 2.8) {
         contrastOk = false;
-        warnings.push(`Contraste modéré sur "${el.label}" — éclaircissement recommandé.`);
+        warnings.push(`Contraste modéré sur « ${el.label} ».`);
       }
       if (el.xPct < 3 || el.yPct < 3 || el.xPct + el.widthPct > 97) {
-        warnings.push(`Zone de sécurité frôlée sur "${el.label}".`);
+        warnings.push(`Zone de sécurité frôlée sur « ${el.label} ».`);
       }
     }
     if (el.kind === 'image' && el.imageWidthPx && el.imageWidthPx < 700) {
-      warnings.push(
-        `Photo "${el.label}" (${el.imageWidthPx}px) inférieure aux 900px recommandés pour 300 DPI.`
-      );
+      warnings.push(`Image « ${el.label} » (${el.imageWidthPx}px) inférieure aux 900px recommandés.`);
     }
   }
 
-  const safeZoneRespected = warnings.every((w) => !w.includes('Zone de sécurité'));
-  const dpi300Validated = warnings.every((w) => !w.includes('300 DPI'));
-
   return {
-    dpi300Validated,
+    dpi300Validated: warnings.every((w) => !w.includes('900px')),
     bleed3mmIncluded: true,
-    safeZoneRespected,
+    safeZoneRespected: warnings.every((w) => !w.includes('Zone de sécurité')),
     fontsEmbedded: true,
     contrastAndLegibilityOk: contrastOk,
     warnings,
-    scoreLabel: warnings.length === 0 ? 'Conforme Imprimeur 100%' : 'Validé avec remarques',
+    scoreLabel: warnings.length === 0 ? 'Prêt à imprimer · 100%' : 'Validé avec conseils',
     issuedAt: new Date().toISOString(),
   };
 }
@@ -732,14 +794,14 @@ export async function exportPackAsZip(
   for (const item of packProjects) {
     const spec = FORMAT_SPECS[item.formatKey];
     const folderName = `${item.type}-${item.formatKey}`;
-    onProgress?.(Math.round((step / total) * 100), `Rendu HD : ${spec.label}`);
+    onProgress?.(Math.round((step / total) * 100), `PNG HD : ${spec.label.fr}`);
     const pngRes = await exportProjectBlob(item, { format: 'png', watermark: false });
     zip.file(`${folderName}/${pngRes.filename}`, pngRes.blob);
     step++;
 
     await new Promise((r) => setTimeout(r, 0));
 
-    onProgress?.(Math.round((step / total) * 100), `PDF 300 DPI : ${spec.label}`);
+    onProgress?.(Math.round((step / total) * 100), `PDF 300 DPI : ${spec.label.fr}`);
     const pdfRes = await exportProjectPrintPdf(item, false);
     zip.file(`${folderName}/${pdfRes.filename}`, pdfRes.blob);
     step++;
@@ -748,12 +810,11 @@ export async function exportPackAsZip(
       const waRes = await exportProjectBlob(item, { format: 'whatsapp_jpg', watermark: false });
       zip.file(`${folderName}/${waRes.filename}`, waRes.blob);
     }
-
     await new Promise((r) => setTimeout(r, 0));
   }
 
   const certLines = [
-    'CERTIFICAT PRÊT À IMPRIMER — FÊTECARTE STUDIO',
+    'CERTIFICAT PRÊT À IMPRIMER — KARTA STUDIO',
     `Émis le : ${new Date(certificate.issuedAt).toLocaleString('fr-FR')}`,
     `Statut : ${certificate.scoreLabel}`,
     '',
@@ -762,28 +823,27 @@ export async function exportPackAsZip(
     `[${certificate.safeZoneRespected ? 'OK' : 'INFO'}] Zone de sécurité respectée`,
     `[${certificate.fontsEmbedded ? 'OK' : 'INFO'}] Polices intégrées`,
     `[${certificate.contrastAndLegibilityOk ? 'OK' : 'INFO'}] Contrastes & lisibilité vérifiés`,
-    ...(certificate.warnings.length > 0
-      ? ['', 'Remarques :', ...certificate.warnings.map((w) => `- ${w}`)]
-      : []),
+    '',
+    'GUIDE D’IMPRESSION RAPIDE :',
+    '- Choisissez un papier mat ou texturé 250–300 g (ou bristol épais à la maison).',
+    '- Dans la fenêtre d’impression, sélectionnez « Taille réelle / Échelle 100% ».',
+    '- Découpez le long des traits de coupe discrets.',
   ];
-  zip.file('CERTIFICAT-PRET-A-IMPRIMER.txt', certLines.join('\n'));
-  onProgress?.(98, 'Compression de l’archive ZIP...');
+  zip.file('GUIDE-ET-CERTIFICAT-IMPRESSION.txt', certLines.join('\n'));
+  onProgress?.(98, 'Compression ZIP...');
   const zipBlob = await zip.generateAsync({ type: 'blob' });
-  onProgress?.(100, 'Pack événement prêt');
-
-  return {
-    blob: zipBlob,
-    filename: `fetecarte-pack-evenement.zip`,
-  };
+  onProgress?.(100, 'Pack prêt');
+  return { blob: zipBlob, filename: 'karta-pack-evenement.zip' };
 }
 
 export async function exportBatchGuests(params: {
   project: DesignProject;
   guests: GuestBatchEntry[];
   mode: 'zip' | 'pdf';
+  useGroupColors?: boolean;
   onProgress?: (done: number, total: number) => void;
 }): Promise<{ blob: Blob; filename: string }> {
-  const { project, guests, mode, onProgress } = params;
+  const { project, guests, mode, useGroupColors = true, onProgress } = params;
   const total = guests.length;
   const isTicket =
     project.type === 'ticket' ||
@@ -794,42 +854,31 @@ export async function exportBatchGuests(params: {
     const zip = new JSZip();
     for (let i = 0; i < total; i++) {
       const g = guests[i];
-      const serial = g.serialNumber || `N° FC-${String(i + 1).padStart(4, '0')}`;
+      const serial = g.serialNumber || `N° KS-${String(i + 1).padStart(4, '0')}`;
+      const groupColor =
+        useGroupColors && g.group ? DEFAULT_GUEST_GROUP_COLORS[g.group] : undefined;
       const canvas = await renderProjectToCanvas(project, {
         dpi: 200,
         includeBleed: false,
         watermark: false,
         guestOverride: g,
         serialOverride: isTicket ? serial : undefined,
+        groupColorOverride: groupColor,
       });
       const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('Erreur export lot'))),
-          'image/png'
-        );
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Erreur lot'))), 'image/png');
       });
-      const safeName = g.name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/gi, '-')
-        .replace(/^-|-$/g, '') || `invite-${i + 1}`;
+      const safeName = g.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || `guest-${i + 1}`;
       zip.file(`${String(i + 1).padStart(3, '0')}-${safeName}.png`, blob);
-
       onProgress?.(i + 1, total);
-      // Céder le thread toutes les 4 cartes pour ne pas bloquer un téléphone d'entrée de gamme
-      if ((i + 1) % 4 === 0) {
-        await new Promise((r) => setTimeout(r, 0));
-      }
+      if ((i + 1) % 4 === 0) await new Promise((r) => setTimeout(r, 0));
     }
     const zipBlob = await zip.generateAsync({ type: 'blob' });
-    return {
-      blob: zipBlob,
-      filename: `fetecarte-serie-${total}-invites.zip`,
-    };
+    return { blob: zipBlob, filename: `karta-batch-${total}-guests.zip` };
   }
 
-  // Mode PDF multi-pages prêt pour l'imprimeur (plusieurs cartes par feuille A4 avec traits de coupe)
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle(`${project.title} · Série Imprimeur (${total})`);
+  pdfDoc.setTitle(`${project.title} · Batch (${total})`);
   const A4_W = 595.28;
   const A4_H = 841.89;
   const CM_TO_PT = 28.3464567;
@@ -841,41 +890,36 @@ export async function exportBatchGuests(params: {
   const perPage = cols * rows;
   const startX = (A4_W - (cols * cardW + (cols - 1) * gap)) / 2;
   const startY = A4_H - 28;
-
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
   let currentPage = pdfDoc.addPage([A4_W, A4_H]);
   for (let i = 0; i < total; i++) {
     const slot = i % perPage;
-    if (i > 0 && slot === 0) {
-      currentPage = pdfDoc.addPage([A4_W, A4_H]);
-    }
+    if (i > 0 && slot === 0) currentPage = pdfDoc.addPage([A4_W, A4_H]);
     const col = slot % cols;
     const row = Math.floor(slot / cols);
     const x = startX + col * (cardW + gap);
     const y = startY - row * (cardH + gap) - cardH;
 
     const g = guests[i];
-    const serial = g.serialNumber || `N° FC-${String(i + 1).padStart(4, '0')}`;
+    const serial = g.serialNumber || `N° KS-${String(i + 1).padStart(4, '0')}`;
+    const groupColor =
+      useGroupColors && g.group ? DEFAULT_GUEST_GROUP_COLORS[g.group] : undefined;
     const canvas = await renderProjectToCanvas(project, {
       dpi: 180,
       includeBleed: false,
       watermark: false,
       guestOverride: g,
       serialOverride: isTicket ? serial : undefined,
+      groupColorOverride: groupColor,
     });
     const jpgBlob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error('Erreur image lot PDF'))),
-        'image/jpeg',
-        0.9
-      );
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Erreur PDF'))), 'image/jpeg', 0.9);
     });
     const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
     const embedded = await pdfDoc.embedJpg(jpgBytes);
     currentPage.drawImage(embedded, { x, y, width: cardW, height: cardH });
 
-    // Traits de coupe discrets autour de chaque carte
     const c = rgb(0.3, 0.3, 0.3);
     currentPage.drawLine({ start: { x: x - 5, y }, end: { x: x - 1, y }, thickness: 0.4, color: c });
     currentPage.drawLine({ start: { x: x + cardW + 1, y }, end: { x: x + cardW + 5, y }, thickness: 0.4, color: c });
@@ -883,7 +927,7 @@ export async function exportBatchGuests(params: {
     currentPage.drawLine({ start: { x: x + cardW + 1, y: y + cardH }, end: { x: x + cardW + 5, y: y + cardH }, thickness: 0.4, color: c });
 
     if (slot === 0) {
-      currentPage.drawText(`FêteCarte Série Imprimeur · Feuille ${Math.floor(i / perPage) + 1}`, {
+      currentPage.drawText(`Karta Services · Batch Print · Page ${Math.floor(i / perPage) + 1}`, {
         x: 20,
         y: 12,
         size: 7,
@@ -891,17 +935,14 @@ export async function exportBatchGuests(params: {
         color: rgb(0.45, 0.45, 0.45),
       });
     }
-
     onProgress?.(i + 1, total);
-    if ((i + 1) % 4 === 0) {
-      await new Promise((r) => setTimeout(r, 0));
-    }
+    if ((i + 1) % 4 === 0) await new Promise((r) => setTimeout(r, 0));
   }
 
   const pdfBytes = await pdfDoc.save();
   return {
     blob: new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }),
-    filename: `fetecarte-imposition-${total}-cartes.pdf`,
+    filename: `karta-batch-${total}-cards.pdf`,
   };
 }
 
@@ -912,30 +953,20 @@ export async function exportAnimatedInviteVideo(
   if (typeof MediaRecorder === 'undefined') {
     return {
       supported: false,
-      fallbackNote:
-        'Votre navigateur ne permet pas l’enregistrement vidéo direct ; utilisez le lien animé en ligne ou le visuel 9:16 WhatsApp.',
+      fallbackNote: 'Votre navigateur ne supporte pas la capture vidéo directe ; utilisez le lien animé ou le format 9:16.',
     };
   }
-
   const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m));
   if (!mimeType) {
     return {
       supported: false,
-      fallbackNote:
-        'Export vidéo WebM non supporté sur cet appareil ; utilisez le lien d’invitation animée ou le visuel 9:16.',
+      fallbackNote: 'Export WebM non supporté sur cet appareil ; partagez le lien animé en ligne.',
     };
   }
 
   await waitForFontsReady();
-
-  // Pré-rendre la carte haute qualité
-  const cardCanvas = await renderProjectToCanvas(project, {
-    dpi: 150,
-    includeBleed: false,
-    watermark: false,
-  });
-
+  const cardCanvas = await renderProjectToCanvas(project, { dpi: 150, includeBleed: false, watermark: false });
   const videoCanvas = document.createElement('canvas');
   videoCanvas.width = 720;
   videoCanvas.height = 1280;
@@ -943,74 +974,59 @@ export async function exportAnimatedInviteVideo(
   if (!ctx) return { supported: false, fallbackNote: 'Canvas vidéo indisponible.' };
 
   const stream = videoCanvas.captureStream(30);
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 2_500_000 });
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 2_400_000 });
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
   };
-
   const donePromise = new Promise<Blob>((resolve) => {
     recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
   });
-
   recorder.start();
 
-  const totalFrames = 120; // 4 secondes à 30 fps
+  const totalFrames = 105;
   for (let f = 0; f <= totalFrames; f++) {
     const t = f / totalFrames;
     onProgress?.(Math.round(t * 100));
 
-    // Fond chaleureux dégradé
     const bgGrad = ctx.createLinearGradient(0, 0, 720, 1280);
-    bgGrad.addColorStop(0, '#171449');
-    bgGrad.addColorStop(1, '#2D1E12');
+    bgGrad.addColorStop(0, '#11193B');
+    bgGrad.addColorStop(1, project.palette.background);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, 720, 1280);
 
-    // Enveloppe qui s'ouvre (t: 0..0.35) puis carte qui monte & se déplie (t: 0.25..0.75)
     const cardScale = t < 0.25 ? 0.55 : Math.min(1, 0.55 + ((t - 0.25) / 0.45) * 0.45);
-    const cardYOffset = t < 0.2 ? 260 : Math.max(0, 260 * (1 - Math.min(1, (t - 0.2) / 0.45)));
-
+    const cardYOffset = t < 0.2 ? 250 : Math.max(0, 250 * (1 - Math.min(1, (t - 0.2) / 0.45)));
     const maxW = 580 * cardScale;
-    const ratio = cardCanvas.height / cardCanvas.width;
-    const drawW = maxW;
-    const drawH = Math.min(920, maxW * ratio);
-    const dx = (720 - drawW) / 2;
+    const drawH = Math.min(900, maxW * (cardCanvas.height / cardCanvas.width));
+    const dx = (720 - maxW) / 2;
     const dy = (1280 - drawH) / 2 + cardYOffset;
 
-    // Ombre portée
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowColor = 'rgba(0,0,0,0.48)';
     ctx.shadowBlur = 32;
     ctx.shadowOffsetY = 18;
-    ctx.drawImage(cardCanvas, dx, dy, drawW, drawH);
+    ctx.drawImage(cardCanvas, dx, dy, maxW, drawH);
     ctx.restore();
 
-    // Scintillement doré qui traverse la carte (t: 0.45..0.95)
     if (t > 0.42) {
-      const sweep = ((t - 0.42) / 0.58) * (drawW + 240) - 120;
+      const sweep = ((t - 0.42) / 0.58) * (maxW + 240) - 120;
       const shimmer = ctx.createLinearGradient(dx + sweep - 60, dy, dx + sweep + 60, dy + drawH);
       shimmer.addColorStop(0, 'rgba(255,255,255,0)');
-      shimmer.addColorStop(0.5, 'rgba(253,230,138,0.28)');
+      shimmer.addColorStop(0.5, 'rgba(247,222,138,0.28)');
       shimmer.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = shimmer;
-      ctx.fillRect(dx, dy, drawW, drawH);
+      ctx.fillRect(dx, dy, maxW, drawH);
     }
 
-    // Mention élégante en bas
-    ctx.fillStyle = '#FDE68A';
+    ctx.fillStyle = '#F7DE8A';
     ctx.textAlign = 'center';
     ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(project.eventNames || project.title, 360, 1185);
-
-    await new Promise((r) => setTimeout(r, 28));
+    await new Promise((r) => setTimeout(r, 24));
   }
 
   recorder.stop();
   const blob = await donePromise;
-  return {
-    supported: true,
-    blob,
-    filename: `fetecarte-invitation-animee-9x16.webm`,
-  };
+  return { supported: true, blob, filename: 'karta-invitation-9x16.webm' };
 }

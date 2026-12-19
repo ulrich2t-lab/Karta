@@ -5,20 +5,13 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
-import type {
-  CustomDesignRequest,
-  DesignProject,
-  PricingGridConfig,
-  PrintOrder,
-  TemplateItem,
-} from './src/types/fetecarte.ts';
-import { DEFAULT_PRICING_GRID } from './src/data/offers.ts';
+import type { DesignProject, PricingConfig, TemplateItem } from './src/types/karta.ts';
+import { DEFAULT_PRICING_CONFIG } from './src/data/offers.ts';
 import { INITIAL_TEMPLATES } from './src/data/templates.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_PATH = path.join(DATA_DIR, 'fetecarte_db.json');
-const DEFAULT_ADMIN_CODE = (process.env.ADMIN_PASSCODE ?? '').trim() || 'FETECARTE2026';
+const DB_PATH = path.join(DATA_DIR, 'karta_db.json');
 
 interface PublicInvitationRecord {
   id: string;
@@ -36,20 +29,16 @@ interface PublicInvitationRecord {
 }
 
 interface ServerDatabase {
-  pricing: PricingGridConfig;
+  pricing: PricingConfig;
   templates: TemplateItem[];
   publicInvitations: PublicInvitationRecord[];
-  customRequests: CustomDesignRequest[];
-  printOrders: PrintOrder[];
 }
 
 function createInitialDb(): ServerDatabase {
   return {
-    pricing: DEFAULT_PRICING_GRID,
+    pricing: DEFAULT_PRICING_CONFIG,
     templates: INITIAL_TEMPLATES,
     publicInvitations: [],
-    customRequests: [],
-    printOrders: [],
   };
 }
 
@@ -73,8 +62,6 @@ function loadDb(): ServerDatabase {
       publicInvitations: Array.isArray(parsed.publicInvitations)
         ? parsed.publicInvitations
         : [],
-      customRequests: Array.isArray(parsed.customRequests) ? parsed.customRequests : [],
-      printOrders: Array.isArray(parsed.printOrders) ? parsed.printOrders : [],
     };
   } catch {
     const initial = createInitialDb();
@@ -101,19 +88,11 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-function isValidAdminCode(code: unknown): boolean {
-  if (typeof code !== 'string') return false;
-  const a = Buffer.from(code.trim());
-  const b = Buffer.from(DEFAULT_ADMIN_CODE);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
 export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '12mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
-  // Bootstrap léger pour modèle standard, grille tarifaire et statut API
   app.get('/api/bootstrap', (_req: Request, res: Response) => {
     res.json({
       templates: db.templates.filter((t) => t.published),
@@ -122,12 +101,12 @@ export function createApiApp(): express.Express {
     });
   });
 
-  // Rédaction assistée Gemini via Interactions API (@google/genai)
+  // Global multicultural copywriting assistant via @google/genai Interactions API
   app.post('/api/gemini/copywriting', async (req: Request, res: Response) => {
     const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({
-        error: 'Clé GEMINI_API_KEY non configurée sur le serveur.',
+        error: 'Service de rédaction indisponible.',
       });
       return;
     }
@@ -139,17 +118,17 @@ export function createApiApp(): express.Express {
         : language === 'ar'
           ? 'arabe standard soutenu'
           : language === 'bilingue'
-            ? 'bilingue français puis arabe'
+            ? 'bilingue français et anglais'
             : 'français';
 
     const prompt = [
-      `Rédige 3 versions courtes et élégantes de texte d'invitation en ${targetLang} adaptées à l'Afrique de l'Ouest (Niger).`,
+      `Rédige 3 versions courtes et élégantes de texte d'invitation en ${targetLang}, universelles et respectueuses de toutes les cultures.`,
       `Occasion : ${String(occasion || 'célébration')}`,
-      `Personnes / Organisateur : ${String(names || 'Nos familles')}`,
+      `Personnes / Organisateur : ${String(names || 'Nos hôtes')}`,
       `Titre : ${String(title || 'Célébration')}`,
       `Date & Heure : ${String(date || '')} ${String(time || '')}`.trim(),
-      `Lieu : ${String(venue || 'Niamey')}`,
-      'Contraintes : maximum 35 mots par version, aucune mention de marque externe, ton noble et authentique.',
+      `Lieu : ${String(venue || 'lieu de réception')}`,
+      'Contraintes : maximum 32 mots par version, aucune référence à un pays précis, aucune marque externe.',
     ].join('\n');
 
     try {
@@ -157,7 +136,7 @@ export function createApiApp(): express.Express {
         model: 'gemini-4-hydrogen',
         input: prompt,
         system_instruction:
-          'Tu es directeur éditorial d’un atelier de papeterie de luxe au Niger. Tu réponds uniquement en JSON valide.',
+          'Tu es directeur éditorial d’un atelier international de papeterie fine. Tu réponds uniquement en JSON valide.',
         store: false,
         response_format: {
           type: 'text',
@@ -195,16 +174,16 @@ export function createApiApp(): express.Express {
     } catch (err) {
       console.error('Gemini copywriting error:', err);
       res.status(502).json({
-        error: 'Le service de rédaction Gemini est momentanément indisponible.',
+        error: 'Le service de rédaction est momentanément indisponible.',
       });
     }
   });
 
-  // Page d'invitation animée en ligne (partageable par lien)
+  // Public invitation fallback (primary storage is Firestore)
   app.post('/api/public/invitation', (req: Request, res: Response) => {
     const { project, musicEnabled } = req.body ?? {};
     if (!project || typeof project !== 'object' || !Array.isArray(project.elements)) {
-      res.status(400).json({ error: 'Projet d’invitation invalide.' });
+      res.status(400).json({ error: 'Projet invalide.' });
       return;
     }
     const id =
@@ -227,7 +206,7 @@ export function createApiApp(): express.Express {
       createdAt: new Date().toISOString(),
     };
     db.publicInvitations.unshift(record);
-    if (db.publicInvitations.length > 300) db.publicInvitations.length = 300;
+    if (db.publicInvitations.length > 200) db.publicInvitations.length = 200;
     saveDb(db);
     res.status(201).json({ id: record.id, invitation: record });
   });
@@ -235,7 +214,7 @@ export function createApiApp(): express.Express {
   app.get('/api/public/invitation/:id', (req: Request, res: Response) => {
     const found = db.publicInvitations.find((inv) => inv.id === req.params.id);
     if (!found) {
-      res.status(404).json({ error: 'Invitation en ligne introuvable.' });
+      res.status(404).json({ error: 'Invitation introuvable.' });
       return;
     }
     res.json({ invitation: found });
@@ -244,12 +223,12 @@ export function createApiApp(): express.Express {
   app.post('/api/public/invitation/:id/rsvp', (req: Request, res: Response) => {
     const found = db.publicInvitations.find((inv) => inv.id === req.params.id);
     if (!found) {
-      res.status(404).json({ error: 'Invitation en ligne introuvable.' });
+      res.status(404).json({ error: 'Invitation introuvable.' });
       return;
     }
     const { name, phone, attending, message } = req.body ?? {};
     if (typeof name !== 'string' || name.trim().length < 2) {
-      res.status(400).json({ error: 'Veuillez indiquer votre nom.' });
+      res.status(400).json({ error: 'Nom requis.' });
       return;
     }
     const rsvp = {
@@ -265,114 +244,6 @@ export function createApiApp(): express.Express {
     res.status(201).json({ rsvp });
   });
 
-  // Synchronisation commandes d'impression et demandes sur mesure pour l'admin
-  app.post('/api/orders/print', (req: Request, res: Response) => {
-    const order = req.body as PrintOrder;
-    if (!order || !order.id || !order.projectTitle) {
-      res.status(400).json({ error: 'Commande d’impression invalide.' });
-      return;
-    }
-    const idx = db.printOrders.findIndex((o) => o.id === order.id);
-    if (idx >= 0) db.printOrders[idx] = order;
-    else db.printOrders.unshift(order);
-    saveDb(db);
-    res.status(201).json({ order });
-  });
-
-  app.post('/api/orders/custom', (req: Request, res: Response) => {
-    const reqItem = req.body as CustomDesignRequest;
-    if (!reqItem || !reqItem.id || !reqItem.title) {
-      res.status(400).json({ error: 'Demande sur mesure invalide.' });
-      return;
-    }
-    const idx = db.customRequests.findIndex((c) => c.id === reqItem.id);
-    if (idx >= 0) db.customRequests[idx] = reqItem;
-    else db.customRequests.unshift(reqItem);
-    saveDb(db);
-    res.status(201).json({ customRequest: reqItem });
-  });
-
-  // Espace Administrateur protégé par code
-  app.post('/api/admin/verify', (req: Request, res: Response) => {
-    const { code } = req.body ?? {};
-    if (!isValidAdminCode(code)) {
-      res.status(401).json({ error: 'Code administrateur incorrect.' });
-      return;
-    }
-    res.json({
-      ok: true,
-      pricing: db.pricing,
-      templates: db.templates,
-      customRequests: db.customRequests,
-      printOrders: db.printOrders,
-    });
-  });
-
-  app.post('/api/admin/pricing', (req: Request, res: Response) => {
-    const { code, pricing } = req.body ?? {};
-    if (!isValidAdminCode(code)) {
-      res.status(401).json({ error: 'Accès non autorisé.' });
-      return;
-    }
-    if (!pricing || typeof pricing !== 'object') {
-      res.status(400).json({ error: 'Grille invalide.' });
-      return;
-    }
-    db.pricing = pricing as PricingGridConfig;
-    saveDb(db);
-    res.json({ pricing: db.pricing });
-  });
-
-  app.post('/api/admin/templates', (req: Request, res: Response) => {
-    const { code, templates } = req.body ?? {};
-    if (!isValidAdminCode(code)) {
-      res.status(401).json({ error: 'Accès non autorisé.' });
-      return;
-    }
-    if (!Array.isArray(templates)) {
-      res.status(400).json({ error: 'Liste de modèles invalide.' });
-      return;
-    }
-    db.templates = templates as TemplateItem[];
-    saveDb(db);
-    res.json({ templates: db.templates });
-  });
-
-  app.patch('/api/admin/print-orders/:id', (req: Request, res: Response) => {
-    const { code, status } = req.body ?? {};
-    if (!isValidAdminCode(code)) {
-      res.status(401).json({ error: 'Accès non autorisé.' });
-      return;
-    }
-    const order = db.printOrders.find((o) => o.id === req.params.id);
-    if (!order) {
-      res.status(404).json({ error: 'Commande introuvable.' });
-      return;
-    }
-    order.status = status;
-    order.updatedAt = new Date().toISOString();
-    saveDb(db);
-    res.json({ order });
-  });
-
-  app.patch('/api/admin/custom-requests/:id', (req: Request, res: Response) => {
-    const { code, status, designerNote } = req.body ?? {};
-    if (!isValidAdminCode(code)) {
-      res.status(401).json({ error: 'Accès non autorisé.' });
-      return;
-    }
-    const item = db.customRequests.find((c) => c.id === req.params.id);
-    if (!item) {
-      res.status(404).json({ error: 'Demande introuvable.' });
-      return;
-    }
-    if (status) item.status = status;
-    if (typeof designerNote === 'string') item.designerNote = designerNote;
-    item.updatedAt = new Date().toISOString();
-    saveDb(db);
-    res.json({ customRequest: item });
-  });
-
   return app;
 }
 
@@ -380,7 +251,6 @@ async function startServer() {
   const app = createApiApp();
   const httpServer = http.createServer(app);
 
-  // Vite Dev Middleware or Static Production Build
   if (process.env.NODE_ENV !== 'production') {
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
     if (hmrDisabled) {
@@ -461,7 +331,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('vite-error-ove
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`FêteCarte server listening on http://localhost:${PORT}`);
+    console.log(`Karta Services server listening on http://localhost:${PORT}`);
   });
 }
 

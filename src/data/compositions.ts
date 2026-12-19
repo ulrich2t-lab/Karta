@@ -1,413 +1,312 @@
 import type {
-  ContentLanguage,
   DesignPalette,
   FontFamilyName,
   OccasionType,
   StudioAmbianceId,
-} from '../types/fetecarte.ts';
+  ContentLanguage,
+  MotifType,
+} from '../types/karta.ts';
+import { getPaletteById } from './palettes.ts';
 
-export interface StudioAmbianceSpec {
+export interface StudioAmbiance {
   id: StudioAmbianceId;
-  name: string;
+  label: string;
+  labelEn: string;
+  labelAr: string;
   subtitle: string;
-  description: string;
-  previewSwatches: [string, string, string];
-  palettes: DesignPalette[];
+  badge: string;
+  primaryPalette: DesignPalette;
+  variantPalettes: DesignPalette[];
   titleFont: FontFamilyName;
   bodyFont: FontFamilyName;
+  defaultMotif: MotifType;
+  paperHint: string;
 }
 
-export const STUDIO_AMBIANCES: StudioAmbianceSpec[] = [
+export const STUDIO_AMBIANCES: StudioAmbiance[] = [
   {
     id: 'elegance_doree',
-    name: 'Élégance dorée',
-    subtitle: 'Or chaud, ivoire & grand prestige',
-    description: 'Calligraphie éditoriale, doubles filets dorés et contrastes dignes d’un gala royal.',
-    previewSwatches: ['#FAF6EE', '#B45309', '#1C1917'],
+    label: 'Élégance dorée',
+    labelEn: 'Golden Elegance',
+    labelAr: 'أناقة ذهبية',
+    subtitle: 'Ivoire satiné, noir velours, dorures fines & monogrammes.',
+    badge: 'Prestige',
+    primaryPalette: getPaletteById('noir_or_studio'),
+    variantPalettes: [
+      getPaletteById('or_imperial'),
+      getPaletteById('saphir_imperial'),
+      getPaletteById('bordeaux_or'),
+      getPaletteById('champagne_prestige'),
+    ],
     titleFont: 'Playfair Display',
     bodyFont: 'Plus Jakarta Sans',
-    palettes: [
-      {
-        id: 'ed_ivoire_or',
-        name: 'Ivoire & Or Impérial',
-        background: '#FAF6EE',
-        accent: '#B45309',
-        textPrimary: '#1C1917',
-        textSecondary: '#78572B',
-        borderStyle: 'double-gold',
-        motif: 'sahel-filigree',
-      },
-      {
-        id: 'ed_noir_or',
-        name: 'Velours Noir & Or',
-        background: '#111015',
-        accent: '#EAB308',
-        textPrimary: '#FBF8F1',
-        textSecondary: '#D6D3D1',
-        borderStyle: 'double-gold',
-        motif: 'velvet-marquee',
-      },
-      {
-        id: 'ed_indigo_or',
-        name: 'Indigo Royal & Dorure',
-        background: '#171449',
-        accent: '#F59E0B',
-        textPrimary: '#FFFFFF',
-        textSecondary: '#DDD6FE',
-        borderStyle: 'double-gold',
-        motif: 'gold-crest',
-      },
-      {
-        id: 'ed_bordeaux_or',
-        name: 'Grenat & Or Chaud',
-        background: '#4C1022',
-        accent: '#FBBF24',
-        textPrimary: '#FFFDF8',
-        textSecondary: '#FBCFE8',
-        borderStyle: 'double-gold',
-        motif: 'sahel-filigree',
-      },
-    ],
+    defaultMotif: 'crest',
+    paperHint: 'Papier texturé 350 g + effet dorure',
   },
   {
     id: 'tradition',
-    name: 'Tradition',
-    subtitle: 'Motifs du Sahel & noblesse d’Afrique de l’Ouest',
-    description: 'Géométries inspirées de l’artisanat nigérien, indigo profond, ocre et émeraude.',
-    previewSwatches: ['#1F1863', '#D97706', '#FDF8F0'],
-    titleFont: 'Playfair Display',
-    bodyFont: 'Plus Jakarta Sans',
-    palettes: [
-      {
-        id: 'tr_indigo_sahel',
-        name: 'Indigo Touareg & Or',
-        background: '#1B1654',
-        accent: '#F59E0B',
-        textPrimary: '#FAF7F0',
-        textSecondary: '#E0E7FF',
-        borderStyle: 'geometric-sahel',
-        motif: 'sahel-filigree',
-      },
-      {
-        id: 'tr_sable_henne',
-        name: 'Sable d’Agadez & Henné',
-        background: '#FBF3E6',
-        accent: '#9A3412',
-        textPrimary: '#291711',
-        textSecondary: '#7C2D12',
-        borderStyle: 'geometric-sahel',
-        motif: 'sahel-filigree',
-      },
-      {
-        id: 'tr_emeraude_aid',
-        name: 'Émeraude & Croissant d’Or',
-        background: '#064E3B',
-        accent: '#FBBF24',
-        textPrimary: '#FDFBF7',
-        textSecondary: '#A7F3D0',
-        borderStyle: 'festive-arch',
-        motif: 'gold-crest',
-      },
-      {
-        id: 'tr_terre_bronze',
-        name: 'Terre Ocre & Bronze',
-        background: '#3B1E12',
-        accent: '#F59E0B',
-        textPrimary: '#FFF8F0',
-        textSecondary: '#FDE68A',
-        borderStyle: 'geometric-sahel',
-        motif: 'sahel-filigree',
-      },
+    label: 'Tradition',
+    labelEn: 'Heritage',
+    labelAr: 'تراث وأصالة',
+    subtitle: 'Émeraude, bordeaux, safran & géométrie raffinée multi-culturelle.',
+    badge: 'Célébration',
+    primaryPalette: getPaletteById('emeraude_or'),
+    variantPalettes: [
+      getPaletteById('bordeaux_or'),
+      getPaletteById('ocre_dore'),
+      getPaletteById('chocolat_or'),
+      getPaletteById('indigo_royal'),
     ],
+    titleFont: 'Playfair Display',
+    bodyFont: 'Bricolage Grotesque',
+    defaultMotif: 'filigree',
+    paperHint: 'Papier couché mat 350 g',
   },
   {
     id: 'fete_coloree',
-    name: 'Fête colorée',
-    subtitle: 'Énergie vibrante pour concerts, soirées & anniversaires',
-    description: 'Composition audacieuse, typographie rythmée et contrastes solaires ultra-lisibles.',
-    previewSwatches: ['#1E113A', '#F97316', '#FFF4EA'],
+    label: 'Fête colorée',
+    labelEn: 'Festive Color',
+    labelAr: 'احتفال مبهج',
+    subtitle: 'Énergie moderne, contrastes joyeux pour concerts, soirées et fêtes.',
+    badge: 'Vibrant',
+    primaryPalette: getPaletteById('cobalt_scene'),
+    variantPalettes: [
+      getPaletteById('festival_tropical'),
+      getPaletteById('fuchsia_soiree'),
+      getPaletteById('safran_epice'),
+      getPaletteById('lagon_turquoise'),
+    ],
     titleFont: 'Bricolage Grotesque',
     bodyFont: 'Plus Jakarta Sans',
-    palettes: [
-      {
-        id: 'fc_scene_nuit',
-        name: 'Scène Nocturne & Néon Or',
-        background: '#1E113A',
-        accent: '#F97316',
-        textPrimary: '#FFFFFF',
-        textSecondary: '#E9D5FF',
-        borderStyle: 'festive-arch',
-        motif: 'stage-spotlight',
-      },
-      {
-        id: 'fc_mangue_soleil',
-        name: 'Mangue & Corail Festif',
-        background: '#FFF5EB',
-        accent: '#EA580C',
-        textPrimary: '#27130A',
-        textSecondary: '#9A3412',
-        borderStyle: 'festive-arch',
-        motif: 'festival-burst',
-      },
-      {
-        id: 'fc_turquoise_or',
-        name: 'Lagune & Soleil',
-        background: '#0B3B49',
-        accent: '#FBBF24',
-        textPrimary: '#FFFFFF',
-        textSecondary: '#BAE6FD',
-        borderStyle: 'festive-arch',
-        motif: 'festival-burst',
-      },
-      {
-        id: 'fc_prune_or',
-        name: 'Prune Scène & Cuivre',
-        background: '#3B0764',
-        accent: '#FB923C',
-        textPrimary: '#FFFDFB',
-        textSecondary: '#F3E8FF',
-        borderStyle: 'festive-arch',
-        motif: 'stage-spotlight',
-      },
-    ],
+    defaultMotif: 'festival-burst',
+    paperHint: 'Papier couché brillant 300 g',
   },
   {
     id: 'moderne_epure',
-    name: 'Moderne épuré',
-    subtitle: 'Architecture éditoriale & minimalisme raffiné',
-    description: 'Lignes pures, grands blancs respirants et typographie contemporaine sans surcharge.',
-    previewSwatches: ['#FFFFFF', '#1F1863', '#111827'],
+    label: 'Moderne épuré',
+    labelEn: 'Modern Minimal',
+    labelAr: 'عصري بسيط',
+    subtitle: 'Typographie éditoriale, grands espaces calmes & lignes nettes.',
+    badge: 'Éditorial',
+    primaryPalette: getPaletteById('ivoire_encre'),
+    variantPalettes: [
+      getPaletteById('grege_epure'),
+      getPaletteById('obsidienne_argent'),
+      getPaletteById('azur_porcelaine'),
+      getPaletteById('taupe_chic'),
+    ],
     titleFont: 'Bricolage Grotesque',
     bodyFont: 'Plus Jakarta Sans',
-    palettes: [
-      {
-        id: 'me_craie_indigo',
-        name: 'Craie Pure & Indigo',
-        background: '#FFFFFF',
-        accent: '#1F1863',
-        textPrimary: '#111827',
-        textSecondary: '#4B5563',
-        borderStyle: 'minimal-hairline',
-        motif: 'minimal-frame',
-      },
-      {
-        id: 'me_lin_charbon',
-        name: 'Lin Naturel & Charbon',
-        background: '#F5F3EE',
-        accent: '#0F172A',
-        textPrimary: '#0F172A',
-        textSecondary: '#475569',
-        borderStyle: 'minimal-hairline',
-        motif: 'minimal-frame',
-      },
-      {
-        id: 'me_ardoise_or',
-        name: 'Ardoise Mat & Or Doux',
-        background: '#1E293B',
-        accent: '#F59E0B',
-        textPrimary: '#F8FAFC',
-        textSecondary: '#CBD5E1',
-        borderStyle: 'minimal-hairline',
-        motif: 'minimal-frame',
-      },
-      {
-        id: 'me_sauge_graphite',
-        name: 'Sauge Douce & Graphite',
-        background: '#F1F6F3',
-        accent: '#065F46',
-        textPrimary: '#11221B',
-        textSecondary: '#3F5E51',
-        borderStyle: 'minimal-hairline',
-        motif: 'minimal-frame',
-      },
-    ],
+    defaultMotif: 'minimal-frame',
+    paperHint: 'Papier coton mat 350 g',
   },
   {
     id: 'jardin_fleuri',
-    name: 'Jardin fleuri',
-    subtitle: 'Poésie botanique, arches & tons tendres',
-    description: 'Parfait pour mariages champêtres, baptêmes lumineux et cartes de remerciement délicates.',
-    previewSwatches: ['#FDF7F7', '#9D174D', '#065F46'],
+    label: 'Jardin fleuri',
+    labelEn: 'Botanical Garden',
+    labelAr: 'حديقة زهور',
+    subtitle: 'Sauge, rose poudré, lilas & arches botaniques délicates.',
+    badge: 'Douceur',
+    primaryPalette: getPaletteById('sauge_ivoire'),
+    variantPalettes: [
+      getPaletteById('rose_poudre'),
+      getPaletteById('blush_champagne'),
+      getPaletteById('lavande_claire'),
+      getPaletteById('peony_douce'),
+    ],
     titleFont: 'Playfair Display',
     bodyFont: 'Plus Jakarta Sans',
-    palettes: [
-      {
-        id: 'jf_petale_sauge',
-        name: 'Pétale Rose & Sauge',
-        background: '#FDF7F7',
-        accent: '#9D174D',
-        textPrimary: '#2B1922',
-        textSecondary: '#6B4254',
-        borderStyle: 'double-gold',
-        motif: 'botanical-arch',
-      },
-      {
-        id: 'jf_jardin_olive',
-        name: 'Blanc Jardin & Olive',
-        background: '#F7FAF5',
-        accent: '#15803D',
-        textPrimary: '#142619',
-        textSecondary: '#4A6B53',
-        borderStyle: 'festive-arch',
-        motif: 'botanical-arch',
-      },
-      {
-        id: 'jf_ivoire_lavande',
-        name: 'Ivoire & Mauve Doux',
-        background: '#FAF7FC',
-        accent: '#6D28D9',
-        textPrimary: '#241736',
-        textSecondary: '#5B4973',
-        borderStyle: 'double-gold',
-        motif: 'botanical-arch',
-      },
-      {
-        id: 'jf_peche_or',
-        name: 'Pêche Dorée & Terracotta',
-        background: '#FFF7F2',
-        accent: '#C2410C',
-        textPrimary: '#2D160F',
-        textSecondary: '#7C4231',
-        borderStyle: 'festive-arch',
-        motif: 'botanical-arch',
-      },
-    ],
+    defaultMotif: 'botanical-arch',
+    paperHint: 'Papier vergé texturé 320 g',
   },
 ];
 
 export interface StudioComposition {
   id: string;
   name: string;
-  architecture:
-    | 'royal_center'
-    | 'editorial_split'
-    | 'arch_medallion'
-    | 'photo_hero_top'
-    | 'photo_split_band'
-    | 'minimal_asymmetric'
-    | 'ticket_vip_souche'
-    | 'ticket_stage_banner';
-  preferredAmbiances: StudioAmbianceId[];
-  align: 'center' | 'left';
-  uppercaseTitle?: boolean;
-  photoFrame: 'arch' | 'circle' | 'rounded' | 'rect';
-  photoPreset: 'golden' | 'portrait' | 'vivid' | 'auto';
+  description: string;
+  ambianceIds: StudioAmbianceId[];
+  motif: MotifType;
+  layoutVariant: 'classic_center' | 'editorial_split' | 'crest_monogram' | 'arch_hero' | 'marquee_poster';
+  colorShift: 'primary' | 'light' | 'dark' | 'gold';
 }
 
-// 24 distinct smart layout compositions
 export const STUDIO_COMPOSITIONS: StudioComposition[] = [
-  { id: 'cmp_royal_center', name: 'Blason Royal Centré', architecture: 'royal_center', preferredAmbiances: ['elegance_doree', 'tradition'], align: 'center', photoFrame: 'circle', photoPreset: 'golden' },
-  { id: 'cmp_arch_imperial', name: 'Arche Impériale du Fleuve', architecture: 'arch_medallion', preferredAmbiances: ['elegance_doree', 'tradition', 'jardin_fleuri'], align: 'center', photoFrame: 'arch', photoPreset: 'golden' },
-  { id: 'cmp_editorial_gauche', name: 'Éditorial Typo Gauche', architecture: 'editorial_split', preferredAmbiances: ['moderne_epure', 'elegance_doree'], align: 'left', photoFrame: 'rounded', photoPreset: 'portrait' },
-  { id: 'cmp_bandeau_photo', name: 'Portrait Haut & Cartouche', architecture: 'photo_hero_top', preferredAmbiances: ['jardin_fleuri', 'fete_coloree', 'elegance_doree'], align: 'center', photoFrame: 'rounded', photoPreset: 'portrait' },
-  { id: 'cmp_sahel_geometrique', name: 'Géométrie du Sahel', architecture: 'royal_center', preferredAmbiances: ['tradition', 'elegance_doree'], align: 'center', uppercaseTitle: true, photoFrame: 'arch', photoPreset: 'golden' },
-  { id: 'cmp_asym_galerie', name: 'Galerie Asymétrique', architecture: 'minimal_asymmetric', preferredAmbiances: ['moderne_epure', 'fete_coloree'], align: 'left', photoFrame: 'rect', photoPreset: 'auto' },
-  { id: 'cmp_medaillon_or', name: 'Médaillon Doré', architecture: 'arch_medallion', preferredAmbiances: ['elegance_doree', 'jardin_fleuri'], align: 'center', photoFrame: 'circle', photoPreset: 'golden' },
-  { id: 'cmp_affiche_soleil', name: 'Affiche Solaire Festif', architecture: 'photo_split_band', preferredAmbiances: ['fete_coloree', 'tradition'], align: 'center', uppercaseTitle: true, photoFrame: 'rounded', photoPreset: 'vivid' },
-  { id: 'cmp_jardin_arche', name: 'Arche Botanique', architecture: 'arch_medallion', preferredAmbiances: ['jardin_fleuri'], align: 'center', photoFrame: 'arch', photoPreset: 'portrait' },
-  { id: 'cmp_minimal_ligne', name: 'Ligne Pure Contemporaine', architecture: 'minimal_asymmetric', preferredAmbiances: ['moderne_epure'], align: 'left', photoFrame: 'rounded', photoPreset: 'auto' },
-  { id: 'cmp_velours_gala', name: 'Velours & Cadre de Gala', architecture: 'royal_center', preferredAmbiances: ['elegance_doree', 'fete_coloree'], align: 'center', uppercaseTitle: true, photoFrame: 'circle', photoPreset: 'golden' },
-  { id: 'cmp_photo_duotone', name: 'Diptyque Photo & Date', architecture: 'photo_split_band', preferredAmbiances: ['moderne_epure', 'jardin_fleuri', 'fete_coloree'], align: 'left', photoFrame: 'rounded', photoPreset: 'vivid' },
-  { id: 'cmp_filigrane_tradition', name: 'Tapisserie d’Honneur', architecture: 'royal_center', preferredAmbiances: ['tradition'], align: 'center', photoFrame: 'arch', photoPreset: 'golden' },
-  { id: 'cmp_cocktail_chic', name: 'Carton Cocktail Éditorial', architecture: 'editorial_split', preferredAmbiances: ['moderne_epure', 'fete_coloree'], align: 'left', photoFrame: 'circle', photoPreset: 'vivid' },
-  { id: 'cmp_couronne_fleurs', name: 'Couronne & Calligraphie', architecture: 'photo_hero_top', preferredAmbiances: ['jardin_fleuri', 'elegance_doree'], align: 'center', photoFrame: 'circle', photoPreset: 'portrait' },
-  { id: 'cmp_soiree_projecteur', name: 'Projecteur Scénique', architecture: 'photo_split_band', preferredAmbiances: ['fete_coloree'], align: 'center', uppercaseTitle: true, photoFrame: 'rounded', photoPreset: 'vivid' },
-  { id: 'cmp_prestige_bilingue', name: 'Double Symétrie Prestige', architecture: 'royal_center', preferredAmbiances: ['tradition', 'elegance_doree'], align: 'center', photoFrame: 'arch', photoPreset: 'golden' },
-  { id: 'cmp_horizontale_pure', name: 'Ruban Moderne', architecture: 'minimal_asymmetric', preferredAmbiances: ['moderne_epure', 'elegance_doree'], align: 'left', photoFrame: 'rounded', photoPreset: 'auto' },
-  { id: 'cmp_oasis_floral', name: 'Oasis Poétique', architecture: 'arch_medallion', preferredAmbiances: ['jardin_fleuri', 'tradition'], align: 'center', photoFrame: 'arch', photoPreset: 'portrait' },
-  { id: 'cmp_fete_eclat', name: 'Éclat Festif', architecture: 'photo_hero_top', preferredAmbiances: ['fete_coloree', 'jardin_fleuri'], align: 'center', photoFrame: 'circle', photoPreset: 'vivid' },
-  { id: 'cmp_ticket_souche_or', name: 'Ticket Souche Prestige', architecture: 'ticket_vip_souche', preferredAmbiances: ['elegance_doree', 'tradition'], align: 'left', uppercaseTitle: true, photoFrame: 'rounded', photoPreset: 'golden' },
-  { id: 'cmp_ticket_scene_live', name: 'Ticket Scène & Affiche', architecture: 'ticket_stage_banner', preferredAmbiances: ['fete_coloree', 'moderne_epure'], align: 'left', uppercaseTitle: true, photoFrame: 'rounded', photoPreset: 'vivid' },
-  { id: 'cmp_ticket_minimal_pass', name: 'Pass Épuré Numéroté', architecture: 'ticket_vip_souche', preferredAmbiances: ['moderne_epure', 'jardin_fleuri'], align: 'left', photoFrame: 'rect', photoPreset: 'auto' },
-  { id: 'cmp_remerciement_scelle', name: 'Sceau de Gratitude', architecture: 'royal_center', preferredAmbiances: ['elegance_doree', 'jardin_fleuri', 'tradition'], align: 'center', photoFrame: 'circle', photoPreset: 'portrait' },
+  { id: 'c01', name: 'Médaillon Royal', description: 'Monogramme central entouré d’un double filet doré.', ambianceIds: ['elegance_doree', 'tradition'], motif: 'crest', layoutVariant: 'crest_monogram', colorShift: 'gold' },
+  { id: 'c02', name: 'Arche Botanique', description: 'Couronne végétale fine encadrant l’événement.', ambianceIds: ['jardin_fleuri', 'elegance_doree'], motif: 'botanical-arch', layoutVariant: 'arch_hero', colorShift: 'light' },
+  { id: 'c03', name: 'Velours Nocturne', description: 'Fond sombre intense et typographie lumineuse.', ambianceIds: ['elegance_doree', 'fete_coloree'], motif: 'velvet-marquee', layoutVariant: 'marquee_poster', colorShift: 'dark' },
+  { id: 'c04', name: 'Épure Galerie', description: 'Mise en page magazine avec alignement net et air généreux.', ambianceIds: ['moderne_epure'], motif: 'minimal-frame', layoutVariant: 'editorial_split', colorShift: 'light' },
+  { id: 'c05', name: 'Filigrane d’Or', description: 'Ornements d’angle délicats façon papeterie de luxe.', ambianceIds: ['tradition', 'elegance_doree'], motif: 'filigree', layoutVariant: 'classic_center', colorShift: 'gold' },
+  { id: 'c06', name: 'Scène Live', description: 'Composition affiche de concert avec projecteurs graphiques.', ambianceIds: ['fete_coloree'], motif: 'stage-spotlight', layoutVariant: 'marquee_poster', colorShift: 'dark' },
+  { id: 'c07', name: 'Éclat Festif', description: 'Rayons géométriques dynamiques pour grandes fêtes.', ambianceIds: ['fete_coloree', 'tradition'], motif: 'festival-burst', layoutVariant: 'classic_center', colorShift: 'primary' },
+  { id: 'c08', name: 'Signature Moderne', description: 'Titre sculptural en haut et détails calmes alignés.', ambianceIds: ['moderne_epure', 'elegance_doree'], motif: 'minimal-frame', layoutVariant: 'classic_center', colorShift: 'primary' },
+  { id: 'c09', name: 'Blason d’Honneur', description: 'Cadre statutaire idéal pour galas et remises de prix.', ambianceIds: ['elegance_doree'], motif: 'crest', layoutVariant: 'crest_monogram', colorShift: 'dark' },
+  { id: 'c10', name: 'Herbier Doux', description: 'Arches botaniques et palette pastel lumineuse.', ambianceIds: ['jardin_fleuri'], motif: 'botanical-arch', layoutVariant: 'classic_center', colorShift: 'light' },
+  { id: 'c11', name: 'Affiche Cinéma', description: 'Hiérarchie spectaculaire et bandeaux de date nets.', ambianceIds: ['fete_coloree', 'moderne_epure'], motif: 'stage-spotlight', layoutVariant: 'editorial_split', colorShift: 'dark' },
+  { id: 'c12', name: 'Cadre Joaillerie', description: 'Double filet fin et touches champagne subtiles.', ambianceIds: ['elegance_doree', 'jardin_fleuri'], motif: 'filigree', layoutVariant: 'arch_hero', colorShift: 'gold' },
+  { id: 'c13', name: 'Tapisserie Fine', description: 'Motif géométrique équilibré pour célébrations culturelles.', ambianceIds: ['tradition'], motif: 'filigree', layoutVariant: 'crest_monogram', colorShift: 'primary' },
+  { id: 'c14', name: 'Contrastes Chic', description: 'Édition noir/ivoire intemporelle à fort contraste.', ambianceIds: ['moderne_epure', 'elegance_doree'], motif: 'minimal-frame', layoutVariant: 'editorial_split', colorShift: 'dark' },
+  { id: 'c15', name: 'Horizon Pastel', description: 'Composition douce et aérée pour baby showers et baptêmes.', ambianceIds: ['jardin_fleuri', 'moderne_epure'], motif: 'botanical-arch', layoutVariant: 'arch_hero', colorShift: 'light' },
+  { id: 'c16', name: 'Marquee Prestige', description: 'Encadrement théâtre avec numérotation soignée.', ambianceIds: ['fete_coloree', 'elegance_doree'], motif: 'velvet-marquee', layoutVariant: 'marquee_poster', colorShift: 'gold' },
+  { id: 'c17', name: 'Étoile du Soir', description: 'Equilibre centré pensé pour les fêtes de fin d’année.', ambianceIds: ['elegance_doree', 'fete_coloree'], motif: 'festival-burst', layoutVariant: 'classic_center', colorShift: 'dark' },
+  { id: 'c18', name: 'Ligne Suisse', description: 'Alignement rigoureux ultra-lisible pour formats compacts.', ambianceIds: ['moderne_epure'], motif: 'minimal-frame', layoutVariant: 'editorial_split', colorShift: 'primary' },
+  { id: 'c19', name: 'Rosace Solennelle', description: 'Ornement d’honneur parfait pour mariages et fiançailles.', ambianceIds: ['tradition', 'jardin_fleuri'], motif: 'crest', layoutVariant: 'arch_hero', colorShift: 'light' },
+  { id: 'c20', name: 'Nuit d’Opéra', description: 'Sombre velouté et contrastes métalliques raffinés.', ambianceIds: ['elegance_doree'], motif: 'velvet-marquee', layoutVariant: 'classic_center', colorShift: 'dark' },
+  { id: 'c21', name: 'Bouquet Pastel', description: 'Douceur romantique avec typographie serif élégante.', ambianceIds: ['jardin_fleuri'], motif: 'filigree', layoutVariant: 'classic_center', colorShift: 'light' },
+  { id: 'c22', name: 'Impulsion Couleur', description: 'Composition rythmée avec accent fort sur la date.', ambianceIds: ['fete_coloree'], motif: 'festival-burst', layoutVariant: 'editorial_split', colorShift: 'primary' },
+  { id: 'c23', name: 'Sceau Impérial', description: 'Symétrie classique et signature d’exception.', ambianceIds: ['tradition', 'elegance_doree'], motif: 'crest', layoutVariant: 'crest_monogram', colorShift: 'primary' },
+  { id: 'c24', name: 'Galerie d’Or', description: 'Minimalisme lumineux souligné d’une touche métallique.', ambianceIds: ['moderne_epure', 'elegance_doree'], motif: 'minimal-frame', layoutVariant: 'arch_hero', colorShift: 'gold' },
 ];
 
-export type CopyTone = 'formel' | 'chaleureux' | 'familial';
-
-export function buildReadyCopyVersions(params: {
-  occasion: OccasionType;
-  names: string;
+export interface ReadyCopyVersion {
+  tone: 'formel' | 'chaleureux' | 'familial';
+  label: string;
   title: string;
-  date: string;
-  venue: string;
-  language: ContentLanguage;
-}): Record<CopyTone, string> {
-  const { occasion, names, title, venue, language } = params;
-  const n = names.trim() || 'Nos familles';
-  const t = title.trim() || 'Notre grande célébration';
-  const v = venue.trim() || 'Niamey';
+  message: string;
+}
 
-  if (language === 'en') {
-    return {
-      formel: `${n} have the honor of inviting you to ${t} at ${v}. Your presence will grace this memorable occasion.`,
-      chaleureux: `Come celebrate ${t} with ${n}! Expect joyful moments, warm hospitality, and unforgettable memories at ${v}.`,
-      familial: `With full hearts and family blessings, ${n} warmly welcome you to gather together for ${t} at ${v}.`,
-    };
-  }
+export function buildReadyCopyVersions(
+  occasion: OccasionType,
+  names: string,
+  language: ContentLanguage,
+  venue: string
+): ReadyCopyVersion[] {
+  const who = names.trim() || 'Nos hôtes';
+  const where = venue.trim() || 'au lieu de réception';
 
   if (language === 'ar') {
-    return {
-      formel: `يتشرف ${n} بدعوتكم لحضور ${t} في ${v}. حضوركم يزيد هذا الحفل بهجة وتشريفاً.`,
-      chaleureux: `بكل محبة وسرور ندعوكم لمشاركتنا فرحة ${t} مع ${n} في ${v}، لنصنع معاً أجمل الذكريات.`,
-      familial: `ببركة الأهل والأحباب، ترحب عائلة ${n} بكم لحضور ${t} وتبادل التهاني في ${v}.`,
+    const labelMap: Record<OccasionType, string> = {
+      mariage: 'دعوة زفاف',
+      fiancailles: 'دعوة خطوبة',
+      bapteme: 'حفل تسمية ومولود',
+      anniversaire: 'حفل عيد ميلاد',
+      baby_shower: 'استقبال مولود',
+      diplome: 'حفل تخرج',
+      fetes_religieuses: 'تهنئة ودعوة عيد مبارك',
+      fin_annee: 'حفل نهاية العام',
+      concert: 'حفل موسيقي حي',
+      soiree: 'دعوة سهرة خاصة',
+      gala: 'حفل عشاء رسمي',
+      spectacle: 'عرض مسرحي خاص',
     };
+    const title = labelMap[occasion];
+    return [
+      {
+        tone: 'formel',
+        label: 'رسمي',
+        title,
+        message: `يتشرف ${who} بدعوتكم لحضور هذه المناسبة السعيدة في ${where}. حضوركم يزيدنا شرفاً وبهجة.`,
+      },
+      {
+        tone: 'chaleureux',
+        label: 'دافئ',
+        title,
+        message: `بكل حب وسرور ندعوكم لمشاركتنا فرحتنا مع ${who} في ${where}. أهلاً وسهلاً بالجميع.`,
+      },
+      {
+        tone: 'familial',
+        label: 'عائلي',
+        title,
+        message: `تجتمع العائلة والأحباء للاحتفاء بـ ${who} في ${where}. ننتظركم بقلوب مفتوحة.`,
+      },
+    ];
   }
+
+  if (language === 'en') {
+    const titleMap: Record<OccasionType, string> = {
+      mariage: 'Wedding Celebration',
+      fiancailles: 'Engagement Party',
+      bapteme: 'Naming Ceremony',
+      anniversaire: 'Birthday Celebration',
+      baby_shower: 'Baby Shower',
+      diplome: 'Graduation Celebration',
+      fetes_religieuses: 'Holiday Gathering',
+      fin_annee: 'New Year Evening',
+      concert: 'Live Concert',
+      soiree: 'Private Evening',
+      gala: 'Grand Gala',
+      spectacle: 'Special Show',
+    };
+    const title = titleMap[occasion];
+    return [
+      {
+        tone: 'formel',
+        label: 'Formal',
+        title,
+        message: `You are cordially invited to celebrate with ${who} at ${where}. Your presence will be deeply honored.`,
+      },
+      {
+        tone: 'chaleureux',
+        label: 'Warm',
+        title,
+        message: `With joy and gratitude, join ${who} at ${where} for an unforgettable moment together.`,
+      },
+      {
+        tone: 'familial',
+        label: 'Family',
+        title,
+        message: `Family and dear friends are gathering at ${where} to celebrate ${who}. We cannot wait to see you.`,
+      },
+    ];
+  }
+
+  const titleFr: Record<OccasionType, string> = {
+    mariage: 'Célébration de mariage',
+    fiancailles: 'Soirée de fiançailles',
+    bapteme: 'Baptême & bénédiction',
+    anniversaire: 'Fête d’anniversaire',
+    baby_shower: 'Douce Baby Shower',
+    diplome: 'Remise de diplôme',
+    fetes_religieuses: 'Grande célébration',
+    fin_annee: 'Réveillon & fin d’année',
+    concert: 'Concert live',
+    soiree: 'Soirée privée',
+    gala: 'Gala de prestige',
+    spectacle: 'Spectacle exclusif',
+  };
+  const baseTitle = titleFr[occasion];
 
   if (language === 'bilingue') {
-    return {
-      formel: `${n} ont l’honneur de vous convier à ${t} (${v}).\nبيشرفنا حضوركم الكريم.`,
-      chaleureux: `Rejoignez ${n} pour célébrer ${t} dans la joie à ${v} !\nأهلاً وسهلاً بكم معنا.`,
-      familial: `Avec les bénédictions de la famille, ${n} vous attendent pour ${t} à ${v}.\nبارك الله لنا ولكم.`,
-    };
+    return [
+      {
+        tone: 'formel',
+        label: 'Formel · FR/EN',
+        title: `${baseTitle} / Invitation`,
+        message: `Nous avons l’honneur de vous convier avec ${who} · We are honored to invite you at ${where}.`,
+      },
+      {
+        tone: 'chaleureux',
+        label: 'Chaleureux · FR/EN',
+        title: `${baseTitle} / Celebration`,
+        message: `Venez partager ce moment précieux avec ${who} · Join us for a memorable celebration at ${where}.`,
+      },
+      {
+        tone: 'familial',
+        label: 'Familial · FR/EN',
+        title: `${baseTitle} / Together`,
+        message: `En famille et entre amis autour de ${who} · Family & friends gathering at ${where}.`,
+      },
+    ];
   }
 
-  const occasionHooks: Record<OccasionType, Record<CopyTone, string>> = {
-    mariage: {
-      formel: `${n} et leurs familles ont l’honneur de vous convier à la cérémonie de mariage suivie du dîner de réception à ${v}.`,
-      chaleureux: `C’est avec une immense joie que ${n} vous invitent à célébrer leur union et à partager une soirée inoubliable à ${v}.`,
-      familial: `Sous la bénédiction des aînés et entourés de ceux qu’ils aiment, ${n} vous attendent pour célébrer leur mariage en famille à ${v}.`,
+  return [
+    {
+      tone: 'formel',
+      label: 'Formel',
+      title: baseTitle,
+      message: `${who} a l’honneur de vous convier à partager cette célébration d’exception ${where}. Votre présence sera notre plus belle joie.`,
     },
-    bapteme: {
-      formel: `Les parents ont l’honneur de vous inviter à la cérémonie de baptême et de bénédiction organisée à ${v}.`,
-      chaleureux: `Quelle joie d’accueillir un nouveau rayon de soleil ! Venez célébrer ce beau baptême avec ${n} à ${v}.`,
-      familial: `Toute la famille est réunie pour bénir notre enfant et partager un repas fraternel avec vous à ${v}.`,
+    {
+      tone: 'chaleureux',
+      label: 'Chaleureux',
+      title: baseTitle,
+      message: `C’est avec un immense bonheur que nous vous invitons à célébrer avec ${who} ${where}. Préparez-vous à un moment inoubliable.`,
     },
-    anniversaire: {
-      formel: `${n} ont le plaisir de vous convier à la réception d’anniversaire organisée en votre honneur à ${v}.`,
-      chaleureux: `Musique, sourires et toasts mémorables : venez fêter ${t} avec ${n} à ${v} !`,
-      familial: `Rien ne vaut la chaleur des proches pour souffler une bougie de plus : retrouvons-nous autour de ${n} à ${v}.`,
+    {
+      tone: 'familial',
+      label: 'Familial',
+      title: baseTitle,
+      message: `Toute la famille et les proches se réunissent ${where} pour entourer ${who} d’affection et de rires. Nous avons hâte de vous retrouver.`,
     },
-    tabaski: {
-      formel: `À l’occasion de l’Aïd El-Kébir, ${n} ont l’honneur de vous convier au grand déjeuner de Tabaski à ${v}.`,
-      chaleureux: `Paix, fraternité et festin partagé ! ${n} vous ouvrent leurs portes pour célébrer Tabaski dans la joie à ${v}.`,
-      familial: `Eid Moubarak ! Retrouvons-nous en famille pour les vœux, les prières et le repas convivial de Tabaski à ${v}.`,
-    },
-    fin_annee: {
-      formel: `${n} vous invitent à la soirée de prestige de fin d’année qui se tiendra à ${v}.`,
-      chaleureux: `Clôturons l’année en beauté ! Dîner festif, musique et bonne humeur vous attendent à ${v}.`,
-      familial: `Tous réunis pour remercier l’année écoulée et accueillir la nouvelle dans la tendresse et le partage à ${v}.`,
-    },
-    concert: {
-      formel: `${n} vous convient à une représentation musicale d’exception dans le cadre prestigieux de ${v}.`,
-      chaleureux: `Préparez-vous à vibrer ! Rythmes live, lumières et ambiance survoltée au rendez-vous à ${v}.`,
-      familial: `Une belle soirée musicale ouverte à tous pour chanter, danser et partager un grand moment à ${v}.`,
-    },
-    soiree: {
-      formel: `${n} ont le plaisir de vous accueillir pour une soirée privée placée sous le signe de l’élégance à ${v}.`,
-      chaleureux: `Ambiance lounge, sons choisis et belle énergie : ne manquez pas ${t} à ${v} !`,
-      familial: `Une soirée chaleureuse entre amis et proches pour décompresser, rire et profiter ensemble à ${v}.`,
-    },
-    gala: {
-      formel: `${n} vous prient d’honorer de votre présence le dîner de gala annuel organisé à ${v}.`,
-      chaleureux: `Tenue de fête et tapis rouge : célébrons l’excellence et l’élégance ensemble lors de ${t} à ${v}.`,
-      familial: `Une grande soirée de reconnaissance et de fierté partagée autour de ${n} à ${v}.`,
-    },
-    spectacle: {
-      formel: `${n} vous invitent à assister à la grande représentation artistique présentée à ${v}.`,
-      chaleureux: `Rires, émotions et talent pur sur scène : réservez votre soirée pour ${t} à ${v} !`,
-      familial: `Un spectacle vivant à savourer ensemble, petits et grands, dans une atmosphère conviviale à ${v}.`,
-    },
-  };
-
-  return occasionHooks[occasion];
+  ];
 }

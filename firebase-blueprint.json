@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private account profile, preferences, plan status, and palette favorites for a Karta Services user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "language": { "type": "string", "enum": ["fr", "en", "ar"] },
+        "currency": { "type": "string", "enum": ["EUR", "USD", "XOF", "GBP", "MAD", "CAD"] },
+        "unit": { "type": "string", "enum": ["cm", "in"] },
+        "plan": { "type": "string", "enum": ["standard", "pro"] },
+        "planRenewalAt": { "type": "string", "maxLength": 40 },
+        "lastReceiptId": { "type": "string", "maxLength": 128 },
+        "acceptedTerms": { "type": "boolean" },
+        "favoritePaletteIds": { "type": "array", "description": "Up to 40 saved palette IDs" },
+        "recentPaletteIds": { "type": "array", "description": "Up to 20 recent palette IDs" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "firstName", "email", "language", "currency", "unit", "plan", "acceptedTerms", "createdAt", "updatedAt"]
+    },
+    "DesignProjectDoc": {
+      "title": "DesignProjectDoc",
+      "description": "Private invitation, decorative ticket, or event pack saved by the owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventGroup": { "type": "string", "maxLength": 100 },
+        "source": { "type": "string", "enum": ["standard", "studio_pro"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["invitation", "ticket", "remerciement"] },
+        "occasion": { "type": "string", "maxLength": 40 },
+        "language": { "type": "string", "enum": ["fr", "en", "ar", "bilingue"] },
+        "formatKey": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "saved", "exported", "trashed"] },
+        "widthCm": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "palette": { "type": "object" },
+        "elements": { "type": "array" },
+        "deletedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "source", "title", "type", "occasion", "language", "formatKey", "status", "widthCm", "heightCm", "palette", "elements", "createdAt", "updatedAt"]
+    },
+    "GuestListDoc": {
+      "title": "GuestListDoc",
+      "description": "Private guest list imported by a user for batch personalization.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "guests": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "guests", "createdAt", "updatedAt"]
+    },
+    "PaymentReceiptDoc": {
+      "title": "PaymentReceiptDoc",
+      "description": "Simulated payment receipt attached to a user's Pro activation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNumber": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "kind": { "type": "string", "enum": ["pro_evenement", "pro_mensuel", "pro_annuel"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["EUR", "USD", "XOF", "GBP", "MAD", "CAD"] },
+        "provider": { "type": "string", "maxLength": 40 },
+        "accountRef": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["paid"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "receiptNumber", "kind", "label", "amount", "currency", "provider", "accountRef", "status", "createdAt"]
+    },
+    "PublicInvitationDoc": {
+      "title": "PublicInvitationDoc",
+      "description": "Shareable animated invitation card accessible directly by its ID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "musicEnabled": { "type": "boolean" },
+        "envelopeColor": { "type": "string", "maxLength": 20 },
+        "projectSnapshot": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "musicEnabled", "projectSnapshot", "createdAt"]
+    },
+    "InvitationRsvpDoc": {
+      "title": "InvitationRsvpDoc",
+      "description": "Guest RSVP reply submitted on a public animated invitation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "attending": { "type": "boolean" },
+        "message": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "attending", "createdAt"]
+    },
+    "PricingConfigDoc": {
+      "title": "PricingConfigDoc",
+      "description": "Global platform pricing and offer limits configuration managed by admin.",
+      "type": "object",
+      "properties": {
+        "standardMaxSavedProjects": { "type": "number" },
+        "proEventEur": { "type": "number" },
+        "proMonthlyEur": { "type": "number" },
+        "proAnnualEur": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["standardMaxSavedProjects", "proEventEur", "proMonthlyEur", "proAnnualEur", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile, preferences, and plan state."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/DesignProjectDoc" },
+      "description": "Private saved creations (invitations, decorative tickets, packs) belonging to userId."
+    },
+    "/users/{userId}/guestLists/{listId}": {
+      "schema": { "$ref": "#/entities/GuestListDoc" },
+      "description": "Private guest lists imported for batch personalization."
+    },
+    "/users/{userId}/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/PaymentReceiptDoc" },
+      "description": "Private payment receipts for Pro plan activation."
+    },
+    "/config/{docId}": {
+      "schema": { "$ref": "#/entities/PricingConfigDoc" },
+      "description": "Publicly readable pricing grid and offer limits; admin write only."
+    },
+    "/publicInvitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/PublicInvitationDoc" },
+      "description": "Public animated invitation accessible by direct ID (no list scraping)."
+    },
+    "/publicInvitations/{invitationId}/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/InvitationRsvpDoc" },
+      "description": "Guest RSVPs written by invitees and readable only by invitation owner or admin."
+    }
+  }
+}

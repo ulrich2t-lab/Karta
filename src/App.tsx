@@ -1,546 +1,621 @@
 import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
-  Crown,
-  FolderHeart,
+  FolderOpen,
   Home,
   LayoutGrid,
-  Shield,
+  ShieldCheck,
   Sparkles,
   Tag,
+  User,
 } from 'lucide-react';
 import type {
-  CustomDesignRequest,
-  CustomRequestStatus,
+  CurrencyCode,
   DesignProject,
-  LocalUserAccount,
+  MeasureUnit,
   OccasionType,
   PaymentReceipt,
-  PricingGridConfig,
-  PrintOrder,
-  PrintOrderStatus,
+  PricingConfig,
+  SavedGuestList,
+  StudioBrief,
   TemplateItem,
-} from './types/fetecarte.ts';
-import { FORMAT_SPECS } from './data/formats.ts';
-import { DEFAULT_PRICING_GRID } from './data/offers.ts';
+  UiLanguage,
+  UserProfile,
+} from './types/karta.ts';
 import { INITIAL_TEMPLATES } from './data/templates.ts';
-import { idbStorage } from './utils/idbStorage.ts';
+import { DEFAULT_PRICING_CONFIG, CURRENCY_SPECS } from './data/offers.ts';
+import { FORMAT_SPECS } from './data/formats.ts';
+import { UI_LANGUAGES, t } from './data/i18n.ts';
+import { auth, testFirestoreConnection } from './utils/firebase.ts';
+import { dataRepository, isVerifiedAdmin } from './utils/dataRepository.ts';
+import { PWAInstallButton } from './components/PWAInstallButton.tsx';
+import { AuthModal } from './components/AuthModal.tsx';
 import { HomeView } from './components/HomeView.tsx';
-import { PricingView } from './components/PricingView.tsx';
 import { CatalogView } from './components/CatalogView.tsx';
 import { EditorView } from './components/EditorView.tsx';
 import { ProStudioView } from './components/ProStudioView.tsx';
 import { PreviewAndExportView } from './components/PreviewAndExportView.tsx';
-import { WorkspaceAndAdminView } from './components/WorkspaceAndAdminView.tsx';
-import { PublicInvitationView } from './components/PublicPagesView.tsx';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton.tsx';
+import { PricingView } from './components/PricingView.tsx';
+import { WorkspaceView } from './components/WorkspaceView.tsx';
+import { AdminView } from './components/AdminView.tsx';
+import { PublicPagesView } from './components/PublicPagesView.tsx';
 
-type AppView =
+type AppRoute =
   | 'home'
   | 'catalog'
   | 'editor'
   | 'studio'
-  | 'preview'
+  | 'export'
   | 'pricing'
-  | 'workspace'
-  | 'admin';
+  | 'creations'
+  | 'account'
+  | 'admin'
+  | 'public';
+
+function createProjectFromTemplate(tpl: TemplateItem, ownerId: string): DesignProject {
+  const spec = FORMAT_SPECS[tpl.formatKey];
+  const now = new Date().toISOString();
+  return {
+    id: `prj_${Date.now().toString(36)}`,
+    ownerId,
+    source: 'standard',
+    templateId: tpl.id,
+    title: tpl.title,
+    type: tpl.type,
+    occasion: tpl.occasion,
+    language: tpl.language,
+    formatKey: tpl.formatKey,
+    widthCm: spec.widthCm,
+    heightCm: spec.heightCm,
+    palette: { ...tpl.palette },
+    elements: tpl.elements.map((e) => ({ ...e })),
+    paperFinish: 'mat',
+    metallicFoil: tpl.palette.metallicFoil ?? 'none',
+    status: 'draft',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
 export function App() {
-  const [hashRoute, setHashRoute] = useState<string>(
-    typeof window !== 'undefined' ? window.location.hash : ''
-  );
+  const [route, setRoute] = useState<AppRoute>('home');
+  const [lang, setLang] = useState<UiLanguage>('fr');
+  const [currency, setCurrency] = useState<CurrencyCode>('EUR');
+  const [unit, setUnit] = useState<MeasureUnit>('cm');
 
-  const [view, setView] = useState<AppView>('home');
-  const [catalogOccasion, setCatalogOccasion] = useState<OccasionType | 'all'>('all');
-  const [studioOccasion, setStudioOccasion] = useState<OccasionType | undefined>(undefined);
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authReason, setAuthReason] = useState<string | undefined>();
 
-  const [user, setUser] = useState<LocalUserAccount | null>(null);
-  const [knownUsers, setKnownUsers] = useState<LocalUserAccount[]>([]);
-  const [templates, setTemplates] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
-  const [pricingGrid, setPricingGrid] = useState<PricingGridConfig>(DEFAULT_PRICING_GRID);
+  const [templates] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
+  const [pricing, setPricing] = useState<PricingConfig>(DEFAULT_PRICING_CONFIG);
   const [projects, setProjects] = useState<DesignProject[]>([]);
+  const [guestLists, setGuestLists] = useState<SavedGuestList[]>([]);
   const [receipts, setReceipts] = useState<PaymentReceipt[]>([]);
-  const [printOrders, setPrintOrders] = useState<PrintOrder[]>([]);
-  const [customRequests, setCustomRequests] = useState<CustomDesignRequest[]>([]);
 
-  const [activeEditorProject, setActiveEditorProject] = useState<DesignProject | null>(
-    null
-  );
-  const [activeStudioProject, setActiveStudioProject] = useState<DesignProject | null>(
-    null
-  );
-  const [activePackProjects, setActivePackProjects] = useState<DesignProject[]>([]);
+  const [activeProject, setActiveProject] = useState<DesignProject | null>(null);
+  const [activeBrief, setActiveBrief] = useState<Partial<StudioBrief> | undefined>();
+  const [initialOccasion, setInitialOccasion] = useState<OccasionType | undefined>();
+  const [publicInviteId, setPublicInviteId] = useState<string | null>(null);
+  const [guestFavs, setGuestFavs] = useState<string[]>([]);
+  const [guestRecents, setGuestRecents] = useState<string[]>([]);
 
+  const copy = t(lang);
+  const isPro = user?.plan === 'pro';
+  const isAdmin = isVerifiedAdmin(user);
+
+  // Apply RTL direction dynamically
   useEffect(() => {
-    const onHash = () => setHashRoute(window.location.hash);
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
 
+  // Check URL for public animated invitation link
   useEffect(() => {
-    let mounted = true;
-    async function hydrate() {
-      const [
-        savedUser,
-        usersList,
-        savedProjects,
-        savedReceipts,
-        savedPrintOrders,
-        savedCustomRequests,
-        savedGrid,
-        savedTemplates,
-      ] = await Promise.all([
-        idbStorage.getCurrentUser(),
-        idbStorage.listKnownUsers(),
-        idbStorage.listProjects(),
-        idbStorage.listReceipts(),
-        idbStorage.listPrintOrders(),
-        idbStorage.listCustomRequests(),
-        idbStorage.getPricingGrid(),
-        idbStorage.getCustomTemplates(),
-      ]);
-
-      if (!mounted) return;
-      setUser(savedUser);
-      setKnownUsers(usersList);
-      setProjects(savedProjects);
-      setReceipts(savedReceipts);
-      setPrintOrders(savedPrintOrders);
-      setCustomRequests(savedCustomRequests);
-      setPricingGrid(savedGrid);
-      if (savedTemplates && savedTemplates.length >= 12) {
-        setTemplates(savedTemplates);
-      }
-
-      // Synchronisation non bloquante avec le serveur (pour connexion lente, n'écrase rien si hors ligne)
-      try {
-        const res = await fetch('/api/bootstrap');
-        if (res.ok) {
-          const data = await res.json();
-          if (mounted) {
-            if (Array.isArray(data.templates) && data.templates.length >= 12) {
-              setTemplates(data.templates);
-            }
-            if (data.pricing) {
-              setPricingGrid(data.pricing);
-            }
-          }
-        }
-      } catch {
-        // Hors ligne : IndexedDB reste pleinement opérationnel
-      }
+    const params = new URLSearchParams(window.location.search);
+    const inviteId = params.get('invite');
+    if (inviteId) {
+      setPublicInviteId(inviteId);
+      setRoute('public');
     }
-    void hydrate();
-    return () => {
-      mounted = false;
-    };
   }, []);
 
-  // Route publique d'invitation animée (#/invitation/:id)
-  const inviteMatch = hashRoute.match(/^#\/invitation\/([^/?]+)/);
-  if (inviteMatch) {
+  // Boot Firebase auth & Firestore connectivity
+  useEffect(() => {
+    void testFirestoreConnection();
+    void dataRepository.getPricingConfig().then(setPricing);
+
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        try {
+          const profile = await dataRepository.ensureUserProfile({
+            uid: fbUser.uid,
+            email: fbUser.email || 'member@karta.app',
+            firstName: (fbUser.displayName || fbUser.email?.split('@')[0] || 'Membre').slice(0, 80),
+            emailVerified: fbUser.emailVerified,
+            language: lang,
+            currency,
+            unit,
+            acceptedTerms: true,
+          });
+          setUser(profile);
+          setLang(profile.language);
+          setCurrency(profile.currency);
+          setUnit(profile.unit);
+
+          const [projs, gLists, rcps] = await Promise.all([
+            dataRepository.listProjects(profile.uid),
+            dataRepository.listGuestLists(profile.uid),
+            dataRepository.listReceipts(profile.uid),
+          ]);
+          setProjects(projs);
+          setGuestLists(gLists);
+          setReceipts(rcps);
+        } catch {
+          setUser(null);
+        }
+      } else {
+        setUser(null);
+        const localProjs = await dataRepository.listProjects(null);
+        setProjects(localProjs);
+        setGuestLists([]);
+        setReceipts([]);
+      }
+      setAuthReady(true);
+    });
+    return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const requireAuth = (reason: string): boolean => {
+    if (user) return true;
+    setAuthReason(reason);
+    setAuthModalOpen(true);
+    return false;
+  };
+
+  const handleAuthenticated = async (profile: UserProfile) => {
+    setUser(profile);
+    setLang(profile.language);
+    setCurrency(profile.currency);
+    setUnit(profile.unit);
+
+    // Preserve active draft work by immediately syncing it to the signed-in account
+    if (activeProject) {
+      const saved = await dataRepository.saveProject(profile.uid, {
+        ...activeProject,
+        ownerId: profile.uid,
+        status: activeProject.status === 'draft' ? 'saved' : activeProject.status,
+      });
+      setActiveProject(saved);
+    }
+
+    const [projs, gLists, rcps] = await Promise.all([
+      dataRepository.listProjects(profile.uid),
+      dataRepository.listGuestLists(profile.uid),
+      dataRepository.listReceipts(profile.uid),
+    ]);
+    setProjects(projs);
+    setGuestLists(gLists);
+    setReceipts(rcps);
+  };
+
+  const handleSaveProject = async (proj: DesignProject) => {
+    if (!user) {
+      requireAuth('Créez votre compte gratuit pour sauvegarder cette création.');
+      return;
+    }
+    const saved = await dataRepository.saveProject(user.uid, proj);
+    setActiveProject(saved);
+    setProjects((prev) => {
+      const idx = prev.findIndex((p) => p.id === saved.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = saved;
+        return next;
+      }
+      return [saved, ...prev];
+    });
+  };
+
+  const handleUpdatePrefs = async (
+    patch: Partial<Pick<UserProfile, 'firstName' | 'language' | 'currency' | 'unit'>>
+  ) => {
+    if (patch.language) setLang(patch.language);
+    if (patch.currency) setCurrency(patch.currency);
+    if (patch.unit) setUnit(patch.unit);
+    if (!user) return;
+    await dataRepository.updateUserPreferences(user.uid, patch);
+    setUser({ ...user, ...patch });
+  };
+
+  const favoritePaletteIds = user ? user.favoritePaletteIds : guestFavs;
+  const recentPaletteIds = user ? user.recentPaletteIds : guestRecents;
+
+  const toggleFavoritePalette = (id: string) => {
+    const next = favoritePaletteIds.includes(id)
+      ? favoritePaletteIds.filter((x) => x !== id)
+      : [id, ...favoritePaletteIds].slice(0, 40);
+    if (user) {
+      setUser({ ...user, favoritePaletteIds: next });
+      void dataRepository.updateUserPreferences(user.uid, { favoritePaletteIds: next });
+    } else {
+      setGuestFavs(next);
+    }
+  };
+
+  const recordRecentPalette = (id: string) => {
+    const next = [id, ...recentPaletteIds.filter((x) => x !== id)].slice(0, 12);
+    if (user) {
+      setUser({ ...user, recentPaletteIds: next });
+      void dataRepository.updateUserPreferences(user.uid, { recentPaletteIds: next });
+    } else {
+      setGuestRecents(next);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await dataRepository.signOutUser();
+    setUser(null);
+    setRoute('home');
+  };
+
+  if (route === 'public' && publicInviteId) {
     return (
-      <PublicInvitationView
-        invitationId={inviteMatch[1]}
-        onExitPublic={() => {
-          window.location.hash = '';
-          setHashRoute('');
-        }}
-      />
+      <div className="min-h-screen bg-[#FAF8F5] px-4 py-8">
+        <PublicPagesView
+          invitationId={publicInviteId}
+          onExit={() => {
+            window.history.replaceState({}, '', '/');
+            setPublicInviteId(null);
+            setRoute('home');
+          }}
+        />
+      </div>
     );
   }
 
-  const handleSelectStandardTemplate = (tpl: TemplateItem) => {
-    const spec = FORMAT_SPECS[tpl.formatKey];
-    const now = new Date().toISOString();
-    const project: DesignProject = {
-      id: `prj_std_${Date.now().toString(36)}`,
-      ownerId: user?.id ?? 'local_user',
-      source: 'standard',
-      templateId: tpl.id,
-      title: tpl.title,
-      type: tpl.type,
-      occasion: tpl.occasion,
-      language: tpl.language,
-      formatKey: tpl.formatKey,
-      widthCm: spec.widthCm,
-      heightCm: spec.heightCm,
-      palette: tpl.palette,
-      elements: tpl.elements.map((e) => ({ ...e })),
-      createdAt: now,
-      updatedAt: now,
-    };
-    setActiveEditorProject(project);
-    setView('editor');
-  };
-
-  const handleSaveProject = async (project: DesignProject) => {
-    await idbStorage.saveProject(project);
-    const updated = await idbStorage.listProjects();
-    setProjects(updated);
-  };
-
-  const handleDeleteProject = async (id: string) => {
-    await idbStorage.deleteProject(id);
-    const updated = await idbStorage.listProjects();
-    setProjects(updated);
-  };
-
-  const handleSaveUserProfile = async (firstName: string, phone: string) => {
-    const now = new Date().toISOString();
-    const nextUser: LocalUserAccount = user
-      ? { ...user, firstName, phone }
-      : {
-          id: `usr_${Date.now().toString(36)}`,
-          firstName,
-          phone,
-          plan: 'standard',
-          createdAt: now,
-        };
-    await idbStorage.saveCurrentUser(nextUser);
-    setUser(nextUser);
-    setKnownUsers(await idbStorage.listKnownUsers());
-  };
-
-  const handleSelectStudioProposition = async (
-    project: DesignProject,
-    pack: DesignProject[]
-  ) => {
-    await handleSaveProject(project);
-    setActiveStudioProject(project);
-    setActivePackProjects(pack);
-    setView('preview');
-  };
-
-  const handleCreatePrintOrder = async (order: PrintOrder) => {
-    await idbStorage.savePrintOrder(order);
-    setPrintOrders(await idbStorage.listPrintOrders());
-    try {
-      await fetch('/api/orders/print', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(order),
-      });
-    } catch {
-      // Hors ligne toléré
-    }
-  };
-
-  const handleSubmitCustomRequest = async (reqItem: CustomDesignRequest) => {
-    await idbStorage.saveCustomRequest(reqItem);
-    setCustomRequests(await idbStorage.listCustomRequests());
-    try {
-      await fetch('/api/orders/custom', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reqItem),
-      });
-    } catch {
-      // Hors ligne toléré
-    }
-  };
-
-  const handleUpdateCustomRequestClient = async (
-    reqItem: CustomDesignRequest,
-    status: CustomRequestStatus,
-    retouchFeedback?: string
-  ) => {
-    const updated: CustomDesignRequest = {
-      ...reqItem,
-      status,
-      retouchFeedback: retouchFeedback ?? reqItem.retouchFeedback,
-      updatedAt: new Date().toISOString(),
-    };
-    await idbStorage.saveCustomRequest(updated);
-    setCustomRequests(await idbStorage.listCustomRequests());
-  };
-
-  const navItems: Array<{ id: AppView; label: string; icon: React.ReactNode }> = [
-    { id: 'home', label: 'Accueil', icon: <Home className="w-4 h-4" /> },
-    { id: 'catalog', label: 'Modèles', icon: <LayoutGrid className="w-4 h-4" /> },
-    { id: 'studio', label: 'Studio Pro', icon: <Sparkles className="w-4 h-4" /> },
-    { id: 'pricing', label: 'Tarifs', icon: <Tag className="w-4 h-4" /> },
-    { id: 'workspace', label: 'Mes créations', icon: <FolderHeart className="w-4 h-4" /> },
+  const navItems: Array<{ id: AppRoute; label: string; icon: React.ReactNode }> = [
+    { id: 'home', label: copy.navHome, icon: <Home className="h-4 w-4" /> },
+    { id: 'catalog', label: copy.navModels, icon: <LayoutGrid className="h-4 w-4" /> },
+    { id: 'studio', label: copy.navStudio, icon: <Sparkles className="h-4 w-4" /> },
+    { id: 'pricing', label: copy.navPricing, icon: <Tag className="h-4 w-4" /> },
   ];
 
-  const navigateTo = (target: AppView) => {
-    setView(target);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#1C1917] flex flex-col">
-      {/* BARRE HAUTE 3 ZONES */}
-      <header className="sticky top-0 z-40 border-b border-stone-200 bg-[#FAF9F6]/95 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* ZONE 1 : MARQUE */}
+    <div className="min-h-screen bg-[#FAF8F5] text-[#1A161F]">
+      {/* Clean 3-Zone Top Header */}
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-[#FAF8F5]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
+          {/* Zone 1: Brand */}
           <button
             type="button"
-            onClick={() => navigateTo('home')}
-            className="flex items-center gap-2.5 text-left shrink-0"
+            onClick={() => setRoute('home')}
+            className="flex shrink-0 items-center gap-2 font-serif text-lg font-bold tracking-tight text-[#16204A] sm:text-xl"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#1F1863] text-amber-300 flex items-center justify-center font-display font-bold text-base shadow-sm">
-              FC
-            </div>
-            <div>
-              <span className="font-display text-lg font-bold tracking-tight text-[#1F1863] block leading-none">
-                FêteCarte
-              </span>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B45309]">
-                Invitations & Tickets
-              </span>
-            </div>
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#16204A] text-xs font-bold text-[#F2CE7A]">
+              K
+            </span>
+            <span className="whitespace-nowrap">{copy.brand}</span>
           </button>
 
-          {/* ZONE 2 : NAVIGATION DESKTOP */}
-          <nav className="hidden md:flex items-center gap-1">
-            {navItems.map((item) => {
-              const active =
-                view === item.id ||
-                (item.id === 'catalog' && view === 'editor') ||
-                (item.id === 'studio' && view === 'preview');
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => navigateTo(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[#1F1863] text-white'
-                      : 'text-stone-700 hover:bg-stone-200/60'
-                  }`}
-                >
-                  {item.icon}
-                  {item.label}
-                </button>
-              );
-            })}
+          {/* Zone 2: Desktop Primary Nav */}
+          <nav className="hidden items-center gap-1 md:flex">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setRoute(item.id)}
+                className={`min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition ${
+                  route === item.id
+                    ? item.id === 'studio'
+                      ? 'bg-[#16204A] text-[#F2CE7A]'
+                      : 'bg-stone-200 text-[#16204A]'
+                    : 'text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+            {user && (
+              <button
+                type="button"
+                onClick={() => setRoute('creations')}
+                className={`min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition ${
+                  route === 'creations' ? 'bg-stone-200 text-[#16204A]' : 'text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                {copy.navCreations}
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setRoute('admin')}
+                className="min-h-[40px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                title="Administration"
+              >
+                <ShieldCheck className="h-4 w-4" />
+              </button>
+            )}
           </nav>
 
-          {/* ZONE 3 : ACTIONS & COMPTE */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Compact Locale + Account */}
+          <div className="flex shrink-0 items-center gap-2">
+            <select
+              aria-label="Language"
+              value={lang}
+              onChange={(e) => void handleUpdatePrefs({ language: e.target.value as UiLanguage })}
+              className="h-9 rounded-lg border border-stone-200 bg-white px-2 text-xs font-semibold"
+            >
+              {UI_LANGUAGES.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.id.toUpperCase()}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Currency"
+              value={currency}
+              onChange={(e) => void handleUpdatePrefs({ currency: e.target.value as CurrencyCode })}
+              className="hidden h-9 rounded-lg border border-stone-200 bg-white px-2 text-xs font-semibold sm:block"
+            >
+              {Object.keys(CURRENCY_SPECS).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
             <PWAInstallButton />
-            {user?.plan === 'pro' ? (
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1.5 text-[11px] font-bold text-amber-950">
-                <Crown className="w-3.5 h-3.5 text-amber-700" />
-                Pro actif
-              </span>
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setRoute('account')}
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#16204A] px-3 text-xs font-bold text-[#F2CE7A]"
+              >
+                <User className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{user.firstName}</span>
+              </button>
             ) : (
               <button
                 type="button"
-                onClick={() => navigateTo('pricing')}
-                className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-stone-950 hover:bg-amber-400"
+                disabled={!authReady}
+                onClick={() => {
+                  setAuthReason(undefined);
+                  setAuthModalOpen(true);
+                }}
+                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-[#16204A] px-3.5 text-xs font-bold text-[#F2CE7A]"
               >
-                Passer Pro
+                {copy.navSignIn}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => navigateTo('admin')}
-              title="Espace administrateur"
-              aria-label="Espace administrateur"
-              className={`rounded-xl border p-2 transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center ${
-                view === 'admin'
-                  ? 'border-[#1F1863] bg-indigo-50 text-[#1F1863]'
-                  : 'border-stone-200 text-stone-600 hover:bg-stone-100'
-              }`}
-            >
-              <Shield className="w-4 h-4" />
-            </button>
           </div>
         </div>
       </header>
 
-      {/* CONTENU PRINCIPAL */}
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-12">
-        {view === 'home' && (
+      {/* Main Content */}
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-20 md:pb-8">
+        {route === 'home' && (
           <HomeView
+            lang={lang}
+            unit={unit}
             templates={templates}
             onOpenCatalog={(occ) => {
-              setCatalogOccasion(occ ?? 'all');
-              navigateTo('catalog');
+              setInitialOccasion(occ);
+              setRoute('catalog');
             }}
             onOpenStudio={(occ) => {
-              setStudioOccasion(occ);
-              navigateTo('studio');
+              setInitialOccasion(occ);
+              setRoute('studio');
             }}
-            onOpenPricing={() => navigateTo('pricing')}
+            onOpenPricing={() => setRoute('pricing')}
+            onUseTemplate={(tpl) => {
+              setActiveProject(createProjectFromTemplate(tpl, user?.uid ?? 'local_guest'));
+              setActiveBrief(undefined);
+              setRoute('editor');
+            }}
           />
         )}
 
-        {view === 'catalog' && (
+        {route === 'catalog' && (
           <CatalogView
             templates={templates}
-            initialOccasion={catalogOccasion}
-            onSelectTemplate={handleSelectStandardTemplate}
-            onOpenStudio={(occ) => {
-              setStudioOccasion(occ);
-              navigateTo('studio');
+            lang={lang}
+            unit={unit}
+            initialOccasion={initialOccasion || 'all'}
+            onSelectTemplate={(tpl) => {
+              setActiveProject(createProjectFromTemplate(tpl, user?.uid ?? 'local_guest'));
+              setActiveBrief(undefined);
+              setRoute('editor');
             }}
+            onOpenStudio={() => setRoute('studio')}
           />
         )}
 
-        {view === 'editor' && activeEditorProject && (
+        {route === 'editor' && activeProject && (
           <EditorView
-            project={activeEditorProject}
+            project={activeProject}
+            isPro={isPro}
+            lang={lang}
+            unit={unit}
+            favoritePaletteIds={favoritePaletteIds}
+            recentPaletteIds={recentPaletteIds}
+            onToggleFavoritePalette={toggleFavoritePalette}
+            onRecordRecentPalette={recordRecentPalette}
+            onChangeProject={setActiveProject}
             onSaveProject={handleSaveProject}
-            onOpenStudio={() => navigateTo('studio')}
-            onBackToCatalog={() => navigateTo('catalog')}
+            onProceedToExport={(p) => {
+              setActiveProject(p);
+              setRoute('export');
+            }}
+            onBack={() => setRoute('catalog')}
+            onRequestPro={() => setRoute('pricing')}
           />
         )}
 
-        {view === 'studio' && (
+        {route === 'studio' && (
           <ProStudioView
-            user={user}
-            initialOccasion={studioOccasion}
-            customServicePriceXof={pricingGrid.customServiceXof}
-            onSelectProposition={handleSelectStudioProposition}
-            onSubmitCustomRequest={handleSubmitCustomRequest}
-            onOpenPricing={() => navigateTo('pricing')}
+            lang={lang}
+            isPro={isPro}
+            initialOccasion={initialOccasion || 'mariage'}
+            favoritePaletteIds={favoritePaletteIds}
+            recentPaletteIds={recentPaletteIds}
+            onToggleFavoritePalette={toggleFavoritePalette}
+            onRecordRecentPalette={recordRecentPalette}
+            onSelectProposition={(proj, brief) => {
+              setActiveProject(proj);
+              setActiveBrief(brief);
+              setRoute('export');
+            }}
+            onRequestPro={() => setRoute('pricing')}
           />
         )}
 
-        {view === 'preview' && activeStudioProject && (
+        {route === 'export' && activeProject && (
           <PreviewAndExportView
-            project={activeStudioProject}
-            packProjects={activePackProjects}
+            project={activeProject}
+            brief={activeBrief}
             user={user}
-            pricingGrid={pricingGrid}
-            onCreatePrintOrder={handleCreatePrintOrder}
-            onOpenPricing={() => navigateTo('pricing')}
-            onBackToStudio={() => navigateTo('studio')}
+            lang={lang}
+            unit={unit}
+            onChangeProject={setActiveProject}
+            onSaveProject={handleSaveProject}
+            onSaveGuestList={async (list) => {
+              await dataRepository.saveGuestList(user?.uid ?? null, list);
+              setGuestLists((prev) => [list, ...prev]);
+            }}
+            onBack={() => setRoute(activeProject.source === 'studio_pro' ? 'studio' : 'editor')}
+            onRequireAuth={requireAuth}
+            onOpenPricing={() => setRoute('pricing')}
+            onOpenPublicPreview={(id) => {
+              setPublicInviteId(id);
+              setRoute('public');
+            }}
           />
         )}
 
-        {view === 'pricing' && (
+        {route === 'pricing' && (
           <PricingView
+            lang={lang}
+            currency={currency}
+            pricing={pricing}
             user={user}
-            pricingGrid={pricingGrid}
-            onUserUpdated={setUser}
-            onReceiptCreated={async () => {
-              setReceipts(await idbStorage.listReceipts());
+            onRequireAuth={requireAuth}
+            onPaymentCompleted={(rcp, updatedUser) => {
+              setUser(updatedUser);
+              setReceipts((prev) => [rcp, ...prev]);
             }}
-            onStartStandard={() => navigateTo('catalog')}
-            onStartStudio={() => navigateTo('studio')}
           />
         )}
 
-        {(view === 'workspace' || view === 'admin') && (
-          <WorkspaceAndAdminView
-            mode={view === 'admin' ? 'admin' : 'workspace'}
+        {(route === 'creations' || route === 'account') && user && (
+          <WorkspaceView
+            initialTab={route === 'account' ? 'account' : 'creations'}
             user={user}
-            knownUsers={knownUsers}
             projects={projects}
+            guestLists={guestLists}
             receipts={receipts}
-            printOrders={printOrders}
-            customRequests={customRequests}
-            templates={templates}
-            pricingGrid={pricingGrid}
-            onSaveUserProfile={handleSaveUserProfile}
+            lang={lang}
+            currency={currency}
+            unit={unit}
+            onUpdatePrefs={handleUpdatePrefs}
             onOpenProject={(p) => {
-              if (p.source === 'studio_pro') {
-                setActiveStudioProject(p);
-                setActivePackProjects([p]);
-                navigateTo('preview');
-              } else {
-                setActiveEditorProject(p);
-                navigateTo('editor');
-              }
+              setActiveProject(p);
+              setRoute(p.source === 'studio_pro' ? 'export' : 'editor');
             }}
-            onSaveClonedProject={handleSaveProject}
-            onDeleteProject={handleDeleteProject}
-            onUpdateCustomRequestClient={handleUpdateCustomRequestClient}
-            onAdminUpdatePricing={async (grid, code) => {
-              await idbStorage.savePricingGrid(grid);
-              setPricingGrid(grid);
-              await fetch('/api/admin/pricing', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code, pricing: grid }),
+            onExportProject={(p) => {
+              setActiveProject(p);
+              setRoute('export');
+            }}
+            onDuplicateProject={async (p) => {
+              const dup: DesignProject = {
+                ...p,
+                id: `prj_dup_${Date.now().toString(36)}`,
+                title: `${p.title} (copie)`,
+                status: 'saved',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              };
+              await handleSaveProject(dup);
+            }}
+            onRenameProject={async (p, title) => {
+              await handleSaveProject({ ...p, title });
+            }}
+            onMoveToTrash={async (p) => {
+              await handleSaveProject({
+                ...p,
+                status: 'trashed',
+                deletedAt: new Date().toISOString(),
               });
             }}
-            onAdminToggleTemplate={async (id, code) => {
-              const next = templates.map((t) =>
-                t.id === id ? { ...t, published: !t.published } : t
-              );
-              setTemplates(next);
-              await idbStorage.saveCustomTemplates(next);
-              await fetch('/api/admin/templates', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code, templates: next }),
+            onRestoreFromTrash={async (p) => {
+              await handleSaveProject({
+                ...p,
+                status: 'saved',
+                deletedAt: null,
               });
             }}
-            onAdminUpdatePrintStatus={async (id, status: PrintOrderStatus, code) => {
-              const existing = printOrders.find((o) => o.id === id);
-              if (existing) {
-                const updated = {
-                  ...existing,
-                  status,
-                  updatedAt: new Date().toISOString(),
-                };
-                await idbStorage.savePrintOrder(updated);
-                setPrintOrders(await idbStorage.listPrintOrders());
-              }
-              await fetch(`/api/admin/print-orders/${encodeURIComponent(id)}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code, status }),
-              });
+            onDeleteForever={async (id) => {
+              await dataRepository.deleteProjectForever(user.uid, id);
+              setProjects((prev) => prev.filter((x) => x.id !== id));
             }}
-            onAdminUpdateCustomStatus={async (
-              id,
-              status: CustomRequestStatus,
-              note,
-              code
-            ) => {
-              const existing = customRequests.find((c) => c.id === id);
-              if (existing) {
-                const updated = {
-                  ...existing,
-                  status,
-                  designerNote: note,
-                  updatedAt: new Date().toISOString(),
-                };
-                await idbStorage.saveCustomRequest(updated);
-                setCustomRequests(await idbStorage.listCustomRequests());
-              }
-              await fetch(`/api/admin/custom-requests/${encodeURIComponent(id)}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code, status, designerNote: note }),
-              });
-            }}
-            onOpenPricing={() => navigateTo('pricing')}
+            onSignOut={handleSignOut}
+            onOpenPricing={() => setRoute('pricing')}
+          />
+        )}
+
+        {route === 'admin' && (
+          <AdminView
+            user={user}
+            pricing={pricing}
+            templates={templates}
+            onPricingUpdated={setPricing}
           />
         )}
       </main>
 
-      {/* NAVIGATION MOBILE POUCE (<= 15% HAUTEUR) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-stone-200 bg-white/95 backdrop-blur-md pb-safe">
-        <div className="grid grid-cols-5 h-16">
-          {navItems.map((item) => {
-            const active =
-              view === item.id ||
-              (item.id === 'catalog' && view === 'editor') ||
-              (item.id === 'studio' && view === 'preview');
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigateTo(item.id)}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold ${
-                  active ? 'text-[#1F1863]' : 'text-stone-500'
-                }`}
-              >
-                {item.icon}
-                <span className="truncate max-w-[68px]">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Mobile Bottom Navigation */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-stone-200 bg-white/95 py-2 backdrop-blur-md md:hidden">
+        {navItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setRoute(item.id)}
+            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-2 text-[10px] font-semibold ${
+              route === item.id ? 'text-[#16204A]' : 'text-stone-500'
+            }`}
+          >
+            {item.icon}
+            <span>{item.label.split(' ')[0]}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            if (!requireAuth('Connectez-vous pour retrouver vos créations.')) return;
+            setRoute('creations');
+          }}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-2 text-[10px] font-semibold ${
+            route === 'creations' ? 'text-[#16204A]' : 'text-stone-500'
+          }`}
+        >
+          <FolderOpen className="h-4 w-4" />
+          <span>Créations</span>
+        </button>
       </nav>
 
-      <OfflineIndicator />
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(p) => {
+          void handleAuthenticated(p);
+        }}
+        lang={lang}
+        currency={currency}
+        unit={unit}
+        reasonMessage={authReason}
+      />
     </div>
   );
 }

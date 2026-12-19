@@ -1,1044 +1,836 @@
 import React, { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
+  ArrowLeft,
+  CalendarPlus,
   CheckCircle2,
-  Crown,
   Download,
+  FileSpreadsheet,
   Film,
-  FlipHorizontal,
+  FolderArchive,
   Link2,
   MailOpen,
-  Package,
   Printer,
   Share2,
-  Sparkles,
-  Upload,
   Users,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import type {
   DesignProject,
   GuestBatchEntry,
-  LocalUserAccount,
+  MeasureUnit,
   PaperFinish,
-  PaymentProvider,
-  PricingGridConfig,
-  PrintOrder,
-} from '../types/fetecarte.ts';
-import { FORMAT_SPECS } from '../data/formats.ts';
-import { PAYMENT_PROVIDERS, calculatePrintPriceXof } from '../data/offers.ts';
+  PrintSheetSize,
+  SavedGuestList,
+  StudioBrief,
+  UiLanguage,
+  UserProfile,
+} from '../types/karta.ts';
+import { formatDimensionLabel } from '../data/formats.ts';
+import { t } from '../data/i18n.ts';
 import {
+  DEFAULT_GUEST_GROUP_COLORS,
   exportAnimatedInviteVideo,
   exportBatchGuests,
+  exportHomePrintPdf,
   exportPackAsZip,
   exportProjectBlob,
   exportProjectPrintPdf,
   generateQualityCertificate,
 } from '../utils/canvasRenderer.ts';
-import {
-  buildWhatsAppTextUrl,
-  downloadBlob,
-  shareImageOnWhatsApp,
-} from '../utils/shareUtils.ts';
-import { processSimulatedPayment } from '../utils/paymentService.ts';
+import { buildEventPack, clonePackForNewDate } from '../utils/studioComposer.ts';
+import { buildWhatsAppTextUrl, downloadBlob, shareImageOnWhatsApp } from '../utils/shareUtils.ts';
+import { dataRepository } from '../utils/dataRepository.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
 
 interface PreviewAndExportViewProps {
   project: DesignProject;
-  packProjects: DesignProject[];
-  user: LocalUserAccount | null;
-  pricingGrid: PricingGridConfig;
-  onCreatePrintOrder: (order: PrintOrder) => Promise<void>;
+  brief?: Partial<StudioBrief>;
+  user: UserProfile | null;
+  lang: UiLanguage;
+  unit: MeasureUnit;
+  onChangeProject: (next: DesignProject) => void;
+  onSaveProject: (next: DesignProject) => Promise<void>;
+  onSaveGuestList: (list: SavedGuestList) => Promise<void>;
+  onBack: () => void;
+  onRequireAuth: (reason: string) => boolean;
   onOpenPricing: () => void;
-  onBackToStudio: () => void;
-}
-
-function playCelebratoryChime(): void {
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      const start = ctx.currentTime + idx * 0.14;
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.08, start + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.48);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.5);
-    });
-  } catch {
-    // Ignore audio block if autoplay restricted
-  }
+  onOpenPublicPreview: (id: string) => void;
 }
 
 export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
-  project: initialProject,
-  packProjects,
+  project,
+  brief,
   user,
-  pricingGrid,
-  onCreatePrintOrder,
+  lang,
+  unit,
+  onChangeProject,
+  onSaveProject,
+  onSaveGuestList,
+  onBack,
+  onRequireAuth,
   onOpenPricing,
-  onBackToStudio,
+  onOpenPublicPreview,
 }) => {
-  const [activePackIdx, setActivePackIdx] = useState(0);
-  const activeBase = packProjects[activePackIdx] ?? initialProject;
-
+  const copy = t(lang);
+  const isPro = user?.plan === 'pro';
   const [side, setSide] = useState<'recto' | 'verso'>('recto');
-  const [paperFinish, setPaperFinish] = useState<PaperFinish>(
-    activeBase.paperFinish ?? 'mat'
-  );
-  const [goldFoil, setGoldFoil] = useState<boolean>(activeBase.goldFoil ?? true);
+  const [cmykPreview, setCmykPreview] = useState(false);
+  const [ecoBw, setEcoBw] = useState(false);
+  const [sheetSize, setSheetSize] = useState<PrintSheetSize>('a4');
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [progressText, setProgressText] = useState<string | null>(null);
 
-  const currentProject: DesignProject = useMemo(
-    () => ({
-      ...activeBase,
-      paperFinish,
-      goldFoil,
-    }),
-    [activeBase, paperFinish, goldFoil]
-  );
-
-  const certificate = useMemo(
-    () => generateQualityCertificate(currentProject),
-    [currentProject]
-  );
-
-  const isProUnlocked = user?.plan === 'pro';
-  const [busyLabel, setBusyLabel] = useState<string | null>(null);
-  const [progressPct, setProgressPct] = useState<number>(0);
-  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
-
-  // Invitation animée + lien en ligne
+  // Public Animated Invite & Video
+  const [musicEnabled, setMusicEnabled] = useState(true);
   const [envelopeOpen, setEnvelopeOpen] = useState(false);
-  const [musicOn, setMusicOn] = useState(true);
-  const [onlineLink, setOnlineLink] = useState<string | null>(null);
+  const [publicLink, setPublicLink] = useState<string | null>(null);
 
-  // Production en série (Excel/CSV)
-  const [guests, setGuests] = useState<GuestBatchEntry[]>([]);
-  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(
-    null
-  );
+  // Batch Guests
+  const [guests, setGuests] = useState<GuestBatchEntry[]>(project.savedGuests || []);
+  const [useGroupColors, setUseGroupColors] = useState(true);
 
-  // Commande d'impression
-  const [showPrintModal, setShowPrintModal] = useState(false);
-  const [printQty, setPrintQty] = useState(100);
-  const [printPaper, setPrintPaper] = useState<PaperFinish>('carton_epais');
-  const [printFinish, setPrintFinish] = useState<
-    'standard' | 'pelliculage' | 'dorure' | 'coins_arrondis'
-  >('dorure');
-  const [deliveryMode, setDeliveryMode] = useState<'retrait' | 'livraison'>('retrait');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [printProvider, setPrintProvider] = useState<PaymentProvider>('orange_money');
-  const [printRef, setPrintRef] = useState(user?.phone ?? '');
-  const [printSubmitting, setPrintSubmitting] = useState(false);
+  // Clone for new date
+  const [redateOpen, setRedateOpen] = useState(false);
+  const [newDate, setNewDate] = useState(project.eventDate || '');
+  const [newTime, setNewTime] = useState(project.eventTime || '');
+  const [newVenue, setNewVenue] = useState(project.eventVenue || '');
 
-  const printTotalXof = calculatePrintPriceXof(pricingGrid, {
-    formatKey: currentProject.formatKey,
-    quantity: printQty,
-    paper: printPaper,
-    finish: printFinish,
-    deliveryMode,
-  });
+  const certificate = useMemo(() => generateQualityCertificate(project), [project]);
 
-  const requireProOrNotify = (): boolean => {
-    if (isProUnlocked) return true;
-    setFeedbackMsg(
-      'Activez l’offre FêteCarte Studio Pro dans Tarifs pour exporter en HD sans filigrane, télécharger le Pack ZIP et lancer la série.'
-    );
-    return false;
+  const notify = (msg: string) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg(null), 4000);
   };
 
-  const handleDownloadPng = async () => {
-    if (!requireProOrNotify()) return;
-    setBusyLabel('Rendu PNG HD 300 DPI...');
+  const playChime = () => {
+    if (!musicEnabled) return;
     try {
-      const { blob, filename } = await exportProjectBlob(currentProject, {
-        format: 'png',
-        watermark: false,
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      [523.25, 659.25, 783.99].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.06, ctx.currentTime + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.55);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + idx * 0.14);
+        osc.stop(ctx.currentTime + idx * 0.14 + 0.6);
+      });
+    } catch {
+      // silent if blocked
+    }
+  };
+
+  const ensureAuth = (msg: string) => onRequireAuth(msg);
+
+  const handleExportImage = async (format: 'png' | 'jpg' | 'whatsapp_jpg') => {
+    if (!ensureAuth('Créez un compte gratuit pour télécharger vos créations.')) return;
+    setBusy(true);
+    try {
+      const { blob, filename } = await exportProjectBlob(project, {
+        format,
+        watermark: !isPro,
+        ecoBw,
         side,
       });
       downloadBlob(blob, filename);
-      setFeedbackMsg('PNG haute définition sans filigrane téléchargé.');
+      await onSaveProject({ ...project, status: 'exported' });
+      notify(`Fichier téléchargé : ${filename}`);
     } finally {
-      setBusyLabel(null);
+      setBusy(false);
     }
   };
 
-  const handleDownloadPdf = async () => {
-    if (!requireProOrNotify()) return;
-    setBusyLabel('Génération PDF imprimeur 300 DPI (fond perdu 3 mm)...');
+  const handleWhatsAppShare = async () => {
+    if (!ensureAuth('Connectez-vous pour partager votre création.')) return;
+    setBusy(true);
     try {
-      const { blob, filename } = await exportProjectPrintPdf(currentProject, false);
-      downloadBlob(blob, filename);
-      setFeedbackMsg('PDF imprimeur 300 DPI avec traits de coupe téléchargé.');
-    } finally {
-      setBusyLabel(null);
-    }
-  };
-
-  const handleShareWhatsApp = async () => {
-    setBusyLabel('Préparation image légère WhatsApp...');
-    try {
-      const { blob, filename } = await exportProjectBlob(currentProject, {
+      const { blob, filename } = await exportProjectBlob(project, {
         format: 'whatsapp_jpg',
-        watermark: !isProUnlocked,
+        watermark: !isPro,
       });
       await shareImageOnWhatsApp({
         blob,
         filename,
-        title: currentProject.title,
-        message: `Invitation « ${currentProject.title} » — ${currentProject.eventDate || ''} ${currentProject.eventVenue || ''}`.trim(),
+        title: project.title,
+        message: `${project.eventNames || project.title} — ${project.eventDate || ''} ${project.eventVenue || ''}`.trim(),
       });
-      setFeedbackMsg('Visuel prêt pour WhatsApp.');
+      notify('Partage WhatsApp prêt.');
     } finally {
-      setBusyLabel(null);
+      setBusy(false);
     }
   };
 
-  const handleDownloadPackZip = async () => {
-    if (!requireProOrNotify()) return;
-    setBusyLabel('Préparation du Pack événement ZIP...');
-    setProgressPct(5);
+  const handleProPdf = async () => {
+    if (!isPro) return onOpenPricing();
+    setBusy(true);
     try {
-      const items = packProjects.length > 0 ? packProjects : [currentProject];
-      const { blob, filename } = await exportPackAsZip(
-        items.map((p) => ({ ...p, paperFinish, goldFoil })),
-        certificate,
-        (pct, lbl) => {
-          setProgressPct(pct);
-          setBusyLabel(lbl);
-        }
-      );
+      const { blob, filename } = await exportProjectPrintPdf(project, false, ecoBw);
       downloadBlob(blob, filename);
-      setFeedbackMsg('Pack événement complet + Certificat prêt à imprimer téléchargé !');
+      notify(`PDF 300 DPI téléchargé (${filename}).`);
     } finally {
-      setBusyLabel(null);
-      setProgressPct(0);
+      setBusy(false);
     }
   };
 
-  const handlePublishOnlineInvite = async () => {
-    setBusyLabel('Création du lien d’invitation animée...');
+  const handleHomePdf = async () => {
+    if (!ensureAuth('Connectez-vous pour générer votre PDF d’impression maison.')) return;
+    setBusy(true);
     try {
-      const res = await fetch('/api/public/invitation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          project: currentProject,
-          musicEnabled: musicOn,
-        }),
+      const { blob, filename, cardsPerSheet } = await exportHomePrintPdf(project, {
+        sheetSize,
+        ecoBw,
+        includeWatermark: !isPro,
       });
-      if (!res.ok) throw new Error('Serveur indisponible');
-      const data = (await res.json()) as { id: string };
-      const url = `${window.location.origin}${window.location.pathname}#/invitation/${data.id}`;
-      setOnlineLink(url);
-      setFeedbackMsg('Lien d’invitation animée en ligne créé !');
-    } catch {
-      setFeedbackMsg('Impossible de joindre le serveur pour publier le lien en ligne.');
+      downloadBlob(blob, filename);
+      notify(
+        `PDF ${sheetSize === 'us_letter' ? 'US Letter' : 'A4'} prêt (${cardsPerSheet} carte(s) par feuille).`
+      );
     } finally {
-      setBusyLabel(null);
+      setBusy(false);
+    }
+  };
+
+  const handlePackZip = async () => {
+    if (!isPro) return onOpenPricing();
+    setBusy(true);
+    try {
+      const pack = buildEventPack(project, brief);
+      const { blob, filename } = await exportPackAsZip(pack, certificate, (pct, lbl) => {
+        setProgressText(`${pct}% · ${lbl}`);
+      });
+      downloadBlob(blob, filename);
+      notify('Pack événement ZIP complet téléchargé.');
+    } finally {
+      setBusy(false);
+      setProgressText(null);
+    }
+  };
+
+  const handlePublishOnline = async () => {
+    if (!ensureAuth('Connectez-vous pour créer votre lien d’invitation animée.')) return;
+    if (!isPro) return onOpenPricing();
+    setBusy(true);
+    try {
+      const id = await dataRepository.publishPublicInvitation(user!.uid, project, musicEnabled);
+      const url = `${window.location.origin}/?invite=${id}`;
+      setPublicLink(url);
+      notify('Invitation en ligne publiée !');
+    } catch {
+      // fallback server endpoint
+      try {
+        const res = await fetch('/api/public/invitation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project, musicEnabled }),
+        });
+        const data = (await res.json()) as { id?: string };
+        if (data.id) {
+          setPublicLink(`${window.location.origin}/?invite=${data.id}`);
+          notify('Invitation en ligne publiée !');
+        }
+      } catch {
+        notify('Impossible de publier le lien actuellement.');
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleExportVideo = async () => {
-    if (!requireProOrNotify()) return;
-    setBusyLabel('Enregistrement vidéo verticale 9:16...');
-    setProgressPct(0);
+    if (!isPro) return onOpenPricing();
+    setBusy(true);
     try {
-      const res = await exportAnimatedInviteVideo(currentProject, (pct) =>
-        setProgressPct(pct)
-      );
+      const res = await exportAnimatedInviteVideo(project, (pct) => {
+        setProgressText(`Vidéo 9:16 : ${pct}%`);
+      });
       if (res.supported && res.blob && res.filename) {
         downloadBlob(res.blob, res.filename);
-        setFeedbackMsg('Vidéo verticale 9:16 prête pour statut WhatsApp !');
+        notify('Vidéo verticale 9:16 téléchargée.');
       } else {
-        setFeedbackMsg(
-          res.fallbackNote ||
-            'Export vidéo indisponible sur cet appareil : utilisez le lien d’invitation animée.'
-        );
+        notify(res.fallbackNote || 'Export vidéo indisponible sur ce navigateur.');
       }
     } finally {
-      setBusyLabel(null);
-      setProgressPct(0);
+      setBusy(false);
+      setProgressText(null);
     }
   };
 
-  const handleImportGuestSheet = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportGuests = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
-      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet);
-      const parsed = rows
-        .map((row, idx): GuestBatchEntry | null => {
-          const nameVal =
-            row.nom ?? row.Nom ?? row.NOM ?? row.name ?? row.Name ?? Object.values(row)[0];
-          const phoneVal =
-            row.telephone ?? row.Téléphone ?? row.tel ?? row.phone ?? row.Phone ?? '';
-          const tableVal =
-            row.table ?? row.Table ?? row.TABLE ?? row.place ?? '';
-          const nameStr = String(nameVal ?? '').trim();
-          if (!nameStr) return null;
-          return {
-            id: `gst_${idx}_${Date.now().toString(36)}`,
-            name: nameStr.slice(0, 60),
-            phone: String(phoneVal ?? '').trim().slice(0, 24),
-            tableName: String(tableVal ?? '').trim().slice(0, 30),
-            serialNumber: `N° FC-${String(idx + 1).padStart(4, '0')}`,
-          };
-        })
-        .filter((x): x is GuestBatchEntry => x !== null);
-      setGuests(parsed);
-      setFeedbackMsg(`${parsed.length} invité(s) importé(s) avec succès.`);
-    } catch {
-      setFeedbackMsg(
-        'Format non reconnu. Utilisez un fichier Excel (.xlsx) ou CSV avec colonnes : nom, telephone, table.'
-      );
+    const buffer = await file.arrayBuffer();
+    const wb = XLSX.read(buffer, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws);
+    const parsed: GuestBatchEntry[] = rows
+      .map((row, idx): GuestBatchEntry | null => {
+        const name = String(row.nom ?? row.name ?? row.Nom ?? row.Name ?? '').trim();
+        if (!name) return null;
+        const phone = String(row.telephone ?? row.phone ?? row.tel ?? '').trim();
+        const tableName = String(row.table ?? row.Table ?? '').trim();
+        const rawGroup = String(row.groupe ?? row.group ?? '').trim().toLowerCase();
+        const group: GuestBatchEntry['group'] =
+          rawGroup === 'famille' || rawGroup === 'amis' || rawGroup === 'vip' || rawGroup === 'collegues'
+            ? rawGroup
+            : '';
+        return {
+          id: `g_${Date.now()}_${idx}`,
+          name,
+          phone,
+          tableName,
+          group,
+          serialNumber: `N° KS-${String(idx + 1).padStart(4, '0')}`,
+        };
+      })
+      .filter((x): x is GuestBatchEntry => x !== null)
+      .slice(0, 250);
+
+    setGuests(parsed);
+    if (user && parsed.length > 0) {
+      await onSaveGuestList({
+        id: `gl_${Date.now()}`,
+        ownerId: user.uid,
+        name: `Invités · ${project.title}`,
+        guests: parsed,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
     }
+    notify(`${parsed.length} invité(s) importé(s).`);
     e.target.value = '';
   };
 
-  const handleGenerateSampleBatch = (count: number) => {
-    const firstNames = [
-      'Aïchatou',
-      'Moussa',
-      'Fati',
-      'Ibrahim',
-      'Mariama',
-      'Oumarou',
-      'Zeinabou',
-      'Abdoulaye',
-      'Hadiza',
-      'Soumana',
-    ];
-    const lastNames = ['Maïga', 'Issoufou', 'Diallo', 'Abdou', 'Garba', 'Amadou', 'Sani'];
-    const list: GuestBatchEntry[] = Array.from({ length: count }, (_, idx) => ({
-      id: `demo_${idx}`,
-      name: `${firstNames[idx % firstNames.length]} ${lastNames[idx % lastNames.length]}`,
-      phone: `90${String(100000 + idx).slice(0, 6)}`,
-      tableName: `Table ${Math.floor(idx / 8) + 1}`,
-      serialNumber: `N° FC-${String(idx + 1).padStart(4, '0')}`,
-    }));
-    setGuests(list);
-    setFeedbackMsg(`${count} invités prêts pour test de production en série.`);
-  };
-
-  const handleRunBatchExport = async (mode: 'zip' | 'pdf') => {
-    if (!requireProOrNotify() || guests.length === 0) return;
-    setBatchProgress({ done: 0, total: guests.length });
+  const handleBatchExport = async (mode: 'zip' | 'pdf') => {
+    if (!isPro) return onOpenPricing();
+    if (guests.length === 0) return notify('Importez d’abord votre liste CSV / Excel.');
+    setBusy(true);
     try {
       const { blob, filename } = await exportBatchGuests({
-        project: currentProject,
+        project,
         guests,
         mode,
-        onProgress: (done, total) => setBatchProgress({ done, total }),
+        useGroupColors,
+        onProgress: (done, total) => setProgressText(`Série : ${done} / ${total}`),
       });
       downloadBlob(blob, filename);
-      setFeedbackMsg(
-        mode === 'pdf'
-          ? `PDF imprimeur multi-pages généré pour ${guests.length} invités.`
-          : `Archive ZIP générée avec ${guests.length} visuels nommés.`
-      );
+      notify(`Série générée : ${filename}`);
     } finally {
-      setBatchProgress(null);
+      setBusy(false);
+      setProgressText(null);
     }
   };
 
-  const handleSubmitPrintOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPrintSubmitting(true);
-    try {
-      await processSimulatedPayment({
-        user,
-        provider: printProvider,
-        accountRef: printRef,
-        kind: 'impression',
-        label: `Impression ${printQty}× ${FORMAT_SPECS[currentProject.formatKey].label}`,
-        amountXof: printTotalXof,
-      });
-
-      const now = new Date().toISOString();
-      const order: PrintOrder = {
-        id: `prt_${Date.now().toString(36)}`,
-        userId: user?.id ?? 'local_user',
-        userName: user?.firstName ?? 'Client FêteCarte',
-        userPhone: user?.phone ?? printRef,
-        projectId: currentProject.id,
-        projectTitle: currentProject.title,
-        formatLabel: FORMAT_SPECS[currentProject.formatKey].label,
-        quantity: printQty,
-        paper: printPaper,
-        finish: printFinish,
-        deliveryMode,
-        deliveryAddress: deliveryMode === 'livraison' ? deliveryAddress : undefined,
-        totalXof: printTotalXof,
-        paymentProvider: printProvider,
-        status: 'Reçue',
-        createdAt: now,
-        updatedAt: now,
-      };
-      await onCreatePrintOrder(order);
-      setShowPrintModal(false);
-      setFeedbackMsg(
-        `Commande d’impression reçue (${printQty} ex. · ${printTotalXof.toLocaleString('fr-FR')} FCFA). Suivi disponible dans « Mes créations ».`
-      );
-    } catch (err) {
-      setFeedbackMsg(
-        err instanceof Error ? err.message : 'Erreur commande d’impression.'
-      );
-    } finally {
-      setPrintSubmitting(false);
-    }
+  const handleConfirmRedate = async () => {
+    const cloned = clonePackForNewDate(project, newDate, newTime, newVenue);
+    onChangeProject(cloned);
+    await onSaveProject(cloned);
+    setRedateOpen(false);
+    notify('Projet dupliqué pour la nouvelle date !');
   };
 
   return (
-    <div className="space-y-8 pb-12">
-      {/* EN-TÊTE */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <div className="space-y-6 pb-16">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4">
+        <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={onBackToStudio}
-            className="text-xs font-semibold text-stone-600 hover:text-stone-900"
+            onClick={onBack}
+            className="inline-flex min-h-[42px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold"
           >
-            ← Retour au Studio
+            <ArrowLeft className="h-4 w-4" />
+            Retour
           </button>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-            Aperçu réaliste, Exports HD & Série
-          </h1>
+          <div>
+            <h1 className="font-serif text-xl font-bold text-[#16204A] sm:text-2xl">
+              {project.title}
+            </h1>
+            <div className="text-xs text-stone-500 tabular-nums">
+              {formatDimensionLabel(project.widthCm, project.heightCm, unit)} ·{' '}
+              {isPro ? 'Export HD sans filigrane' : 'Standard avec filigrane'}
+            </div>
+          </div>
         </div>
-
         <button
           type="button"
-          onClick={() => setShowPrintModal(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-xs font-bold text-stone-950 hover:bg-amber-400 min-h-[44px]"
+          onClick={() => setRedateOpen(true)}
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold hover:bg-stone-50"
         >
-          <Printer className="w-4 h-4" />
-          Commander l’impression
+          <CalendarPlus className="h-4 w-4" />
+          Refaire pour une nouvelle date
         </button>
       </div>
 
-      {feedbackMsg && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3.5 text-xs sm:text-sm font-medium text-[#1F1863] flex flex-wrap items-center justify-between gap-2">
-          <span>{feedbackMsg}</span>
-          {!isProUnlocked && (
-            <button
-              type="button"
-              onClick={onOpenPricing}
-              className="rounded-lg bg-[#1F1863] px-3 py-1.5 text-xs font-bold text-white"
-            >
-              Activer Pro
-            </button>
-          )}
+      {statusMsg && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900">
+          {statusMsg}
         </div>
       )}
 
-      {busyLabel && (
-        <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-2">
-          <p className="text-xs font-bold text-[#1F1863]">{busyLabel}</p>
-          {progressPct > 0 && (
-            <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
-              <div
-                className="h-full bg-[#1F1863] transition-all"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          )}
+      {progressText && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900">
+          {progressText}
         </div>
       )}
 
-      {/* SÉLECTEUR DE PIÈCE DU PACK */}
-      {packProjects.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {packProjects.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActivePackIdx(idx)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors min-h-[40px] ${
-                activePackIdx === idx
-                  ? 'bg-[#1F1863] text-white'
-                  : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'
-              }`}
-            >
-              {FORMAT_SPECS[item.formatKey].product} · {FORMAT_SPECS[item.formatKey].label.split(' ')[0]}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* APERÇU RÉALISTE RECTO/VERSO + CERTIFICAT + EXPORTS */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 rounded-3xl border border-stone-200 bg-atelier-stage p-5 sm:p-8 space-y-5">
+      <div className="grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
+        {/* Realistic Recto/Verso Stage */}
+        <div className="space-y-4 rounded-2xl border border-stone-200 bg-stone-100 p-5 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setSide((s) => (s === 'recto' ? 'verso' : 'recto'))}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-stone-300 px-3.5 py-2 text-xs font-bold text-stone-800 hover:bg-stone-50 min-h-[40px]"
-            >
-              <FlipHorizontal className="w-4 h-4 text-[#1F1863]" />
-              Retourner ({side === 'recto' ? 'Voir Verso' : 'Voir Recto'})
-            </button>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: 'mat', label: 'Mat' },
-                  { id: 'brillant', label: 'Brillant' },
-                  { id: 'texture', label: 'Texturé' },
-                ] as const
-              ).map((pf) => (
+            <div className="flex gap-1 rounded-lg bg-white p-1">
+              {(['recto', 'verso'] as const).map((s) => (
                 <button
-                  key={pf.id}
+                  key={s}
                   type="button"
-                  onClick={() => setPaperFinish(pf.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
-                    paperFinish === pf.id
-                      ? 'bg-[#1F1863] text-white'
-                      : 'bg-white text-stone-700 border border-stone-200'
+                  onClick={() => setSide(s)}
+                  className={`rounded px-3 py-1.5 text-xs font-bold capitalize ${
+                    side === s ? 'bg-[#16204A] text-[#F2CE7A]' : 'text-stone-600'
                   }`}
                 >
-                  {pf.label}
+                  {s}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => setGoldFoil((g) => !g)}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
-                  goldFoil
-                    ? 'bg-amber-500 text-stone-950'
-                    : 'bg-white text-stone-700 border border-stone-200'
-                }`}
-              >
-                Dorure {goldFoil ? 'ON' : 'OFF'}
-              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(['mat', 'brillant', 'texture'] as PaperFinish[]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => onChangeProject({ ...project, paperFinish: f })}
+                  className={`rounded border px-2.5 py-1 text-[11px] font-semibold capitalize ${
+                    (project.paperFinish || 'mat') === f
+                      ? 'border-[#16204A] bg-[#16204A] text-white'
+                      : 'border-stone-300 bg-white text-stone-700'
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="py-2 flex items-center justify-center transition-transform duration-500">
-            <DesignPreviewCard
-              title={currentProject.title}
-              type={currentProject.type}
-              formatKey={currentProject.formatKey}
-              widthCm={currentProject.widthCm}
-              heightCm={currentProject.heightCm}
-              palette={currentProject.palette}
-              elements={currentProject.elements}
-              language={currentProject.language}
-              side={side}
-              eventNames={currentProject.eventNames}
-              backMessage={`${currentProject.eventDate || ''} · ${currentProject.eventVenue || ''}`}
-              paperFinish={paperFinish}
-              goldFoil={goldFoil}
-              watermark={!isProUnlocked}
-              maxWidthPx={currentProject.type === 'ticket' ? 460 : 320}
-            />
+          <div className="flex min-h-[340px] items-center justify-center py-4">
+            <div className={project.type === 'ticket' ? 'w-full max-w-[520px]' : 'w-full max-w-[330px]'}>
+              <DesignPreviewCard
+                title={project.title}
+                palette={project.palette}
+                elements={project.elements}
+                widthCm={project.widthCm}
+                heightCm={project.heightCm}
+                type={project.type}
+                language={project.language}
+                side={side}
+                backSubtitle={project.backSubtitle}
+                backMessage={project.backMessage}
+                eventNames={project.eventNames}
+                eventDate={project.eventDate}
+                eventTime={project.eventTime}
+                eventVenue={project.eventVenue}
+                paperFinish={project.paperFinish}
+                metallicFoil={project.metallicFoil}
+                watermark={!isPro}
+                cmykPreview={cmykPreview}
+                ecoBwPreview={ecoBw}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setCmykPreview((v) => !v)}
+              className={`rounded-lg border px-3 py-1.5 font-semibold ${
+                cmykPreview
+                  ? 'border-amber-600 bg-amber-50 text-amber-900'
+                  : 'border-stone-300 bg-white text-stone-700'
+              }`}
+            >
+              {cmykPreview ? copy.cmykMode : copy.screenMode}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEcoBw((v) => !v)}
+              className={`rounded-lg border px-3 py-1.5 font-semibold ${
+                ecoBw
+                  ? 'border-[#16204A] bg-[#16204A] text-white'
+                  : 'border-stone-300 bg-white text-stone-700'
+              }`}
+            >
+              {copy.ecoMode}
+            </button>
           </div>
         </div>
 
-        {/* COLONNE DROITE : CERTIFICAT + EXPORTS + PACK ZIP */}
-        <div className="lg:col-span-5 space-y-5">
-          {/* CERTIFICAT PRÊT À IMPRIMER */}
-          <div className="rounded-2xl border border-emerald-200 bg-white p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                Certificat « Prêt à imprimer »
-              </p>
-              <span className="text-xs font-bold text-emerald-700">
-                {certificate.scoreLabel}
-              </span>
-            </div>
-            <ul className="space-y-2 text-xs text-stone-700">
-              {[
-                { ok: certificate.dpi300Validated, label: 'Résolution 300 DPI validée' },
-                { ok: certificate.bleed3mmIncluded, label: 'Fond perdu 3 mm inclus' },
-                { ok: certificate.safeZoneRespected, label: 'Zone de sécurité respectée' },
-                { ok: certificate.fontsEmbedded, label: 'Polices Google Fonts intégrées' },
-                {
-                  ok: certificate.contrastAndLegibilityOk,
-                  label: 'Contrastes & lisibilité vérifiés',
-                },
-              ].map((row) => (
-                <li key={row.label} className="flex items-center gap-2">
-                  <CheckCircle2
-                    className={`w-4 h-4 shrink-0 ${
-                      row.ok ? 'text-emerald-600' : 'text-amber-500'
-                    }`}
-                  />
-                  <span>{row.label}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* EXPORTS HD & PACK */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                Téléchargement HD sans filigrane
-              </p>
-              {!isProUnlocked && (
-                <span className="text-[11px] font-bold text-[#B45309] flex items-center gap-1">
-                  <Crown className="w-3.5 h-3.5" /> Pro requis
-                </span>
-              )}
-            </div>
-
+        {/* Downloads, Home Printing, Certificate & Pro Extras */}
+        <div className="space-y-4">
+          {/* Quick Digital Export */}
+          <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
+            <h2 className="font-serif text-lg font-bold text-[#16204A]">Télécharger & Partager</h2>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={handleDownloadPng}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-stone-900 py-3 text-xs font-bold text-white hover:bg-stone-800 min-h-[44px]"
+                disabled={busy}
+                onClick={() => void handleExportImage('png')}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#16204A] text-xs font-bold text-white hover:bg-[#21306B] disabled:opacity-50"
               >
-                <Download className="w-4 h-4" />
-                PNG HD 300 DPI
+                <Download className="h-3.5 w-3.5" />
+                PNG {isPro ? 'HD' : '(filigrane)'}
               </button>
               <button
                 type="button"
-                onClick={handleDownloadPdf}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1F1863] py-3 text-xs font-bold text-white hover:bg-[#17124A] min-h-[44px]"
+                disabled={busy}
+                onClick={() => void handleExportImage('jpg')}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold hover:bg-stone-50"
               >
-                <Printer className="w-4 h-4" />
-                PDF Imprimeur
+                <Download className="h-3.5 w-3.5" />
+                JPG léger
+              </button>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleWhatsAppShare()}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 text-xs font-bold text-white hover:bg-emerald-800"
+            >
+              <Share2 className="h-4 w-4" />
+              Partager sur WhatsApp
+            </button>
+          </div>
+
+          {/* Home & Pro Printing (NO print ordering!) */}
+          <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
+            <div className="flex items-center gap-2 font-serif text-lg font-bold text-[#16204A]">
+              <Printer className="h-4 w-4 text-amber-700" />
+              Imprimer chez vous ou en imprimerie
+            </div>
+            <p className="text-xs text-stone-600">{copy.noPrintOrderNote}</p>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={sheetSize}
+                onChange={(e) => setSheetSize(e.target.value as PrintSheetSize)}
+                className="min-h-[42px] rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-semibold"
+              >
+                <option value="a4">Feuille A4</option>
+                <option value="us_letter">Feuille US Letter</option>
+              </select>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleHomePdf()}
+                className="min-h-[42px] flex-1 rounded-lg bg-amber-500 px-3 text-xs font-bold text-[#16204A] hover:bg-amber-400"
+              >
+                PDF Maison (multi-cartes)
               </button>
             </div>
 
             <button
               type="button"
-              onClick={handleDownloadPackZip}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 py-3 text-xs font-bold text-stone-950 hover:bg-amber-400 min-h-[44px]"
+              disabled={busy}
+              onClick={() => void handleProPdf()}
+              className="min-h-[44px] w-full rounded-lg border border-[#16204A] bg-[#16204A] px-3 text-xs font-bold text-[#F2CE7A] hover:bg-[#21306B]"
             >
-              <Package className="w-4 h-4" />
-              Télécharger le Pack Événement complet (ZIP)
+              {isPro ? 'PDF Imprimeur 300 DPI (fond perdu 3 mm)' : 'PDF 300 DPI · Débloquer avec Pro'}
             </button>
 
             <button
               type="button"
-              onClick={handleShareWhatsApp}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-xs font-bold text-white hover:bg-emerald-700 min-h-[44px]"
+              disabled={busy}
+              onClick={() => void handlePackZip()}
+              className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-stone-300 bg-stone-50 text-xs font-bold text-stone-800 hover:bg-stone-100"
             >
-              <Share2 className="w-4 h-4" />
-              Partager version légère WhatsApp
+              <FolderArchive className="h-4 w-4" />
+              {isPro ? 'Télécharger le Pack Événement (ZIP)' : 'Pack Événement ZIP (Pro)'}
             </button>
+
+            {/* Quick Print Guide */}
+            <div className="rounded-lg bg-stone-50 p-3 text-xs text-stone-700 space-y-1">
+              <div className="font-bold text-[#16204A]">{copy.printGuideTitle}</div>
+              <div>• Papier recommandé : cartonné mat ou texturé 250–300 g.</div>
+              <div>• Réglage d’impression : « Taille réelle / Échelle 100 % ».</div>
+              <div>• Découpez proprement le long des fins traits de coupe.</div>
+              <div>• Astuce couleur : activez « Aperçu CMJN » pour les tons très vifs.</div>
+            </div>
+          </div>
+
+          {/* Ready-to-Print Certificate */}
+          <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-[#16204A]">Certificat Prêt à Imprimer</span>
+              <span className="text-emerald-700">{certificate.scoreLabel}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[11px] text-stone-700">
+              {[
+                ['300 DPI validé', certificate.dpi300Validated],
+                ['Fond perdu 3 mm', certificate.bleed3mmIncluded],
+                ['Zone de sécurité', certificate.safeZoneRespected],
+                ['Polices & contrastes', certificate.fontsEmbedded && certificate.contrastAndLegibilityOk],
+              ].map(([label, ok]) => (
+                <div key={String(label)} className="flex items-center gap-1.5">
+                  <CheckCircle2
+                    className={`h-3.5 w-3.5 ${ok ? 'text-emerald-600' : 'text-amber-500'}`}
+                  />
+                  <span>{label}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* SECTION INVITATION ANIMÉE & EXPORT VIDÉO 9:16 */}
-      <section className="rounded-3xl border border-stone-200 bg-white p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-        <div className="lg:col-span-6 space-y-4">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B45309]">
-            Expérience Numérique Mémorable
-          </p>
-          <h2 className="font-display text-2xl font-bold text-stone-900">
-            Invitation animée : enveloppe, dorure & vidéo 9:16
-          </h2>
-          <p className="text-sm text-stone-600 leading-relaxed">
-            Touchez l’enveloppe pour voir l’ouverture animée avec carillon optionnel, générez votre page d’invitation en ligne ou exportez une courte vidéo verticale 9:16 prête pour vos statuts WhatsApp.
-          </p>
+      {/* Animated Envelope Invitation & 9:16 Video */}
+      <section className="rounded-2xl bg-[#16204A] p-5 text-[#FAF6EE] sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-serif text-xl font-bold text-[#F2CE7A]">
+              Invitation animée & Vidéo verticale 9:16
+            </h2>
+            <p className="mt-1 text-xs text-stone-300">
+              Enveloppe accordée à votre palette ({project.palette.name}), dorure et mélodie optionnelle.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMusicEnabled((v) => !v)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/20 px-3 text-xs font-semibold"
+          >
+            {musicEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            Son {musicEnabled ? 'activé' : 'coupé'}
+          </button>
+        </div>
 
-          <div className="flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setEnvelopeOpen((v) => !v);
+              playChime();
+            }}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D9A441] px-4 text-xs font-bold text-[#16204A]"
+          >
+            <MailOpen className="h-4 w-4" />
+            {envelopeOpen ? 'Refermer l’enveloppe' : 'Tester l’ouverture animée'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handlePublishOnline()}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/25 px-4 text-xs font-semibold hover:bg-white/10"
+          >
+            <Link2 className="h-4 w-4" />
+            Publier le lien animé en ligne
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleExportVideo()}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/25 px-4 text-xs font-semibold hover:bg-white/10"
+          >
+            <Film className="h-4 w-4" />
+            Exporter vidéo 9:16
+          </button>
+        </div>
+
+        {envelopeOpen && (
+          <div className="mt-5 flex justify-center">
+            <div
+              className="w-full max-w-[300px] rounded-xl border-2 p-4 shadow-2xl transition-all duration-500"
+              style={{
+                borderColor: project.palette.accent,
+                background: project.palette.background,
+              }}
+            >
+              <DesignPreviewCard
+                title={project.title}
+                palette={project.palette}
+                elements={project.elements}
+                widthCm={project.widthCm}
+                heightCm={project.heightCm}
+                type={project.type}
+                language={project.language}
+                metallicFoil={project.metallicFoil}
+                compact
+              />
+            </div>
+          </div>
+        )}
+
+        {publicLink && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-[#D9A441]/40 bg-white/5 p-3 text-xs">
+            <span className="truncate font-mono text-[#F2CE7A]">{publicLink}</span>
             <button
               type="button"
               onClick={() => {
-                const next = !envelopeOpen;
-                setEnvelopeOpen(next);
-                if (next && musicOn) playCelebratoryChime();
+                void navigator.clipboard.writeText(publicLink);
+                notify('Lien copié !');
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#1F1863] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#17124A] min-h-[44px]"
+              className="rounded bg-white px-2.5 py-1 font-bold text-[#16204A]"
             >
-              <MailOpen className="w-4 h-4" />
-              {envelopeOpen ? 'Refermer l’enveloppe' : 'Ouvrir l’invitation animée'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMusicOn((m) => !m)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 px-3.5 py-2.5 text-xs font-bold text-stone-700 min-h-[44px]"
-            >
-              {musicOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-              Musique {musicOn ? 'active' : 'coupée'}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-2 pt-2">
-            <button
-              type="button"
-              onClick={handlePublishOnlineInvite}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#1F1863] px-4 py-2.5 text-xs font-bold text-[#1F1863] hover:bg-indigo-50 min-h-[44px]"
-            >
-              <Link2 className="w-4 h-4" />
-              Créer le lien d’invitation en ligne
+              Copier
             </button>
             <button
               type="button"
-              onClick={handleExportVideo}
-              className="inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-stone-800 min-h-[44px]"
+              onClick={() => {
+                const id = new URL(publicLink).searchParams.get('invite');
+                if (id) onOpenPublicPreview(id);
+              }}
+              className="rounded border border-white/25 px-2.5 py-1 font-semibold text-white"
             >
-              <Film className="w-4 h-4" />
-              Exporter vidéo 9:16 WhatsApp
+              Ouvrir
             </button>
-          </div>
-
-          {onlineLink && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs space-y-2">
-              <p className="font-bold text-emerald-950">Lien d’invitation prêt :</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  readOnly
-                  value={onlineLink}
-                  className="flex-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-mono"
-                />
-                <a
-                  href={onlineLink}
-                  className="rounded-lg bg-emerald-700 px-3 py-1.5 font-bold text-white"
-                >
-                  Ouvrir
-                </a>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-6 flex items-center justify-center">
-          <div className="relative w-full max-w-sm rounded-3xl bg-gradient-to-br from-[#171449] to-[#2D1E12] p-6 text-center shadow-xl overflow-hidden min-h-[340px] flex flex-col items-center justify-center">
-            {!envelopeOpen ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setEnvelopeOpen(true);
-                  if (musicOn) playCelebratoryChime();
-                }}
-                className="group space-y-4 cursor-pointer"
-              >
-                <div className="mx-auto w-56 h-36 rounded-2xl border-2 border-amber-400/70 bg-[#FAF6EE] relative shadow-2xl flex items-center justify-center transition-transform group-hover:scale-105">
-                  <div className="w-12 h-12 rounded-full bg-amber-500 text-stone-950 font-display font-bold flex items-center justify-center shadow-md">
-                    FC
-                  </div>
-                </div>
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                  Touchez pour ouvrir l’invitation
-                </p>
-              </button>
-            ) : (
-              <div className="w-full space-y-3 animate-[fadeIn_0.5s_ease-out]">
-                <DesignPreviewCard
-                  title={currentProject.title}
-                  type={currentProject.type}
-                  formatKey={currentProject.formatKey}
-                  widthCm={currentProject.widthCm}
-                  heightCm={currentProject.heightCm}
-                  palette={currentProject.palette}
-                  elements={currentProject.elements}
-                  goldFoil
-                  maxWidthPx={210}
-                />
-                <p className="text-xs text-amber-200 font-semibold flex items-center justify-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5" /> Enveloppe ouverte · Dorure animée
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION PRODUCTION EN SÉRIE PERSONNALISÉE (200+ INVITÉS) */}
-      <section className="rounded-3xl border border-stone-200 bg-white p-6 sm:p-8 space-y-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B45309] flex items-center gap-1.5">
-              <Users className="w-4 h-4" /> Production en série · Jusqu’à 200+ invités
-            </p>
-            <h2 className="font-display text-2xl font-bold text-stone-900 mt-1">
-              Une carte personnalisée avec le nom et la table de chaque invité
-            </h2>
-            <p className="text-sm text-stone-600 mt-1">
-              Importez un fichier Excel (.xlsx) ou CSV (colonnes : nom, téléphone, table). Les tickets reçoivent aussi une numérotation décorative automatique en série.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2 shrink-0">
-            <label className="inline-flex items-center gap-2 rounded-xl bg-[#1F1863] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#17124A] cursor-pointer min-h-[44px]">
-              <Upload className="w-4 h-4" />
-              Importer Excel / CSV
-              <input
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                onChange={handleImportGuestSheet}
-                className="hidden"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() => handleGenerateSampleBatch(200)}
-              className="rounded-xl border border-stone-300 px-4 py-2.5 text-xs font-bold text-stone-800 hover:bg-stone-50 min-h-[44px]"
-            >
-              Simuler 200 invités
-            </button>
-          </div>
-        </div>
-
-        {batchProgress && (
-          <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-[#1F1863]">
-              <span>Traitement par petits groupes (pour préserver votre téléphone)…</span>
-              <span className="font-mono tabular-nums">
-                {batchProgress.done} / {batchProgress.total}
-              </span>
-            </div>
-            <div className="h-2.5 w-full rounded-full bg-white overflow-hidden">
-              <div
-                className="h-full bg-[#1F1863] transition-all"
-                style={{
-                  width: `${Math.round(
-                    (batchProgress.done / Math.max(1, batchProgress.total)) * 100
-                  )}%`,
-                }}
-              />
-            </div>
           </div>
         )}
+      </section>
+
+      {/* 200+ Guest Batch Personalization */}
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-2 font-serif text-xl font-bold text-[#16204A]">
+              <Users className="h-5 w-5 text-amber-700" />
+              Série personnalisée (200+ invités)
+            </div>
+            <p className="text-xs text-stone-600">
+              Colonnes Excel/CSV acceptées : <span className="font-mono">nom, telephone, table, groupe</span> (famille, amis, vip, collegues).
+            </p>
+          </div>
+          <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-stone-300 bg-stone-50 px-3 text-xs font-bold hover:bg-stone-100">
+            <FileSpreadsheet className="h-4 w-4" />
+            Importer Excel / CSV
+            <input
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              className="hidden"
+              onChange={(e) => void handleImportGuests(e)}
+            />
+          </label>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs font-medium text-stone-700">
+          <input
+            type="checkbox"
+            checked={useGroupColors}
+            onChange={(e) => setUseGroupColors(e.target.checked)}
+            className="h-4 w-4 accent-amber-600"
+          />
+          Différencier automatiquement les bordures selon le groupe :
+          <span className="inline-flex flex-wrap gap-1.5">
+            {Object.entries(DEFAULT_GUEST_GROUP_COLORS).map(([g, col]) => (
+              <span key={g} className="inline-flex items-center gap-1 capitalize">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: col }} />
+                {g}
+              </span>
+            ))}
+          </span>
+        </label>
 
         {guests.length > 0 && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-bold text-stone-800">
-                {guests.length} invité(s) prêt(s) pour la série
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={Boolean(batchProgress)}
-                  onClick={() => void handleRunBatchExport('pdf')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-stone-800 disabled:opacity-50 min-h-[44px]"
-                >
-                  <Printer className="w-4 h-4" />
-                  PDF multi-pages imprimeur
-                </button>
-                <button
-                  type="button"
-                  disabled={Boolean(batchProgress)}
-                  onClick={() => void handleRunBatchExport('zip')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-stone-950 hover:bg-amber-400 disabled:opacity-50 min-h-[44px]"
-                >
-                  <Package className="w-4 h-4" />
-                  ZIP d’images nommées
-                </button>
-              </div>
+          <>
+            <div className="max-h-[160px] overflow-y-auto rounded-lg border border-stone-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 text-stone-500">
+                  <tr>
+                    <th className="px-3 py-2">Invité</th>
+                    <th className="px-3 py-2">Table</th>
+                    <th className="px-3 py-2">Groupe</th>
+                    <th className="px-3 py-2 text-right">WhatsApp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {guests.slice(0, 40).map((g) => (
+                    <tr key={g.id}>
+                      <td className="px-3 py-1.5 font-medium">{g.name}</td>
+                      <td className="px-3 py-1.5 text-stone-600">{g.tableName || '—'}</td>
+                      <td className="px-3 py-1.5 capitalize text-stone-600">{g.group || '—'}</td>
+                      <td className="px-3 py-1.5 text-right">
+                        <a
+                          href={buildWhatsAppTextUrl(
+                            `Bonjour ${g.name}, vous êtes invité(e) à ${project.eventNames || project.title} (${project.eventDate || ''}).`,
+                            g.phone
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-semibold text-emerald-700 underline"
+                        >
+                          Envoyer
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-
-            <div className="max-h-72 overflow-y-auto rounded-xl border border-stone-200 divide-y divide-stone-100">
-              {guests.slice(0, 50).map((g) => (
-                <div
-                  key={g.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
-                >
-                  <div>
-                    <span className="font-bold text-stone-900">{g.name}</span>
-                    {g.tableName && (
-                      <span className="ml-2 text-stone-500">· {g.tableName}</span>
-                    )}
-                    <span className="ml-2 font-mono text-[#B45309]">{g.serialNumber}</span>
-                  </div>
-                  <a
-                    href={buildWhatsAppTextUrl(
-                      `Bonjour ${g.name}, voici votre invitation personnelle pour « ${currentProject.title} » (${g.tableName || 'Table réservée'}).`,
-                      g.phone
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100"
-                  >
-                    <Share2 className="w-3.5 h-3.5" />
-                    WhatsApp
-                  </a>
-                </div>
-              ))}
-              {guests.length > 50 && (
-                <p className="px-4 py-2 text-[11px] text-stone-500">
-                  + {guests.length - 50} autres invités inclus dans l’export ZIP / PDF…
-                </p>
-              )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleBatchExport('pdf')}
+                className="min-h-[42px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A]"
+              >
+                PDF multi-pages ({guests.length})
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleBatchExport('zip')}
+                className="min-h-[42px] rounded-lg border border-stone-300 bg-white px-4 text-xs font-bold text-stone-800"
+              >
+                ZIP d’images nommées
+              </button>
             </div>
-          </div>
+          </>
         )}
       </section>
 
-      {/* MODALE COMMANDE D'IMPRESSION */}
-      {showPrintModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 overflow-y-auto">
-          <form
-            onSubmit={handleSubmitPrintOrder}
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-stone-200 space-y-4 my-6"
-          >
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
-                  Atelier d’impression · Niger
-                </p>
-                <h3 className="font-display text-xl font-bold text-stone-900">
-                  Commander l’impression papier
-                </h3>
-              </div>
+      {/* Redate Modal */}
+      {redateOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-5">
+            <h3 className="font-serif text-lg font-bold">Refaire pour une nouvelle date</h3>
+            <input
+              type="text"
+              placeholder="Nouvelle date"
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              className="min-h-[42px] w-full rounded-lg border border-stone-300 px-3 text-sm"
+            />
+            <input
+              type="text"
+              placeholder="Nouvelle heure"
+              value={newTime}
+              onChange={(e) => setNewTime(e.target.value)}
+              className="min-h-[42px] w-full rounded-lg border border-stone-300 px-3 text-sm"
+            />
+            <input
+              type="text"
+              placeholder="Nouveau lieu (optionnel)"
+              value={newVenue}
+              onChange={(e) => setNewVenue(e.target.value)}
+              className="min-h-[42px] w-full rounded-lg border border-stone-300 px-3 text-sm"
+            />
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowPrintModal(false)}
-                className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100"
+                onClick={() => setRedateOpen(false)}
+                className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-xs font-semibold"
               >
-                <X className="w-5 h-5" />
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmRedate()}
+                className="min-h-[40px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A]"
+              >
+                Dupliquer
               </button>
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-stone-600 mb-1">
-                  Quantité
-                </label>
-                <input
-                  type="number"
-                  min={10}
-                  max={5000}
-                  step={10}
-                  value={printQty}
-                  onChange={(e) => setPrintQty(Math.max(10, Number(e.target.value)))}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-stone-600 mb-1">
-                  Papier
-                </label>
-                <select
-                  value={printPaper}
-                  onChange={(e) => setPrintPaper(e.target.value as PaperFinish)}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                >
-                  <option value="mat">Couché mat 300g</option>
-                  <option value="brillant">Couché brillant 300g</option>
-                  <option value="texture">Papier texturé création</option>
-                  <option value="carton_epais">Carton épais 400g</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-stone-600 mb-1">
-                  Finition
-                </label>
-                <select
-                  value={printFinish}
-                  onChange={(e) =>
-                    setPrintFinish(
-                      e.target.value as
-                        | 'standard'
-                        | 'pelliculage'
-                        | 'dorure'
-                        | 'coins_arrondis'
-                    )
-                  }
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                >
-                  <option value="standard">Coupe standard</option>
-                  <option value="pelliculage">Pelliculage doux</option>
-                  <option value="dorure">Dorure à chaud</option>
-                  <option value="coins_arrondis">Coins arrondis</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-stone-600 mb-1">
-                  Réception
-                </label>
-                <select
-                  value={deliveryMode}
-                  onChange={(e) =>
-                    setDeliveryMode(e.target.value as 'retrait' | 'livraison')
-                  }
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                >
-                  <option value="retrait">Retrait atelier</option>
-                  <option value="livraison">
-                    Livraison (+{pricingGrid.deliveryFeeXof} F)
-                  </option>
-                </select>
-              </div>
-            </div>
-
-            {deliveryMode === 'livraison' && (
-              <div>
-                <label className="block text-xs font-bold text-stone-600 mb-1">
-                  Adresse de livraison
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  placeholder="Quartier, repère, ville..."
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-stone-600 mb-1">
-                  Moyen de paiement
-                </label>
-                <select
-                  value={printProvider}
-                  onChange={(e) =>
-                    setPrintProvider(e.target.value as PaymentProvider)
-                  }
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                >
-                  {PAYMENT_PROVIDERS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-stone-600 mb-1">
-                  Numéro / Réf.
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={printRef}
-                  onChange={(e) => setPrintRef(e.target.value)}
-                  placeholder="Ex : 90 12 34 56"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#FAF9F6] border border-stone-200 p-3.5 flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-600 uppercase">Total calculé</span>
-              <span className="font-mono text-xl font-bold text-[#1F1863] tabular-nums">
-                {printTotalXof.toLocaleString('fr-FR')} FCFA
-              </span>
-            </div>
-
-            <button
-              type="submit"
-              disabled={printSubmitting}
-              className="w-full rounded-xl bg-[#1F1863] py-3 text-sm font-bold text-white hover:bg-[#17124A] disabled:opacity-50 min-h-[48px]"
-            >
-              {printSubmitting
-                ? 'Enregistrement...'
-                : 'Confirmer la commande d’impression'}
-            </button>
-          </form>
+          </div>
         </div>
       )}
     </div>

@@ -1,82 +1,47 @@
 import React, { useEffect, useState } from 'react';
-import { Check, MailOpen, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import type { DesignProject } from '../types/fetecarte.ts';
+import { CheckCircle2, MailOpen } from 'lucide-react';
+import type { DesignProject } from '../types/karta.ts';
+import { dataRepository } from '../utils/dataRepository.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
 
-interface PublicInvitationViewProps {
+interface PublicPagesViewProps {
   invitationId: string;
-  onExitPublic: () => void;
+  onExit: () => void;
 }
 
-interface PublicInvitationPayload {
-  id: string;
-  project: DesignProject;
-  musicEnabled: boolean;
-}
-
-function playGentleChime(): void {
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      const start = ctx.currentTime + idx * 0.14;
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.07, start + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.48);
-    });
-  } catch {
-    // Ignore restricted autoplay
-  }
-}
-
-export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
-  invitationId,
-  onExitPublic,
-}) => {
-  const [data, setData] = useState<PublicInvitationPayload | null>(null);
+export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, onExit }) => {
   const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [project, setProject] = useState<DesignProject | null>(null);
   const [opened, setOpened] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
-
-  const [guestName, setGuestName] = useState('');
-  const [guestPhone, setGuestPhone] = useState('');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [attending, setAttending] = useState(true);
-  const [rsvpSent, setRsvpSent] = useState(false);
+  const [message, setMessage] = useState('');
+  const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/public/invitation/${encodeURIComponent(invitationId)}`)
-      .then(async (res) => {
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || 'Invitation introuvable.');
-        return json.invitation as PublicInvitationPayload;
-      })
-      .then((inv) => {
-        if (active) {
-          setData(inv);
-          setSoundOn(inv.musicEnabled);
+    const load = async () => {
+      const fromFs = await dataRepository.getPublicInvitation(invitationId);
+      if (active && fromFs) {
+        setProject(fromFs.project);
+        setLoading(false);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/public/invitation/${invitationId}`);
+        if (res.ok) {
+          const data = (await res.json()) as { invitation?: { project: DesignProject } };
+          if (active && data.invitation?.project) {
+            setProject(data.invitation.project);
+          }
         }
-      })
-      .catch((err) => {
-        if (active) {
-          setErrorMsg(
-            err instanceof Error ? err.message : 'Invitation introuvable.'
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      } catch {
+        // ignore
+      }
+      if (active) setLoading(false);
+    };
+    void load();
     return () => {
       active = false;
     };
@@ -84,167 +49,167 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
   const handleRsvp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!guestName.trim()) return;
-    await fetch(`/api/public/invitation/${encodeURIComponent(invitationId)}/rsvp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: guestName.trim(),
-        phone: guestPhone.trim(),
-        attending,
-      }),
-    });
-    setRsvpSent(true);
+    if (!name.trim()) return;
+    try {
+      await dataRepository.submitRsvp(invitationId, { name, phone, attending, message });
+      setSubmitted(true);
+    } catch {
+      try {
+        await fetch(`/api/public/invitation/${invitationId}/rsvp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, phone, attending, message }),
+        });
+        setSubmitted(true);
+      } catch {
+        // ignore
+      }
+    }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#171449] text-white flex items-center justify-center p-6">
-        <p className="text-sm font-semibold">Chargement de votre invitation…</p>
+      <div className="flex min-h-[60vh] items-center justify-center text-sm text-stone-500">
+        Chargement de l’invitation...
       </div>
     );
   }
 
-  if (errorMsg || !data) {
+  if (!project) {
     return (
-      <div className="min-h-screen bg-[#FAF9F6] flex flex-col items-center justify-center p-6 text-center space-y-4">
-        <p className="text-lg font-display font-bold text-stone-900">
-          {errorMsg || 'Invitation indisponible'}
-        </p>
+      <div className="mx-auto max-w-md rounded-2xl border border-stone-200 bg-white p-8 text-center">
+        <h1 className="font-serif text-xl font-bold">Invitation introuvable</h1>
         <button
           type="button"
-          onClick={onExitPublic}
-          className="rounded-xl bg-[#1F1863] px-5 py-2.5 text-xs font-bold text-white"
+          onClick={onExit}
+          className="mt-4 min-h-[42px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A]"
         >
-          Retourner sur FêteCarte
+          Retour à Karta Services
         </button>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#171449] via-[#221A63] to-[#2B1B12] text-white py-8 px-4 flex flex-col items-center justify-center space-y-6">
-      <div className="w-full max-w-md flex items-center justify-between text-xs">
-        <button
-          type="button"
-          onClick={onExitPublic}
-          className="text-indigo-200 hover:text-white font-semibold"
-        >
-          ← FêteCarte
-        </button>
-        <button
-          type="button"
-          onClick={() => setSoundOn((s) => !s)}
-          className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-3 py-1.5 font-semibold"
-        >
-          {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          Son {soundOn ? 'ON' : 'OFF'}
-        </button>
-      </div>
-
+    <div
+      className="mx-auto max-w-xl space-y-6 rounded-2xl p-6 text-center"
+      style={{ background: '#16204A' }}
+    >
       {!opened ? (
-        <button
-          type="button"
-          onClick={() => {
-            setOpened(true);
-            if (soundOn) playGentleChime();
+        <div
+          className="flex flex-col items-center justify-center rounded-xl border-2 px-6 py-16 text-white"
+          style={{
+            borderColor: project.palette.accent,
+            background: project.palette.background,
           }}
-          className="w-full max-w-sm rounded-3xl border border-amber-400/50 bg-white/10 backdrop-blur-md p-8 text-center space-y-5 shadow-2xl hover:scale-[1.02] transition-transform"
         >
-          <div className="mx-auto w-16 h-16 rounded-full bg-amber-500 text-stone-950 flex items-center justify-center shadow-lg">
-            <MailOpen className="w-8 h-8" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-              Vous avez reçu une invitation
-            </p>
-            <h1 className="font-display text-2xl font-bold">
-              {data.project.eventNames || data.project.title}
-            </h1>
-          </div>
-          <p className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-5 py-3 text-xs font-bold text-stone-950">
-            <Sparkles className="w-4 h-4" />
-            Ouvrir l’enveloppe
-          </p>
-        </button>
+          <MailOpen className="h-12 w-12" style={{ color: project.palette.accent }} />
+          <h1
+            className="mt-4 font-serif text-2xl font-bold"
+            style={{ color: project.palette.textPrimary }}
+          >
+            {project.eventNames || project.title}
+          </h1>
+          <button
+            type="button"
+            onClick={() => setOpened(true)}
+            className="mt-6 min-h-[46px] rounded-lg px-6 text-sm font-bold text-[#16204A]"
+            style={{ backgroundColor: project.palette.accent }}
+          >
+            Ouvrir l’invitation
+          </button>
+        </div>
       ) : (
-        <div className="w-full max-w-md space-y-6">
-          <DesignPreviewCard
-            title={data.project.title}
-            type={data.project.type}
-            formatKey={data.project.formatKey}
-            widthCm={data.project.widthCm}
-            heightCm={data.project.heightCm}
-            palette={data.project.palette}
-            elements={data.project.elements}
-            language={data.project.language}
-            goldFoil={data.project.goldFoil}
-            maxWidthPx={340}
-          />
+        <>
+          <div className="mx-auto max-w-[340px]">
+            <DesignPreviewCard
+              title={project.title}
+              palette={project.palette}
+              elements={project.elements}
+              widthCm={project.widthCm}
+              heightCm={project.heightCm}
+              type={project.type}
+              language={project.language}
+              metallicFoil={project.metallicFoil}
+            />
+          </div>
 
-          <div className="rounded-2xl bg-white text-stone-900 p-5 shadow-xl space-y-3">
-            {rsvpSent ? (
-              <div className="text-center space-y-2 py-2">
-                <Check className="w-7 h-7 text-emerald-600 mx-auto" />
-                <p className="font-display text-lg font-bold">
-                  Merci ! Votre réponse a été enregistrée.
-                </p>
+          <div className="rounded-xl bg-white p-5 text-left">
+            {submitted ? (
+              <div className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
+                <CheckCircle2 className="h-5 w-5" />
+                Merci ! Votre réponse a été transmise.
               </div>
             ) : (
               <form onSubmit={handleRsvp} className="space-y-3">
-                <p className="font-display text-base font-bold text-stone-900">
+                <h2 className="font-serif text-lg font-bold text-[#16204A]">
                   Confirmer votre présence (RSVP)
-                </p>
+                </h2>
                 <input
                   type="text"
                   required
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  placeholder="Votre nom complet *"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  placeholder="Votre nom"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="min-h-[42px] w-full rounded-lg border border-stone-300 px-3 text-sm"
                 />
                 <input
-                  type="tel"
-                  value={guestPhone}
-                  onChange={(e) => setGuestPhone(e.target.value)}
-                  placeholder="Votre téléphone (optionnel)"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  type="text"
+                  placeholder="Téléphone (optionnel)"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="min-h-[42px] w-full rounded-lg border border-stone-300 px-3 text-sm"
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setAttending(true)}
-                    className={`rounded-xl border py-2 text-xs font-bold ${
+                    className={`min-h-[38px] flex-1 rounded-lg border text-xs font-bold ${
                       attending
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                        : 'border-stone-200 text-stone-600'
+                        ? 'border-emerald-700 bg-emerald-50 text-emerald-800'
+                        : 'border-stone-200'
                     }`}
                   >
-                    Je serai présent(e)
+                    Présent(e)
                   </button>
                   <button
                     type="button"
                     onClick={() => setAttending(false)}
-                    className={`rounded-xl border py-2 text-xs font-bold ${
+                    className={`min-h-[38px] flex-1 rounded-lg border text-xs font-bold ${
                       !attending
-                        ? 'border-stone-700 bg-stone-100 text-stone-900'
-                        : 'border-stone-200 text-stone-600'
+                        ? 'border-rose-700 bg-rose-50 text-rose-800'
+                        : 'border-stone-200'
                     }`}
                   >
-                    Empêché(e)
+                    Absent(e)
                   </button>
                 </div>
+                <textarea
+                  rows={2}
+                  placeholder="Un petit mot (optionnel)"
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  className="w-full rounded-lg border border-stone-300 p-2.5 text-sm"
+                />
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-[#1F1863] py-2.5 text-xs font-bold text-white hover:bg-[#17124A] min-h-[44px]"
+                  className="min-h-[44px] w-full rounded-lg bg-[#16204A] text-xs font-bold text-[#F2CE7A]"
                 >
                   Envoyer ma réponse
                 </button>
               </form>
             )}
           </div>
-        </div>
+        </>
       )}
+
+      <button
+        type="button"
+        onClick={onExit}
+        className="text-xs font-semibold text-stone-400 underline"
+      >
+        Créer la vôtre sur Karta Services
+      </button>
     </div>
   );
 };

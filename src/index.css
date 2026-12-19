@@ -2,9 +2,10 @@
 
 @layer base {
   :root {
-    --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
-    --font-serif: 'Playfair Display', Georgia, serif;
-    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-display: 'Bricolage Grotesque', 'Noto Sans Arabic', system-ui, sans-serif;
+    --font-serif: 'Playfair Display', 'Amiri', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', 'Noto Sans Arabic', system-ui, sans-serif;
+    --font-arabic: 'Amiri', 'Noto Sans Arabic', serif;
     --font-mono: 'JetBrains Mono', monospace;
   }
 
@@ -36,7 +37,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #1F1863;
+    outline: 2px solid #B45309;
     outline-offset: 2px;
   }
 }
@@ -46,13 +47,26 @@
 }
 
 .bg-atelier-stage {
-  background-color: #F3EFE6;
-  background-image: radial-gradient(rgba(28, 25, 23, 0.065) 1px, transparent 1px);
+  background-color: #F3F0EA;
+  background-image: radial-gradient(rgba(28, 25, 23, 0.06) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
-.ease-atelier {
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+.bg-studio-stage {
+  background-color: #11193B;
+  background-image:
+    radial-gradient(circle at 78% 18%, rgba(45, 70, 155, 0.55) 0%, rgba(17, 25, 59, 0) 58%),
+    radial-gradient(circle at 12% 88%, rgba(217, 164, 65, 0.14) 0%, rgba(17, 25, 59, 0) 45%),
+    radial-gradient(rgba(229, 191, 106, 0.12) 1px, transparent 1px);
+  background-size: auto, auto, 22px 22px;
+}
+
+.cmyk-preview {
+  filter: saturate(0.76) contrast(0.95) brightness(0.98);
+}
+
+.eco-bw-preview {
+  filter: grayscale(1) contrast(1.08) brightness(1.06);
 }
 
 .pb-safe {
