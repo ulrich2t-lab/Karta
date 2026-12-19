@@ -15,8 +15,8 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #FAF9F6;
-    color: #1C1917;
+    background-color: #FAF8F4;
+    color: #2B2E34;
   }
 
   h1, h2, h3, .font-display {
@@ -37,7 +37,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #B45309;
+    outline: 2px solid #B89552;
     outline-offset: 2px;
   }
 }
@@ -47,15 +47,18 @@
 }
 
 .bg-atelier-stage {
-  background-color: #F3F0EA;
-  background-image: radial-gradient(rgba(28, 25, 23, 0.06) 1px, transparent 1px);
+  background-color: #F4F0E8;
+  background-image: radial-gradient(rgba(63, 67, 74, 0.06) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
 .bg-studio-stage {
-  background-color: #0D0C10;
-  background-image: radial-gradient(rgba(217, 164, 65, 0.14) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-color: #EFEAE0;
+  background-image:
+    radial-gradient(circle at 82% 18%, rgba(201, 169, 106, 0.22) 0%, rgba(239, 234, 224, 0) 54%),
+    radial-gradient(circle at 12% 88%, rgba(63, 67, 74, 0.07) 0%, rgba(239, 234, 224, 0) 48%),
+    radial-gradient(rgba(140, 111, 56, 0.14) 1px, transparent 1px);
+  background-size: auto, auto, 22px 22px;
 }
 
 .cmyk-preview {

@@ -82,7 +82,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
         <button
           type="button"
           onClick={onExit}
-          className="mt-4 min-h-[42px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A]"
+          className="mt-4 min-h-[42px] rounded-lg bg-[#3F434A] px-4 text-xs font-bold text-[#EFE1BD] hover:bg-[#2F3339]"
         >
           Retour à Karta Services
         </button>
@@ -92,8 +92,8 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
 
   return (
     <div
-      className="mx-auto max-w-xl space-y-6 rounded-2xl p-6 text-center"
-      style={{ background: '#0F0E12' }}
+      className="mx-auto max-w-xl space-y-6 rounded-2xl border border-[#DDD6C8] p-6 text-center"
+      style={{ background: '#EFEAE0' }}
     >
       {!opened ? (
         <div
@@ -113,7 +113,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
           <button
             type="button"
             onClick={() => setOpened(true)}
-            className="mt-6 min-h-[46px] rounded-lg px-6 text-sm font-bold text-[#0F0E12]"
+            className="mt-6 min-h-[46px] rounded-lg px-6 text-sm font-bold text-[#2B2E34]"
             style={{ backgroundColor: project.palette.accent }}
           >
             Ouvrir l’invitation
@@ -142,7 +142,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
               </div>
             ) : (
               <form onSubmit={handleRsvp} className="space-y-3">
-                <h2 className="font-serif text-lg font-bold text-[#0F0E12]">
+                <h2 className="font-serif text-lg font-bold text-[#2B2E34]">
                   Confirmer votre présence (RSVP)
                 </h2>
                 <input
@@ -193,7 +193,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
                 />
                 <button
                   type="submit"
-                  className="min-h-[44px] w-full rounded-lg bg-[#0F0E12] text-xs font-bold text-[#F2CE7A]"
+                  className="min-h-[44px] w-full rounded-lg bg-[#3F434A] text-xs font-bold text-[#EFE1BD] hover:bg-[#2F3339]"
                 >
                   Envoyer ma réponse
                 </button>
@@ -206,7 +206,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
       <button
         type="button"
         onClick={onExit}
-        className="text-xs font-semibold text-stone-400 underline"
+        className="text-xs font-semibold text-[#5C616A] underline hover:text-[#2B2E34]"
       >
         Créer la vôtre sur Karta Services
       </button>

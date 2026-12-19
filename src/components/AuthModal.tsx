@@ -111,11 +111,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2E34]/60 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDD6C8] bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-serif text-xl font-bold text-[#0F0E12]">
+            <h2 className="font-serif text-xl font-bold text-[#2B2E34]">
               {mode === 'signin'
                 ? copy.authTitleSignIn
                 : mode === 'reset'
@@ -142,7 +142,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           onClick={handleGoogle}
           className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-900 transition hover:bg-stone-50 disabled:opacity-60"
         >
-          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0F0E12] text-[11px] font-bold text-amber-300">
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#3F434A] text-[11px] font-bold text-[#EFE1BD]">
             G
           </span>
           {copy.authGoogle}
@@ -237,7 +237,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="min-h-[46px] w-full rounded-lg bg-[#0F0E12] px-4 text-sm font-bold text-[#F2CE7A] transition hover:bg-stone-800 disabled:opacity-60"
+            className="min-h-[46px] w-full rounded-lg bg-[#3F434A] px-4 text-sm font-bold text-[#EFE1BD] transition hover:bg-[#2F3339] disabled:opacity-60"
           >
             {loading
               ? '...'
@@ -255,7 +255,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMode('signup')}
-                className="font-semibold text-[#0F0E12] underline"
+                className="font-semibold text-[#2B2E34] underline"
               >
                 Créer un compte
               </button>
@@ -271,7 +271,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="button"
               onClick={() => setMode('signin')}
-              className="font-semibold text-[#0F0E12] underline"
+              className="font-semibold text-[#2B2E34] underline"
             >
               Déjà un compte ? Se connecter
             </button>
