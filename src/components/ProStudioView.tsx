@@ -67,7 +67,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
     contact: '',
     ambiance: 'elegance_doree',
     colorPreference: 'auto',
-    preferredPaletteId: 'saphir_imperial',
+    preferredPaletteId: 'noir_or_studio',
     preferredHex: '#C99A3A',
     language: lang === 'ar' ? 'ar' : lang === 'en' ? 'en' : 'fr',
     contentScope: 'pack_evenement',
@@ -166,7 +166,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
   const activeColorProp = propositions.find((p) => p.id === colorDrawerPropId) ?? null;
 
   return (
-    <div className="min-h-[75vh] rounded-2xl bg-[#11193B] bg-studio-stage p-5 text-[#FAF6EE] sm:p-8">
+    <div className="min-h-[75vh] rounded-2xl bg-[#0D0C10] bg-studio-stage p-5 text-[#FAF6EE] sm:p-8">
       {/* Studio Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
         <div>
@@ -379,7 +379,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     type="text"
                     value={brief.preferredHex || '#C99A3A'}
                     onChange={(e) => setBrief((prev) => ({ ...prev, preferredHex: e.target.value }))}
-                    className="min-h-[44px] w-32 rounded-lg border border-white/20 bg-[#0B122C]/45 px-3 font-mono text-sm uppercase text-white"
+                    className="min-h-[44px] w-32 rounded-lg border border-white/20 bg-black/35 px-3 font-mono text-sm uppercase text-white"
                   />
                 </div>
               )}
@@ -475,7 +475,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                         language: e.target.value as ContentLanguage,
                       }))
                     }
-                    className="min-h-[46px] w-full rounded-lg border border-white/20 bg-[#1C2758] px-3 text-sm text-white"
+                    className="min-h-[46px] w-full rounded-lg border border-white/20 bg-[#17151D] px-3 text-sm text-white"
                   >
                     <option value="fr">Français</option>
                     <option value="en">English</option>
@@ -491,7 +491,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     onChange={(e) =>
                       setBrief((prev) => ({ ...prev, formatKey: e.target.value as FormatKey }))
                     }
-                    className="min-h-[46px] w-full rounded-lg border border-white/20 bg-[#1C2758] px-3 text-sm text-white"
+                    className="min-h-[46px] w-full rounded-lg border border-white/20 bg-[#17151D] px-3 text-sm text-white"
                   >
                     {Object.values(FORMAT_SPECS).map((f) => (
                       <option key={f.key} value={f.key}>
@@ -543,7 +543,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
               <button
                 type="button"
                 onClick={() => setStep((s) => Math.min(5, s + 1))}
-                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-lg bg-[#D9A441] px-6 text-sm font-bold text-[#16204A] hover:bg-[#E7B75A]"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-lg bg-[#D9A441] px-6 text-sm font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
               >
                 Suivant
                 <ArrowRight className="h-4 w-4" />
@@ -552,7 +552,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
               <button
                 type="button"
                 onClick={() => void runAtelier(0)}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#D9A441] px-6 text-sm font-bold text-[#16204A] hover:bg-[#E7B75A]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#D9A441] px-6 text-sm font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
               >
                 <Sparkles className="h-4 w-4" />
                 Générer mes 5 créations
@@ -617,7 +617,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                 key={prop.id}
                 className="flex flex-col rounded-2xl border border-white/12 bg-white/5 p-3.5"
               >
-                <div className="flex min-h-[250px] items-center justify-center rounded-xl bg-[#0B122C]/45 p-3">
+                <div className="flex min-h-[250px] items-center justify-center rounded-xl bg-black/35 p-3">
                   <div className={prop.project.type === 'ticket' ? 'w-full' : 'w-[80%]'}>
                     <DesignPreviewCard
                       title={prop.project.title}
@@ -653,7 +653,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectProposition(prop.project, brief)}
-                      className="min-h-[42px] flex-1 rounded-lg bg-[#D9A441] px-3 text-xs font-bold text-[#16204A] hover:bg-[#E7B75A]"
+                      className="min-h-[42px] flex-1 rounded-lg bg-[#D9A441] px-3 text-xs font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
                     >
                       Choisir
                     </button>
@@ -667,7 +667,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
 
       {/* Full Palette Library Modal for Studio Proposition */}
       {activeColorProp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B122C]/75 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-stone-50 p-4 text-stone-900">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="font-serif text-lg font-bold">
@@ -676,7 +676,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
               <button
                 type="button"
                 onClick={() => setColorDrawerPropId(null)}
-                className="min-h-[38px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A]"
+                className="min-h-[38px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A]"
               >
                 Terminé
               </button>

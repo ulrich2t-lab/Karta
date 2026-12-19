@@ -53,12 +53,9 @@
 }
 
 .bg-studio-stage {
-  background-color: #11193B;
-  background-image:
-    radial-gradient(circle at 78% 18%, rgba(45, 70, 155, 0.55) 0%, rgba(17, 25, 59, 0) 58%),
-    radial-gradient(circle at 12% 88%, rgba(217, 164, 65, 0.14) 0%, rgba(17, 25, 59, 0) 45%),
-    radial-gradient(rgba(229, 191, 106, 0.12) 1px, transparent 1px);
-  background-size: auto, auto, 22px 22px;
+  background-color: #0D0C10;
+  background-image: radial-gradient(rgba(217, 164, 65, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 .cmyk-preview {

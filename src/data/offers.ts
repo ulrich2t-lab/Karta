@@ -107,7 +107,7 @@ export const OFFER_COMPARISON: Record<
       'Pas d’impression maison multi-cartes A4 / US Letter ni de série 200+ invités',
     ],
     proFeatures: [
-      'Karta Studio bleu nuit & or : zéro retouche, 4 à 6 propositions finies automatiques (24+ compositions)',
+      'Karta Studio noir & or : zéro retouche, 4 à 6 propositions finies automatiques (24+ compositions)',
       'Toutes les 65+ palettes, dorures métalliques (or, argent, or rose, bronze, cuivre, champagne) & dégradés',
       'Harmonies automatiques, extraction depuis logo/photo, palettes favorites & récentes',
       'Rédaction assistée (Formel, Chaleureux, Familial) en Français, Anglais, Arabe RTL ou Bilingue',
@@ -131,7 +131,7 @@ export const OFFER_COMPARISON: Record<
       'No home-print A4 / US Letter imposition or 200+ guest batch generation',
     ],
     proFeatures: [
-      'Midnight sapphire & gold Karta Studio: zero manual edits, 4–6 finished propositions (24+ smart layouts)',
+      'Black & gold Karta Studio: zero manual edits, 4–6 finished propositions (24+ smart layouts)',
       'Full 65+ color palette library, metallic foils (gold, silver, rose gold, bronze, copper, champagne) & gradients',
       'Automatic harmonies, dominant extraction from photo/logo, favorites & recent palettes',
       'Copywriting assistant (Formal, Warm, Family) in French, English, Arabic RTL, or Bilingual',
@@ -155,7 +155,7 @@ export const OFFER_COMPARISON: Record<
       'بدون طباعة منزلية متعددة البطاقات أو توليد 200+ ضيف',
     ],
     proFeatures: [
-      'استوديو كارتا بالأزرق الملكي والذهبي: بدون تعديل يدوي، 4 إلى 6 تصاميم جاهزة تلقائياً',
+      'استوديو كارتا بالأسود والذهبي: بدون تعديل يدوي، 4 إلى 6 تصاميم جاهزة تلقائياً',
       'جميع اللوحات (65+)، التأثيرات المعدنية (ذهب، فضة، روز جولد، برونز، نحاس، شامبين) والتدرجات',
       'تناغم لوني تلقائي واستخراج ألوان الشعار والصور والمفضلة',
       'مساعد الكتابة (رسمي، دافئ، عائلي) بالعربية والفرنسية والإنجليزية وثنائي اللغة',

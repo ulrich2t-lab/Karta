@@ -82,7 +82,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
         <button
           type="button"
           onClick={onExit}
-          className="mt-4 min-h-[42px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A]"
+          className="mt-4 min-h-[42px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A]"
         >
           Retour à Karta Services
         </button>
@@ -93,7 +93,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
   return (
     <div
       className="mx-auto max-w-xl space-y-6 rounded-2xl p-6 text-center"
-      style={{ background: '#16204A' }}
+      style={{ background: '#0F0E12' }}
     >
       {!opened ? (
         <div
@@ -113,7 +113,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
           <button
             type="button"
             onClick={() => setOpened(true)}
-            className="mt-6 min-h-[46px] rounded-lg px-6 text-sm font-bold text-[#16204A]"
+            className="mt-6 min-h-[46px] rounded-lg px-6 text-sm font-bold text-[#0F0E12]"
             style={{ backgroundColor: project.palette.accent }}
           >
             Ouvrir l’invitation
@@ -142,7 +142,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
               </div>
             ) : (
               <form onSubmit={handleRsvp} className="space-y-3">
-                <h2 className="font-serif text-lg font-bold text-[#16204A]">
+                <h2 className="font-serif text-lg font-bold text-[#0F0E12]">
                   Confirmer votre présence (RSVP)
                 </h2>
                 <input
@@ -193,7 +193,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
                 />
                 <button
                   type="submit"
-                  className="min-h-[44px] w-full rounded-lg bg-[#16204A] text-xs font-bold text-[#F2CE7A]"
+                  className="min-h-[44px] w-full rounded-lg bg-[#0F0E12] text-xs font-bold text-[#F2CE7A]"
                 >
                   Envoyer ma réponse
                 </button>

@@ -348,7 +348,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
             Retour
           </button>
           <div>
-            <h1 className="font-serif text-xl font-bold text-[#16204A] sm:text-2xl">
+            <h1 className="font-serif text-xl font-bold text-[#0F0E12] sm:text-2xl">
               {project.title}
             </h1>
             <div className="text-xs text-stone-500 tabular-nums">
@@ -390,7 +390,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                   type="button"
                   onClick={() => setSide(s)}
                   className={`rounded px-3 py-1.5 text-xs font-bold capitalize ${
-                    side === s ? 'bg-[#16204A] text-[#F2CE7A]' : 'text-stone-600'
+                    side === s ? 'bg-[#0F0E12] text-[#F2CE7A]' : 'text-stone-600'
                   }`}
                 >
                   {s}
@@ -405,7 +405,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                   onClick={() => onChangeProject({ ...project, paperFinish: f })}
                   className={`rounded border px-2.5 py-1 text-[11px] font-semibold capitalize ${
                     (project.paperFinish || 'mat') === f
-                      ? 'border-[#16204A] bg-[#16204A] text-white'
+                      ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
                       : 'border-stone-300 bg-white text-stone-700'
                   }`}
                 >
@@ -458,7 +458,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               onClick={() => setEcoBw((v) => !v)}
               className={`rounded-lg border px-3 py-1.5 font-semibold ${
                 ecoBw
-                  ? 'border-[#16204A] bg-[#16204A] text-white'
+                  ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
                   : 'border-stone-300 bg-white text-stone-700'
               }`}
             >
@@ -471,13 +471,13 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
         <div className="space-y-4">
           {/* Quick Digital Export */}
           <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
-            <h2 className="font-serif text-lg font-bold text-[#16204A]">Télécharger & Partager</h2>
+            <h2 className="font-serif text-lg font-bold text-[#0F0E12]">Télécharger & Partager</h2>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleExportImage('png')}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#16204A] text-xs font-bold text-white hover:bg-[#21306B] disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#0F0E12] text-xs font-bold text-white hover:bg-stone-800 disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
                 PNG {isPro ? 'HD' : '(filigrane)'}
@@ -505,7 +505,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
 
           {/* Home & Pro Printing (NO print ordering!) */}
           <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
-            <div className="flex items-center gap-2 font-serif text-lg font-bold text-[#16204A]">
+            <div className="flex items-center gap-2 font-serif text-lg font-bold text-[#0F0E12]">
               <Printer className="h-4 w-4 text-amber-700" />
               Imprimer chez vous ou en imprimerie
             </div>
@@ -524,7 +524,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleHomePdf()}
-                className="min-h-[42px] flex-1 rounded-lg bg-amber-500 px-3 text-xs font-bold text-[#16204A] hover:bg-amber-400"
+                className="min-h-[42px] flex-1 rounded-lg bg-amber-500 px-3 text-xs font-bold text-[#0F0E12] hover:bg-amber-400"
               >
                 PDF Maison (multi-cartes)
               </button>
@@ -534,7 +534,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               type="button"
               disabled={busy}
               onClick={() => void handleProPdf()}
-              className="min-h-[44px] w-full rounded-lg border border-[#16204A] bg-[#16204A] px-3 text-xs font-bold text-[#F2CE7A] hover:bg-[#21306B]"
+              className="min-h-[44px] w-full rounded-lg border border-[#0F0E12] bg-[#0F0E12] px-3 text-xs font-bold text-[#F2CE7A] hover:bg-stone-800"
             >
               {isPro ? 'PDF Imprimeur 300 DPI (fond perdu 3 mm)' : 'PDF 300 DPI · Débloquer avec Pro'}
             </button>
@@ -551,7 +551,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
 
             {/* Quick Print Guide */}
             <div className="rounded-lg bg-stone-50 p-3 text-xs text-stone-700 space-y-1">
-              <div className="font-bold text-[#16204A]">{copy.printGuideTitle}</div>
+              <div className="font-bold text-[#0F0E12]">{copy.printGuideTitle}</div>
               <div>• Papier recommandé : cartonné mat ou texturé 250–300 g.</div>
               <div>• Réglage d’impression : « Taille réelle / Échelle 100 % ».</div>
               <div>• Découpez proprement le long des fins traits de coupe.</div>
@@ -562,7 +562,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
           {/* Ready-to-Print Certificate */}
           <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold">
-              <span className="text-[#16204A]">Certificat Prêt à Imprimer</span>
+              <span className="text-[#0F0E12]">Certificat Prêt à Imprimer</span>
               <span className="text-emerald-700">{certificate.scoreLabel}</span>
             </div>
             <div className="grid grid-cols-2 gap-1.5 text-[11px] text-stone-700">
@@ -585,7 +585,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
       </div>
 
       {/* Animated Envelope Invitation & 9:16 Video */}
-      <section className="rounded-2xl bg-[#16204A] p-5 text-[#FAF6EE] sm:p-6">
+      <section className="rounded-2xl bg-[#0F0E12] p-5 text-[#FAF6EE] sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-serif text-xl font-bold text-[#F2CE7A]">
@@ -612,7 +612,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               setEnvelopeOpen((v) => !v);
               playChime();
             }}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D9A441] px-4 text-xs font-bold text-[#16204A]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D9A441] px-4 text-xs font-bold text-[#0F0E12]"
           >
             <MailOpen className="h-4 w-4" />
             {envelopeOpen ? 'Refermer l’enveloppe' : 'Tester l’ouverture animée'}
@@ -670,7 +670,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 void navigator.clipboard.writeText(publicLink);
                 notify('Lien copié !');
               }}
-              className="rounded bg-white px-2.5 py-1 font-bold text-[#16204A]"
+              className="rounded bg-white px-2.5 py-1 font-bold text-[#0F0E12]"
             >
               Copier
             </button>
@@ -692,7 +692,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
       <section className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-2 font-serif text-xl font-bold text-[#16204A]">
+            <div className="inline-flex items-center gap-2 font-serif text-xl font-bold text-[#0F0E12]">
               <Users className="h-5 w-5 text-amber-700" />
               Série personnalisée (200+ invités)
             </div>
@@ -771,7 +771,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleBatchExport('pdf')}
-                className="min-h-[42px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A]"
+                className="min-h-[42px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A]"
               >
                 PDF multi-pages ({guests.length})
               </button>
@@ -825,7 +825,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               <button
                 type="button"
                 onClick={() => void handleConfirmRedate()}
-                className="min-h-[40px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A]"
+                className="min-h-[40px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A]"
               >
                 Dupliquer
               </button>

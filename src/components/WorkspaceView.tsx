@@ -139,7 +139,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
               onClick={() => setTab(id)}
               className={`min-h-[40px] rounded-lg px-3.5 text-xs font-bold transition ${
                 tab === id
-                  ? 'bg-[#16204A] text-[#F2CE7A]'
+                  ? 'bg-[#0F0E12] text-[#F2CE7A]'
                   : 'border border-stone-200 bg-white text-stone-700'
               }`}
             >
@@ -213,7 +213,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                     </div>
                     <div className="mt-3 space-y-2">
                       <div>
-                        <div className="truncate font-bold text-[#16204A]">{p.title}</div>
+                        <div className="truncate font-bold text-[#0F0E12]">{p.title}</div>
                         <div className="text-xs text-stone-500 tabular-nums">
                           {occLabel} · Modifié le {new Date(p.updatedAt).toLocaleDateString()}
                         </div>
@@ -222,7 +222,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenProject(p)}
-                          className="min-h-[36px] flex-1 rounded-lg bg-[#16204A] px-2 text-xs font-bold text-[#F2CE7A]"
+                          className="min-h-[36px] flex-1 rounded-lg bg-[#0F0E12] px-2 text-xs font-bold text-[#F2CE7A]"
                         >
                           Ouvrir
                         </button>
@@ -288,7 +288,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4"
               >
                 <div>
-                  <div className="font-bold text-[#16204A]">{p.title}</div>
+                  <div className="font-bold text-[#0F0E12]">{p.title}</div>
                   <div className="text-xs text-stone-500">
                     Supprimé le {p.deletedAt ? new Date(p.deletedAt).toLocaleDateString() : '—'}
                   </div>
@@ -367,7 +367,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({
             <button
               type="button"
               onClick={() => void handleSaveProfile()}
-              className="min-h-[42px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A]"
+              className="min-h-[42px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A]"
             >
               Enregistrer le profil
             </button>

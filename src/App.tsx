@@ -292,9 +292,9 @@ export function App() {
           <button
             type="button"
             onClick={() => setRoute('home')}
-            className="flex shrink-0 items-center gap-2 font-serif text-lg font-bold tracking-tight text-[#16204A] sm:text-xl"
+            className="flex shrink-0 items-center gap-2 font-serif text-lg font-bold tracking-tight text-[#0F0E12] sm:text-xl"
           >
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#16204A] text-xs font-bold text-[#F2CE7A]">
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#0F0E12] text-xs font-bold text-[#F2CE7A]">
               K
             </span>
             <span className="whitespace-nowrap">{copy.brand}</span>
@@ -310,8 +310,8 @@ export function App() {
                 className={`min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition ${
                   route === item.id
                     ? item.id === 'studio'
-                      ? 'bg-[#16204A] text-[#F2CE7A]'
-                      : 'bg-stone-200 text-[#16204A]'
+                      ? 'bg-[#0F0E12] text-[#F2CE7A]'
+                      : 'bg-stone-200 text-[#0F0E12]'
                     : 'text-stone-600 hover:bg-stone-100'
                 }`}
               >
@@ -323,7 +323,7 @@ export function App() {
                 type="button"
                 onClick={() => setRoute('creations')}
                 className={`min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition ${
-                  route === 'creations' ? 'bg-stone-200 text-[#16204A]' : 'text-stone-600 hover:bg-stone-100'
+                  route === 'creations' ? 'bg-stone-200 text-[#0F0E12]' : 'text-stone-600 hover:bg-stone-100'
                 }`}
               >
                 {copy.navCreations}
@@ -372,7 +372,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setRoute('account')}
-                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#16204A] px-3 text-xs font-bold text-[#F2CE7A]"
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F0E12] px-3 text-xs font-bold text-[#F2CE7A]"
               >
                 <User className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{user.firstName}</span>
@@ -385,7 +385,7 @@ export function App() {
                   setAuthReason(undefined);
                   setAuthModalOpen(true);
                 }}
-                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-[#16204A] px-3.5 text-xs font-bold text-[#F2CE7A]"
+                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-[#0F0E12] px-3.5 text-xs font-bold text-[#F2CE7A]"
               >
                 {copy.navSignIn}
               </button>
@@ -583,7 +583,7 @@ export function App() {
             type="button"
             onClick={() => setRoute(item.id)}
             className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-2 text-[10px] font-semibold ${
-              route === item.id ? 'text-[#16204A]' : 'text-stone-500'
+              route === item.id ? 'text-[#0F0E12]' : 'text-stone-500'
             }`}
           >
             {item.icon}
@@ -597,7 +597,7 @@ export function App() {
             setRoute('creations');
           }}
           className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-2 text-[10px] font-semibold ${
-            route === 'creations' ? 'text-[#16204A]' : 'text-stone-500'
+            route === 'creations' ? 'text-[#0F0E12]' : 'text-stone-500'
           }`}
         >
           <FolderOpen className="h-4 w-4" />

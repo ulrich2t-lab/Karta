@@ -51,7 +51,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     <div className="space-y-6 pb-16">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-4">
         <div>
-          <h1 className="font-serif text-3xl font-bold text-[#16204A]">
+          <h1 className="font-serif text-3xl font-bold text-[#0F0E12]">
             Bibliothèque Standard (Gratuite)
           </h1>
           <p className="mt-1 text-sm text-stone-600">
@@ -61,7 +61,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         <button
           type="button"
           onClick={onOpenStudio}
-          className="min-h-[44px] rounded-lg bg-[#16204A] px-4 text-xs font-bold text-[#F2CE7A] hover:bg-[#21306B]"
+          className="min-h-[44px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] hover:bg-stone-800"
         >
           Préférez le tout-automatique ? Karta Studio
         </button>
@@ -138,7 +138,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <div className="text-xs font-semibold text-amber-800">
                     {STANDARD_STYLE_LABELS[tpl.style][lang]}
                   </div>
-                  <div className="text-base font-bold text-[#16204A]">{tpl.title}</div>
+                  <div className="text-base font-bold text-[#0F0E12]">{tpl.title}</div>
                   <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
                     {spec.label[lang]} · {formatDimensionLabel(spec.widthCm, spec.heightCm, unit)}
                   </div>
@@ -146,7 +146,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectTemplate(tpl)}
-                  className="min-h-[42px] w-full rounded-lg bg-[#16204A] text-xs font-bold text-white hover:bg-[#21306B]"
+                  className="min-h-[42px] w-full rounded-lg bg-[#0F0E12] text-xs font-bold text-white hover:bg-stone-800"
                 >
                   Modifier dans l’éditeur
                 </button>

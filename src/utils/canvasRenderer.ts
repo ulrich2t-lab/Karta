@@ -990,7 +990,7 @@ export async function exportAnimatedInviteVideo(
     onProgress?.(Math.round(t * 100));
 
     const bgGrad = ctx.createLinearGradient(0, 0, 720, 1280);
-    bgGrad.addColorStop(0, '#11193B');
+    bgGrad.addColorStop(0, '#0D0C10');
     bgGrad.addColorStop(1, project.palette.background);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, 720, 1280);

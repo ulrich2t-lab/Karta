@@ -17,10 +17,10 @@ interface HomeViewProps {
 }
 
 const DEMO_PALETTE_IDS = [
-  'saphir_imperial',
+  'noir_or_studio',
   'emeraude_or',
   'bordeaux_or',
-  'noir_or_studio',
+  'saphir_imperial',
   'rose_poudre',
   'terracotta_soleil',
   'lagon_turquoise',
@@ -44,7 +44,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <div className="space-y-14 pb-16">
       {/* Hero with Live Interactive Palette Switcher */}
-      <section className="overflow-hidden rounded-2xl bg-[#16204A] bg-studio-stage px-5 py-10 text-[#FAF6EE] sm:px-10 sm:py-14">
+      <section className="overflow-hidden rounded-2xl bg-[#0F0E12] bg-studio-stage px-5 py-10 text-[#FAF6EE] sm:px-10 sm:py-14">
         <div className="grid items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
           <div className="space-y-6">
             <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#E6BE68]">
@@ -60,7 +60,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenStudio()}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#D9A441] px-5 text-sm font-bold text-[#16204A] transition hover:bg-[#E7B75A]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#D9A441] px-5 text-sm font-bold text-[#0F0E12] transition hover:bg-[#E7B75A]"
               >
                 <Sparkles className="h-4 w-4" />
                 {copy.ctaLaunchStudio}
@@ -196,7 +196,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl font-bold text-[#16204A] sm:text-3xl">
+            <h2 className="font-serif text-2xl font-bold text-[#0F0E12] sm:text-3xl">
               {copy.occasionsTitle}
             </h2>
             <p className="mt-1 text-sm text-stone-600">{copy.colorsShowcaseSub}</p>
@@ -204,7 +204,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenCatalog()}
-            className="text-sm font-semibold text-[#16204A] underline underline-offset-4"
+            className="text-sm font-semibold text-[#0F0E12] underline underline-offset-4"
           >
             {copy.ctaBrowseFree}
           </button>
@@ -218,7 +218,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onClick={() => onOpenStudio(occ.id)}
               className="flex flex-col items-start rounded-xl border border-stone-200 bg-white p-4 text-left transition hover:border-amber-500 hover:shadow-sm"
             >
-              <span className="font-serif text-base font-bold text-[#16204A]">
+              <span className="font-serif text-base font-bold text-[#0F0E12]">
                 {occ.label[lang]}
               </span>
               <span className="mt-1 text-xs leading-snug text-stone-500">
@@ -236,7 +236,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="text-xs font-bold uppercase tracking-wider text-stone-500">
               {copy.standardLabel}
             </div>
-            <h3 className="font-serif text-2xl font-bold text-[#16204A]">
+            <h3 className="font-serif text-2xl font-bold text-[#0F0E12]">
               Personnalisez librement un modèle prêt
             </h3>
             <ul className="space-y-2 text-sm text-stone-700">
@@ -257,13 +257,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenCatalog()}
-            className="mt-6 min-h-[46px] rounded-lg border border-[#16204A] bg-white px-4 text-sm font-bold text-[#16204A] hover:bg-stone-50"
+            className="mt-6 min-h-[46px] rounded-lg border border-[#0F0E12] bg-white px-4 text-sm font-bold text-[#0F0E12] hover:bg-stone-50"
           >
             {copy.ctaBrowseFree}
           </button>
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl bg-[#16204A] bg-studio-stage p-6 text-[#FAF6EE] sm:p-8">
+        <div className="flex flex-col justify-between rounded-2xl bg-[#0F0E12] bg-studio-stage p-6 text-[#FAF6EE] sm:p-8">
           <div className="space-y-4">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#E6BE68]">
               <Wand2 className="h-3.5 w-3.5" />
@@ -291,7 +291,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={() => onOpenStudio()}
-              className="min-h-[46px] flex-1 rounded-lg bg-[#D9A441] px-4 text-sm font-bold text-[#16204A] hover:bg-[#E7B75A]"
+              className="min-h-[46px] flex-1 rounded-lg bg-[#D9A441] px-4 text-sm font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
             >
               {copy.ctaLaunchStudio}
             </button>
@@ -309,7 +309,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Featured Templates */}
       <section className="space-y-5">
         <div className="flex items-center justify-between">
-          <h2 className="font-serif text-2xl font-bold text-[#16204A]">Modèles populaires</h2>
+          <h2 className="font-serif text-2xl font-bold text-[#0F0E12]">Modèles populaires</h2>
           <div className="inline-flex items-center gap-1.5 text-xs text-stone-500">
             <Printer className="h-3.5 w-3.5" />
             Prêt à imprimer chez vous ({unit.toUpperCase()})
@@ -340,7 +340,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
                 <div className="mt-3 flex flex-1 flex-col justify-between gap-2">
                   <div>
-                    <div className="text-sm font-bold text-[#16204A]">{tpl.title}</div>
+                    <div className="text-sm font-bold text-[#0F0E12]">{tpl.title}</div>
                     <div className="text-xs text-stone-500 tabular-nums">
                       {spec.label[lang]} · {formatDimensionLabel(spec.widthCm, spec.heightCm, unit)}
                     </div>
@@ -348,7 +348,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onUseTemplate(tpl)}
-                    className="min-h-[40px] w-full rounded-lg bg-[#16204A] text-xs font-semibold text-white hover:bg-[#21306B]"
+                    className="min-h-[40px] w-full rounded-lg bg-[#0F0E12] text-xs font-semibold text-white hover:bg-stone-800"
                   >
                     Personnaliser
                   </button>

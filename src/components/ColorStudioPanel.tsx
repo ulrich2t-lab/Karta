@@ -189,7 +189,7 @@ export const ColorStudioPanel: React.FC<ColorStudioPanelProps> = ({
             onClick={() => setTab(id)}
             className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition ${
               tab === id
-                ? 'bg-[#16204A] text-[#F2CE7A]'
+                ? 'bg-[#0F0E12] text-[#F2CE7A]'
                 : 'text-stone-600 hover:bg-stone-100'
             }`}
           >
@@ -217,7 +217,7 @@ export const ColorStudioPanel: React.FC<ColorStudioPanelProps> = ({
             onClick={onToggleEcoBw}
             className={`rounded border px-2.5 py-1 font-medium transition ${
               ecoBwPreview
-                ? 'border-[#16204A] bg-[#16204A] text-white'
+                ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
                 : 'border-stone-200 bg-white text-stone-700'
             }`}
           >
@@ -241,7 +241,7 @@ export const ColorStudioPanel: React.FC<ColorStudioPanelProps> = ({
             <button
               type="button"
               onClick={toggleAutoContrast}
-              className="rounded bg-[#16204A] px-2 py-0.5 text-[11px] font-semibold text-white"
+              className="rounded bg-[#0F0E12] px-2 py-0.5 text-[11px] font-semibold text-white"
             >
               Corriger
             </button>
@@ -266,7 +266,7 @@ export const ColorStudioPanel: React.FC<ColorStudioPanelProps> = ({
             <button
               type="button"
               onClick={() => onChangePalette(randomizePaletteWithLocks(palette, locks), true)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-amber-500 px-3 text-xs font-bold text-[#16204A] hover:bg-amber-400"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-amber-500 px-3 text-xs font-bold text-[#0F0E12] hover:bg-amber-400"
             >
               <Shuffle className="h-3.5 w-3.5" />
               Surprends-moi
@@ -281,7 +281,7 @@ export const ColorStudioPanel: React.FC<ColorStudioPanelProps> = ({
                     onClick={() => setLocks((prev) => ({ ...prev, [key]: !prev[key] }))}
                     className={`inline-flex items-center gap-1 rounded border px-2 py-1 ${
                       locked
-                        ? 'border-[#16204A] bg-[#16204A] text-white'
+                        ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
                         : 'border-stone-200 bg-white text-stone-600'
                     }`}
                   >
@@ -417,7 +417,7 @@ export const ColorStudioPanel: React.FC<ColorStudioPanelProps> = ({
                 onClick={() => setTarget(k)}
                 className={`min-h-[34px] rounded border px-2.5 text-xs font-semibold ${
                   target === k
-                    ? 'border-[#16204A] bg-[#16204A] text-[#F2CE7A]'
+                    ? 'border-[#0F0E12] bg-[#0F0E12] text-[#F2CE7A]'
                     : 'border-stone-200 bg-white text-stone-700'
                 }`}
               >
@@ -438,7 +438,7 @@ export const ColorStudioPanel: React.FC<ColorStudioPanelProps> = ({
               value={activeHex}
               onChange={(e) => applyHexToTarget(e.target.value)}
               className="h-11 w-28 rounded-md border border-stone-300 px-2.5 font-mono text-xs font-semibold uppercase"
-              placeholder="#11193B"
+              placeholder="#0D0C10"
             />
             <button
               type="button"

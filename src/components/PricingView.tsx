@@ -98,7 +98,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
         <div className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">
           Tarification transparente · {currency}
         </div>
-        <h1 className="font-serif text-3xl font-bold text-[#16204A] sm:text-4xl">
+        <h1 className="font-serif text-3xl font-bold text-[#0F0E12] sm:text-4xl">
           Commencez gratuitement, passez à Karta Studio quand vous êtes prêt
         </h1>
         <p className="mx-auto max-w-2xl text-sm text-stone-600">
@@ -113,7 +113,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
             <div className="text-xs font-bold uppercase tracking-wider text-stone-500">
               Standard
             </div>
-            <div className="font-serif text-4xl font-bold text-[#16204A] tabular-nums">
+            <div className="font-serif text-4xl font-bold text-[#0F0E12] tabular-nums">
               {formatMoney(0, currency, lang)}
             </div>
             <ul className="space-y-2.5 text-sm text-stone-700">
@@ -133,7 +133,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
         </div>
 
         {/* Pro Black & Gold */}
-        <div className="flex flex-col justify-between rounded-2xl bg-[#16204A] bg-studio-stage p-6 text-[#FAF6EE] sm:p-8">
+        <div className="flex flex-col justify-between rounded-2xl bg-[#0F0E12] bg-studio-stage p-6 text-[#FAF6EE] sm:p-8">
           <div className="space-y-4">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#E6BE68]">
               <Sparkles className="h-3.5 w-3.5" />
@@ -185,7 +185,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
           <button
             type="button"
             onClick={() => openCheckout('pro_mensuel')}
-            className="mt-6 min-h-[48px] w-full rounded-lg bg-[#D9A441] px-4 text-sm font-bold text-[#16204A] hover:bg-[#E7B75A]"
+            className="mt-6 min-h-[48px] w-full rounded-lg bg-[#D9A441] px-4 text-sm font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
           >
             {user?.plan === 'pro' ? 'Pro déjà actif — Prolonger' : 'Passer à Karta Studio Pro'}
           </button>
@@ -194,11 +194,11 @@ export const PricingView: React.FC<PricingViewProps> = ({
 
       {/* Simulated Global Payment Modal */}
       {selectedPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B122C]/65 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="font-serif text-xl font-bold text-[#16204A]">
+                <h3 className="font-serif text-xl font-bold text-[#0F0E12]">
                   Paiement simulé sécurisé
                 </h3>
                 <p className="text-xs text-stone-500">{planMeta[selectedPlan].label}</p>
@@ -224,7 +224,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedPlan(null)}
-                  className="min-h-[44px] w-full rounded-lg bg-[#16204A] text-sm font-bold text-[#F2CE7A]"
+                  className="min-h-[44px] w-full rounded-lg bg-[#0F0E12] text-sm font-bold text-[#F2CE7A]"
                 >
                   Commencer à créer
                 </button>
@@ -233,7 +233,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
               <form onSubmit={handlePay} className="mt-5 space-y-4">
                 <div className="rounded-lg bg-stone-50 px-4 py-3 text-center">
                   <div className="text-xs text-stone-500">Total à régler (simulation)</div>
-                  <div className="font-serif text-2xl font-bold text-[#16204A] tabular-nums">
+                  <div className="font-serif text-2xl font-bold text-[#0F0E12] tabular-nums">
                     {formatMoney(planMeta[selectedPlan].amount, currency, lang)}
                   </div>
                 </div>
@@ -246,7 +246,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
                       onClick={() => setProvider(p.id)}
                       className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold ${
                         provider === p.id
-                          ? 'border-[#16204A] bg-[#16204A] text-[#F2CE7A]'
+                          ? 'border-[#0F0E12] bg-[#0F0E12] text-[#F2CE7A]'
                           : 'border-stone-200 bg-white text-stone-700'
                       }`}
                     >
@@ -273,7 +273,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
                 <button
                   type="submit"
                   disabled={processing}
-                  className="min-h-[46px] w-full rounded-lg bg-[#D9A441] text-sm font-bold text-[#16204A] hover:bg-[#E7B75A] disabled:opacity-60"
+                  className="min-h-[46px] w-full rounded-lg bg-[#D9A441] text-sm font-bold text-[#0F0E12] hover:bg-[#E7B75A] disabled:opacity-60"
                 >
                   {processing ? 'Validation...' : 'Confirmer le paiement (démo)'}
                 </button>
