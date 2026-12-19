@@ -230,7 +230,7 @@ export interface StudioBrief {
   preferredPaletteId?: string;
   preferredHex?: string;
   language: ContentLanguage;
-  contentScope: 'invitation_seule' | 'pack_evenement';
+  contentScope: 'invitation_seule' | 'ticket_seul' | 'pack_evenement';
   formatKey: FormatKey;
   logoDataUrl?: string;
   logoWidthPx?: number;

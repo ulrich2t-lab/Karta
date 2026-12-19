@@ -36,6 +36,7 @@ interface ProStudioViewProps {
   lang: UiLanguage;
   isPro: boolean;
   initialOccasion?: OccasionType;
+  initialScope?: StudioBrief['contentScope'];
   favoritePaletteIds: string[];
   recentPaletteIds: string[];
   onToggleFavoritePalette: (id: string) => void;
@@ -48,6 +49,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
   lang,
   isPro,
   initialOccasion = 'mariage',
+  initialScope = 'pack_evenement',
   favoritePaletteIds,
   recentPaletteIds,
   onToggleFavoritePalette,
@@ -70,8 +72,8 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
     preferredPaletteId: 'noir_or_studio',
     preferredHex: '#C99A3A',
     language: lang === 'ar' ? 'ar' : lang === 'en' ? 'en' : 'fr',
-    contentScope: 'pack_evenement',
-    formatKey: 'a5',
+    contentScope: initialScope,
+    formatKey: initialScope === 'ticket_seul' ? 'ticket_souche' : 'a5',
   });
 
   const [copyLoading, setCopyLoading] = useState(false);
@@ -502,17 +504,33 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                 </label>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 {(
                   [
                     ['invitation_seule', 'Invitation seule', 'Format principal HD prêt à imprimer'],
+                    ['ticket_seul', 'Ticket seul', 'Tickets décoratifs imprimables avec souche'],
                     ['pack_evenement', 'Pack événement complet', 'Carte + carré + 9:16 + remerciement + ticket'],
                   ] as const
                 ).map(([scope, title, desc]) => (
                   <button
                     key={scope}
                     type="button"
-                    onClick={() => setBrief((prev) => ({ ...prev, contentScope: scope }))}
+                    onClick={() =>
+                      setBrief((prev) => ({
+                        ...prev,
+                        contentScope: scope,
+                        formatKey:
+                          scope === 'ticket_seul' &&
+                          prev.formatKey !== 'ticket_souche' &&
+                          prev.formatKey !== 'ticket_compact'
+                            ? 'ticket_souche'
+                            : scope !== 'ticket_seul' &&
+                                (prev.formatKey === 'ticket_souche' ||
+                                  prev.formatKey === 'ticket_compact')
+                              ? 'a5'
+                              : prev.formatKey,
+                      }))
+                    }
                     className={`rounded-xl border p-4 text-left ${
                       brief.contentScope === scope
                         ? 'border-[#D9A441] bg-[#D9A441]/15'

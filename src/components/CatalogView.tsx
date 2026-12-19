@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   MeasureUnit,
   OccasionType,
@@ -19,6 +19,7 @@ interface CatalogViewProps {
   lang: UiLanguage;
   unit: MeasureUnit;
   initialOccasion?: OccasionType | 'all';
+  initialDocType?: 'all' | 'invitation' | 'ticket' | 'remerciement';
   onSelectTemplate: (tpl: TemplateItem) => void;
   onOpenStudio: () => void;
 }
@@ -28,12 +29,33 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   lang,
   unit,
   initialOccasion = 'all',
+  initialDocType = 'all',
   onSelectTemplate,
   onOpenStudio,
 }) => {
   const [occasion, setOccasion] = useState<OccasionType | 'all'>(initialOccasion);
   const [styleFilter, setStyleFilter] = useState<StandardStyleType | 'all'>('all');
-  const [docType, setDocType] = useState<'all' | 'invitation' | 'ticket' | 'remerciement'>('all');
+  const [docType, setDocType] = useState<'all' | 'invitation' | 'ticket' | 'remerciement'>(
+    initialDocType
+  );
+
+  useEffect(() => {
+    setDocType(initialDocType);
+  }, [initialDocType]);
+
+  useEffect(() => {
+    setOccasion(initialOccasion);
+  }, [initialOccasion]);
+
+  const counts = useMemo(() => {
+    const published = templates.filter((t) => t.published);
+    return {
+      all: published.length,
+      invitation: published.filter((t) => t.type === 'invitation').length,
+      ticket: published.filter((t) => t.type === 'ticket').length,
+      remerciement: published.filter((t) => t.type === 'remerciement').length,
+    };
+  }, [templates]);
 
   const filtered = useMemo(
     () =>
@@ -67,8 +89,43 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </button>
       </div>
 
+      {/* Quick Document-Type Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ['all', 'Tout', counts.all],
+            ['invitation', 'Invitations', counts.invitation],
+            ['ticket', 'Tickets décoratifs', counts.ticket],
+            ['remerciement', 'Remerciements', counts.remerciement],
+          ] as const
+        ).map(([id, label, count]) => {
+          const active = docType === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setDocType(id)}
+              className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 text-xs font-bold transition ${
+                active
+                  ? 'bg-[#0F0E12] text-[#F2CE7A]'
+                  : 'border border-stone-200 bg-white text-stone-700 hover:border-stone-400'
+              }`}
+            >
+              <span>{label}</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[11px] tabular-nums ${
+                  active ? 'bg-white/15 text-[#F6DA91]' : 'bg-stone-100 text-stone-500'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <select
           value={occasion}
           onChange={(e) => setOccasion(e.target.value as OccasionType | 'all')}
@@ -93,19 +150,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               {STANDARD_STYLE_LABELS[s][lang]}
             </option>
           ))}
-        </select>
-
-        <select
-          value={docType}
-          onChange={(e) =>
-            setDocType(e.target.value as 'all' | 'invitation' | 'ticket' | 'remerciement')
-          }
-          className="min-h-[44px] rounded-lg border border-stone-300 bg-white px-3 text-sm font-medium"
-        >
-          <option value="all">Tous les types</option>
-          <option value="invitation">Invitations</option>
-          <option value="ticket">Tickets décoratifs</option>
-          <option value="remerciement">Remerciements</option>
         </select>
       </div>
 

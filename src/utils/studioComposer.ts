@@ -406,9 +406,17 @@ export function generateStudioPropositions(
   );
   const compPool = matchingComps.length >= 5 ? matchingComps : STUDIO_COMPOSITIONS;
 
-  const spec = FORMAT_SPECS[brief.formatKey];
+  const isTicketScope = brief.contentScope === 'ticket_seul';
+  const effectiveFormatKey: FormatKey = isTicketScope
+    ? brief.formatKey === 'ticket_compact'
+      ? 'ticket_compact'
+      : 'ticket_souche'
+    : brief.formatKey;
+  const spec = FORMAT_SPECS[effectiveFormatKey];
   const docType: 'invitation' | 'ticket' =
-    brief.formatKey === 'ticket_souche' || brief.formatKey === 'ticket_compact'
+    isTicketScope ||
+    effectiveFormatKey === 'ticket_souche' ||
+    effectiveFormatKey === 'ticket_compact'
       ? 'ticket'
       : 'invitation';
 
@@ -429,7 +437,7 @@ export function generateStudioPropositions(
       palette,
       titleFont: ambiance.titleFont,
       bodyFont: ambiance.bodyFont,
-      formatKey: brief.formatKey,
+      formatKey: effectiveFormatKey,
       docType,
     });
 
@@ -444,7 +452,7 @@ export function generateStudioPropositions(
       type: docType,
       occasion: brief.occasion,
       language: brief.language,
-      formatKey: brief.formatKey,
+      formatKey: effectiveFormatKey,
       widthCm: spec.widthCm,
       heightCm: spec.heightCm,
       palette,

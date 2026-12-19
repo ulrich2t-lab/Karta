@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   FolderOpen,
   Home,
   LayoutGrid,
-  ShieldCheck,
   Sparkles,
   Tag,
   User,
@@ -97,6 +96,8 @@ export function App() {
   const [activeProject, setActiveProject] = useState<DesignProject | null>(null);
   const [activeBrief, setActiveBrief] = useState<Partial<StudioBrief> | undefined>();
   const [initialOccasion, setInitialOccasion] = useState<OccasionType | undefined>();
+  const [initialDocType, setInitialDocType] = useState<'all' | 'invitation' | 'ticket' | 'remerciement'>('all');
+  const [initialStudioScope, setInitialStudioScope] = useState<StudioBrief['contentScope']>('pack_evenement');
   const [publicInviteId, setPublicInviteId] = useState<string | null>(null);
   const [guestFavs, setGuestFavs] = useState<string[]>([]);
   const [guestRecents, setGuestRecents] = useState<string[]>([]);
@@ -104,6 +105,53 @@ export function App() {
   const copy = t(lang);
   const isPro = user?.plan === 'pro';
   const isAdmin = isVerifiedAdmin(user);
+
+  const brandClickCountRef = useRef(0);
+  const brandClickTimerRef = useRef<number | null>(null);
+  const pendingAdminOpenRef = useRef(false);
+
+  const handleBrandClick = () => {
+    brandClickCountRef.current += 1;
+    if (brandClickTimerRef.current) {
+      window.clearTimeout(brandClickTimerRef.current);
+    }
+
+    if (brandClickCountRef.current >= 3) {
+      brandClickCountRef.current = 0;
+      brandClickTimerRef.current = null;
+      if (isAdmin) {
+        setRoute('admin');
+      } else if (!user) {
+        pendingAdminOpenRef.current = true;
+        setAuthReason(undefined);
+        setAuthModalOpen(true);
+      }
+      return;
+    }
+
+    setRoute('home');
+    brandClickTimerRef.current = window.setTimeout(() => {
+      brandClickCountRef.current = 0;
+      brandClickTimerRef.current = null;
+    }, 700);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (brandClickTimerRef.current) {
+        window.clearTimeout(brandClickTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (pendingAdminOpenRef.current && user) {
+      pendingAdminOpenRef.current = false;
+      if (isVerifiedAdmin(user)) {
+        setRoute('admin');
+      }
+    }
+  }, [user]);
 
   // Apply RTL direction dynamically
   useEffect(() => {
@@ -288,10 +336,10 @@ export function App() {
       {/* Clean 3-Zone Top Header */}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-[#FAF8F5]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
-          {/* Zone 1: Brand */}
+          {/* Zone 1: Brand (triple-click for discreet admin entry) */}
           <button
             type="button"
-            onClick={() => setRoute('home')}
+            onClick={handleBrandClick}
             className="flex shrink-0 items-center gap-2 font-serif text-lg font-bold tracking-tight text-[#0F0E12] sm:text-xl"
           >
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#0F0E12] text-xs font-bold text-[#F2CE7A]">
@@ -306,7 +354,15 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setRoute(item.id)}
+                onClick={() => {
+                  if (item.id === 'catalog') {
+                    setInitialDocType('all');
+                    setInitialOccasion(undefined);
+                  } else if (item.id === 'studio') {
+                    setInitialStudioScope('pack_evenement');
+                  }
+                  setRoute(item.id);
+                }}
                 className={`min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition ${
                   route === item.id
                     ? item.id === 'studio'
@@ -327,16 +383,6 @@ export function App() {
                 }`}
               >
                 {copy.navCreations}
-              </button>
-            )}
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setRoute('admin')}
-                className="min-h-[40px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-50"
-                title="Administration"
-              >
-                <ShieldCheck className="h-4 w-4" />
               </button>
             )}
           </nav>
@@ -401,12 +447,14 @@ export function App() {
             lang={lang}
             unit={unit}
             templates={templates}
-            onOpenCatalog={(occ) => {
+            onOpenCatalog={(occ, docType) => {
               setInitialOccasion(occ);
+              setInitialDocType(docType ?? 'all');
               setRoute('catalog');
             }}
-            onOpenStudio={(occ) => {
+            onOpenStudio={(occ, scope) => {
               setInitialOccasion(occ);
+              setInitialStudioScope(scope ?? 'pack_evenement');
               setRoute('studio');
             }}
             onOpenPricing={() => setRoute('pricing')}
@@ -424,12 +472,16 @@ export function App() {
             lang={lang}
             unit={unit}
             initialOccasion={initialOccasion || 'all'}
+            initialDocType={initialDocType}
             onSelectTemplate={(tpl) => {
               setActiveProject(createProjectFromTemplate(tpl, user?.uid ?? 'local_guest'));
               setActiveBrief(undefined);
               setRoute('editor');
             }}
-            onOpenStudio={() => setRoute('studio')}
+            onOpenStudio={() => {
+              setInitialStudioScope('pack_evenement');
+              setRoute('studio');
+            }}
           />
         )}
 
@@ -456,9 +508,11 @@ export function App() {
 
         {route === 'studio' && (
           <ProStudioView
+            key={`${initialOccasion || 'mariage'}_${initialStudioScope}`}
             lang={lang}
             isPro={isPro}
             initialOccasion={initialOccasion || 'mariage'}
+            initialScope={initialStudioScope}
             favoritePaletteIds={favoritePaletteIds}
             recentPaletteIds={recentPaletteIds}
             onToggleFavoritePalette={toggleFavoritePalette}

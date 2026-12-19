@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, Palette, Printer, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowRight, Check, Palette, Printer, Sparkles, Ticket, Wand2 } from 'lucide-react';
 import type { MeasureUnit, OccasionType, TemplateItem, UiLanguage } from '../types/karta.ts';
 import { t } from '../data/i18n.ts';
 import { OCCASION_META, formatDimensionLabel, FORMAT_SPECS } from '../data/formats.ts';
@@ -10,8 +10,8 @@ interface HomeViewProps {
   lang: UiLanguage;
   unit: MeasureUnit;
   templates: TemplateItem[];
-  onOpenCatalog: (occasion?: OccasionType) => void;
-  onOpenStudio: (occasion?: OccasionType) => void;
+  onOpenCatalog: (occasion?: OccasionType, docType?: 'all' | 'invitation' | 'ticket' | 'remerciement') => void;
+  onOpenStudio: (occasion?: OccasionType, scope?: 'invitation_seule' | 'ticket_seul' | 'pack_evenement') => void;
   onOpenPricing: () => void;
   onUseTemplate: (tpl: TemplateItem) => void;
 }
@@ -39,7 +39,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const copy = t(lang);
   const [demoPaletteId, setDemoPaletteId] = useState(DEMO_PALETTE_IDS[0]);
   const demoPalette = getPaletteById(demoPaletteId);
-  const featured = templates.slice(0, 4);
+  const featured = templates.filter((tpl) => tpl.type !== 'ticket').slice(0, 4);
+  const ticketTemplates = templates.filter((tpl) => tpl.published && tpl.type === 'ticket');
 
   return (
     <div className="space-y-14 pb-16">
@@ -72,6 +73,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               >
                 {copy.ctaBrowseFree}
                 <ArrowRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenCatalog(undefined, 'ticket')}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/10 px-5 text-sm font-semibold text-[#F2CE7A] transition hover:bg-[#D9A441]/20"
+              >
+                <Ticket className="h-4 w-4" />
+                {lang === 'en' ? 'Decorative Tickets' : lang === 'ar' ? 'التذاكر' : 'Tickets décoratifs'}
               </button>
             </div>
             <p className="text-xs text-stone-400">{copy.noPrintOrderNote}</p>
@@ -358,6 +367,94 @@ export const HomeView: React.FC<HomeViewProps> = ({
           })}
         </div>
       </section>
+
+      {/* Decorative Printable Tickets Showcase */}
+      {ticketTemplates.length > 0 && (
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-amber-800">
+                <Ticket className="h-3.5 w-3.5" />
+                {lang === 'en' ? 'Printable Tickets' : lang === 'ar' ? 'تذاكر للطباعة' : 'Tickets décoratifs'}
+              </div>
+              <h2 className="mt-1 font-serif text-2xl font-bold text-[#0F0E12] sm:text-3xl">
+                {lang === 'en'
+                  ? 'Concerts, parties & shows — ready to print'
+                  : lang === 'ar'
+                    ? 'حفلات وسهرات وعروض — جاهزة للطباعة'
+                    : 'Concerts, soirées & spectacles — prêts à imprimer'}
+              </h2>
+              <p className="mt-1 text-sm text-stone-600">
+                {lang === 'en'
+                  ? 'Decorative printable or shareable tickets with stub — no scanning or entry control.'
+                  : lang === 'ar'
+                    ? 'تذاكر أنيقة للطباعة أو المشاركة بدون مسح أو تحكم في الدخول.'
+                    : 'Tickets avec souche à imprimer chez vous ou partager — sans scan ni contrôle d’entrée.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenCatalog(undefined, 'ticket')}
+                className="min-h-[40px] rounded-lg border border-stone-300 bg-white px-3.5 text-xs font-bold text-[#0F0E12] transition hover:bg-stone-50"
+              >
+                {lang === 'en' ? 'View all tickets' : lang === 'ar' ? 'عرض جميع التذاكر' : 'Voir tous les tickets'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenStudio('concert', 'ticket_seul')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F0E12] px-3.5 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {lang === 'en' ? 'Create in Studio' : lang === 'ar' ? 'إنشاء عبر الاستوديو' : 'Créer un ticket Studio'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {ticketTemplates.map((tpl) => {
+              const spec = FORMAT_SPECS[tpl.formatKey];
+              return (
+                <div
+                  key={tpl.id}
+                  className="flex flex-col rounded-xl border border-stone-200 bg-white p-3 transition hover:border-amber-500"
+                >
+                  <div className="flex min-h-[160px] items-center justify-center rounded-lg bg-stone-50 p-3">
+                    <div className="w-full">
+                      <DesignPreviewCard
+                        title={tpl.title}
+                        palette={tpl.palette}
+                        elements={tpl.elements}
+                        widthCm={spec.widthCm}
+                        heightCm={spec.heightCm}
+                        type={tpl.type}
+                        language={tpl.language}
+                        compact
+                        watermark
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-1 flex-col justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-bold text-[#0F0E12]">{tpl.title}</div>
+                      <div className="text-xs text-stone-500 tabular-nums">
+                        {spec.label[lang]} · {formatDimensionLabel(spec.widthCm, spec.heightCm, unit)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onUseTemplate(tpl)}
+                      className="min-h-[40px] w-full rounded-lg bg-[#0F0E12] text-xs font-semibold text-white transition hover:bg-stone-800"
+                    >
+                      {lang === 'en' ? 'Customize' : lang === 'ar' ? 'تخصيص' : 'Personnaliser'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 };
