@@ -20,7 +20,7 @@ export const TRANSLATIONS = {
     heroEyebrow: 'Atelier créatif mondial · Invitations & Tickets',
     heroTitle: 'Des invitations et tickets d’exception, prêts à imprimer chez vous.',
     heroSub:
-      'Mariages, fiançailles, anniversaires, baby showers, fêtes religieuses, concerts ou galas : personnalisez gratuitement un modèle ou laissez Karta Studio tout composer en ivoire, or champagne et gris.',
+      'Mariages, fiançailles, anniversaires, baby showers, fêtes religieuses, concerts ou galas : personnalisez gratuitement un modèle ou laissez Karta Studio tout composer en noir et or.',
     ctaLaunchStudio: 'Ouvrir Karta Studio',
     ctaBrowseFree: 'Modèles gratuits',
     occasionsTitle: 'Toutes vos célébrations & divertissements',
@@ -66,7 +66,7 @@ export const TRANSLATIONS = {
     heroEyebrow: 'Global Creative Atelier · Invitations & Tickets',
     heroTitle: 'Refined invitations and tickets, ready to print anywhere.',
     heroSub:
-      'Weddings, engagements, birthdays, baby showers, religious holidays, concerts, or galas: customize a free template or let Karta Studio design everything in ivory, champagne gold, and grey.',
+      'Weddings, engagements, birthdays, baby showers, religious holidays, concerts, or galas: customize a free template or let Karta Studio design everything in black and gold.',
     ctaLaunchStudio: 'Launch Karta Studio',
     ctaBrowseFree: 'Free Templates',
     occasionsTitle: 'Every celebration & entertainment moment',
@@ -112,7 +112,7 @@ export const TRANSLATIONS = {
     heroEyebrow: 'مرسم عالمي للدعوات والتذاكر الأنيقة',
     heroTitle: 'دعوات وتذاكر استثنائية جاهزة للطباعة في منزلك.',
     heroSub:
-      'حفلات الزفاف، الخطوبة، أعياد الميلاد، التخرج، الأعياد الدينية، الحفلات والسهرات: عدّل قالباً مجانياً أو دع استوديو كارتا يصمم كل شيء بالعاجي والذهبي الشامبانيا والرمادي.',
+      'حفلات الزفاف، الخطوبة، أعياد الميلاد، التخرج، الأعياد الدينية، الحفلات والسهرات: عدّل قالباً مجانياً أو دع استوديو كارتا يصمم كل شيء بالأسود والذهبي.',
     ctaLaunchStudio: 'افتح استوديو كارتا',
     ctaBrowseFree: 'النماذج المجانية',
     occasionsTitle: 'لكل مناسباتكم واحتفالاتكم',

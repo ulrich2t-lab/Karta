@@ -67,8 +67,8 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
     contact: '',
     ambiance: 'elegance_doree',
     colorPreference: 'auto',
-    preferredPaletteId: 'champagne_prestige',
-    preferredHex: '#C9A96A',
+    preferredPaletteId: 'noir_or_studio',
+    preferredHex: '#C99A3A',
     language: lang === 'ar' ? 'ar' : lang === 'en' ? 'en' : 'fr',
     contentScope: 'pack_evenement',
     formatKey: 'a5',
@@ -166,15 +166,15 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
   const activeColorProp = propositions.find((p) => p.id === colorDrawerPropId) ?? null;
 
   return (
-    <div className="min-h-[75vh] rounded-2xl border border-[#DDD6C8] bg-[#EFEAE0] bg-studio-stage p-5 text-[#2B2E34] sm:p-8">
+    <div className="min-h-[75vh] rounded-2xl bg-[#0D0C10] bg-studio-stage p-5 text-[#FAF6EE] sm:p-8">
       {/* Studio Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DDD6C8] pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.2em] text-[#8C6F38]">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.2em] text-[#E6BE68]">
             <Sparkles className="h-3.5 w-3.5" />
             Karta Studio · Direction artistique automatique
           </div>
-          <h1 className="mt-1 font-serif text-2xl font-bold text-[#2B2E34] sm:text-3xl">
+          <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">
             {workingPhase === 'results'
               ? 'Vos 5 créations prêtes à télécharger'
               : 'Confiez-nous vos détails, le Studio crée tout'}
@@ -184,7 +184,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
           <button
             type="button"
             onClick={() => setWorkingPhase('wizard')}
-            className="min-h-[42px] rounded-lg border border-[#C9A96A] bg-white/80 px-4 text-xs font-semibold text-[#2B2E34] transition hover:bg-white"
+            className="min-h-[42px] rounded-lg border border-white/20 px-4 text-xs font-semibold hover:bg-white/10"
           >
             Modifier le brief
           </button>
@@ -194,13 +194,13 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
       {/* PHASE 1: GUIDED WIZARD */}
       {workingPhase === 'wizard' && (
         <div className="mx-auto mt-6 max-w-3xl space-y-6">
-          <div className="flex items-center justify-between text-xs text-[#6B7078]">
+          <div className="flex items-center justify-between text-xs text-stone-400">
             <span>Étape {step} / 5</span>
             <div className="flex gap-1.5">
               {[1, 2, 3, 4, 5].map((s) => (
                 <span
                   key={s}
-                  className={`h-1.5 w-8 rounded-full ${s <= step ? 'bg-[#C9A96A]' : 'bg-[#D6CFC2]'}`}
+                  className={`h-1.5 w-8 rounded-full ${s <= step ? 'bg-[#D9A441]' : 'bg-white/15'}`}
                 />
               ))}
             </div>
@@ -208,7 +208,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
 
           {step === 1 && (
             <div className="space-y-4">
-              <h2 className="font-serif text-xl font-bold text-[#2B2E34]">Quelle occasion célébrez-vous ?</h2>
+              <h2 className="font-serif text-xl font-bold">Quelle occasion célébrez-vous ?</h2>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {OCCASION_META.map((o) => (
                   <button
@@ -217,8 +217,8 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     onClick={() => setBrief((prev) => ({ ...prev, occasion: o.id }))}
                     className={`min-h-[54px] rounded-xl border p-3 text-left transition ${
                       brief.occasion === o.id
-                        ? 'border-[#C9A96A] bg-[#C9A96A]/18 text-[#2B2E34] ring-1 ring-[#C9A96A]/50'
-                        : 'border-[#D9D3C7] bg-white text-[#4A4E57] hover:border-[#C9A96A]'
+                        ? 'border-[#D9A441] bg-[#D9A441]/15 text-[#F6DA91]'
+                        : 'border-white/15 bg-white/5 text-stone-200 hover:border-white/35'
                     }`}
                   >
                     <div className="text-sm font-bold">{o.label[lang]}</div>
@@ -230,60 +230,60 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
 
           {step === 2 && (
             <div className="space-y-4">
-              <h2 className="font-serif text-xl font-bold text-[#2B2E34]">Les informations de votre événement</h2>
+              <h2 className="font-serif text-xl font-bold">Les informations de votre événement</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 <input
                   type="text"
                   placeholder="Noms / Hôtes (ex : Claire & Karim)"
                   value={brief.names}
                   onChange={(e) => setBrief((prev) => ({ ...prev, names: e.target.value }))}
-                  className="min-h-[46px] rounded-lg border border-[#D4CEC2] bg-white px-3 text-sm text-[#2B2E34] placeholder:text-[#8A8E96]"
+                  className="min-h-[46px] rounded-lg border border-white/20 bg-white/5 px-3 text-sm text-white placeholder:text-stone-400"
                 />
                 <input
                   type="text"
                   placeholder="Titre (ex : Célébration de mariage)"
                   value={brief.title}
                   onChange={(e) => setBrief((prev) => ({ ...prev, title: e.target.value }))}
-                  className="min-h-[46px] rounded-lg border border-[#D4CEC2] bg-white px-3 text-sm text-[#2B2E34] placeholder:text-[#8A8E96]"
+                  className="min-h-[46px] rounded-lg border border-white/20 bg-white/5 px-3 text-sm text-white placeholder:text-stone-400"
                 />
                 <input
                   type="text"
                   placeholder="Date (ex : Samedi 24 août 2026)"
                   value={brief.date}
                   onChange={(e) => setBrief((prev) => ({ ...prev, date: e.target.value }))}
-                  className="min-h-[46px] rounded-lg border border-[#D4CEC2] bg-white px-3 text-sm text-[#2B2E34] placeholder:text-[#8A8E96]"
+                  className="min-h-[46px] rounded-lg border border-white/20 bg-white/5 px-3 text-sm text-white placeholder:text-stone-400"
                 />
                 <input
                   type="text"
                   placeholder="Heure (ex : 19h00)"
                   value={brief.time}
                   onChange={(e) => setBrief((prev) => ({ ...prev, time: e.target.value }))}
-                  className="min-h-[46px] rounded-lg border border-[#D4CEC2] bg-white px-3 text-sm text-[#2B2E34] placeholder:text-[#8A8E96]"
+                  className="min-h-[46px] rounded-lg border border-white/20 bg-white/5 px-3 text-sm text-white placeholder:text-stone-400"
                 />
                 <input
                   type="text"
                   placeholder="Lieu / Salle"
                   value={brief.venue}
                   onChange={(e) => setBrief((prev) => ({ ...prev, venue: e.target.value }))}
-                  className="min-h-[46px] rounded-lg border border-[#D4CEC2] bg-white px-3 text-sm text-[#2B2E34] placeholder:text-[#8A8E96]"
+                  className="min-h-[46px] rounded-lg border border-white/20 bg-white/5 px-3 text-sm text-white placeholder:text-stone-400"
                 />
                 <input
                   type="text"
                   placeholder="Contact / RSVP"
                   value={brief.contact}
                   onChange={(e) => setBrief((prev) => ({ ...prev, contact: e.target.value }))}
-                  className="min-h-[46px] rounded-lg border border-[#D4CEC2] bg-white px-3 text-sm text-[#2B2E34] placeholder:text-[#8A8E96]"
+                  className="min-h-[46px] rounded-lg border border-white/20 bg-white/5 px-3 text-sm text-white placeholder:text-stone-400"
                 />
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#4A4E57]">Message sur la carte</span>
+                  <span className="text-xs font-semibold text-stone-300">Message sur la carte</span>
                   <button
                     type="button"
                     disabled={copyLoading}
                     onClick={() => void handleGenerateCopy()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#C9A96A] bg-[#C9A96A]/15 px-3 py-1.5 text-xs font-bold text-[#6E5425] transition hover:bg-[#C9A96A]/25"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#D9A441]/20 px-3 py-1.5 text-xs font-bold text-[#F2CE7A] hover:bg-[#D9A441]/30"
                   >
                     <Wand2 className="h-3.5 w-3.5" />
                     {copyLoading ? 'Rédaction...' : 'Rédiger automatiquement (3 tons)'}
@@ -294,7 +294,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                   value={brief.message}
                   onChange={(e) => setBrief((prev) => ({ ...prev, message: e.target.value }))}
                   placeholder="Laissez vide pour que le Studio rédige un message élégant."
-                  className="w-full rounded-lg border border-[#D4CEC2] bg-white p-3 text-sm text-[#2B2E34] placeholder:text-[#8A8E96]"
+                  className="w-full rounded-lg border border-white/20 bg-white/5 p-3 text-sm text-white placeholder:text-stone-400"
                 />
                 {copyOptions && (
                   <div className="grid gap-2 sm:grid-cols-3">
@@ -303,9 +303,9 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                         key={tone}
                         type="button"
                         onClick={() => setBrief((prev) => ({ ...prev, message: copyOptions[tone] }))}
-                        className="rounded-lg border border-[#C9A96A]/60 bg-white p-2.5 text-left text-xs text-[#4A4E57] transition hover:bg-[#C9A96A]/12"
+                        className="rounded-lg border border-[#D9A441]/40 bg-white/5 p-2.5 text-left text-xs text-stone-200 hover:bg-[#D9A441]/15"
                       >
-                        <div className="font-bold capitalize text-[#8C6F38]">{tone}</div>
+                        <div className="font-bold capitalize text-[#E6BE68]">{tone}</div>
                         <p className="mt-1 line-clamp-3">{copyOptions[tone]}</p>
                       </button>
                     ))}
@@ -317,7 +317,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
 
           {step === 3 && (
             <div className="space-y-4">
-              <h2 className="font-serif text-xl font-bold text-[#2B2E34]">Vos couleurs préférées</h2>
+              <h2 className="font-serif text-xl font-bold">Vos couleurs préférées</h2>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 {(
                   [
@@ -332,12 +332,12 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     onClick={() => setBrief((prev) => ({ ...prev, colorPreference: id }))}
                     className={`rounded-xl border p-3.5 text-left transition ${
                       brief.colorPreference === id
-                        ? 'border-[#C9A96A] bg-[#C9A96A]/18 ring-1 ring-[#C9A96A]/45'
-                        : 'border-[#D9D3C7] bg-white hover:border-[#C9A96A]'
+                        ? 'border-[#D9A441] bg-[#D9A441]/15'
+                        : 'border-white/15 bg-white/5 hover:border-white/35'
                     }`}
                   >
-                    <div className="text-sm font-bold text-[#2B2E34]">{title}</div>
-                    <div className="mt-1 text-xs text-[#6B7078]">{sub}</div>
+                    <div className="text-sm font-bold text-[#F6DA91]">{title}</div>
+                    <div className="mt-1 text-xs text-stone-400">{sub}</div>
                   </button>
                 ))}
               </div>
@@ -349,14 +349,14 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                       key={p.id}
                       type="button"
                       onClick={() => setBrief((prev) => ({ ...prev, preferredPaletteId: p.id }))}
-                      className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs text-[#2B2E34] ${
+                      className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs ${
                         brief.preferredPaletteId === p.id
-                          ? 'border-[#C9A96A] bg-[#C9A96A]/20 font-semibold'
-                          : 'border-[#D9D3C7] bg-white'
+                          ? 'border-[#D9A441] bg-[#D9A441]/20'
+                          : 'border-white/15 bg-white/5'
                       }`}
                     >
                       <span
-                        className="h-6 w-6 shrink-0 rounded border border-[#D4CEC2]"
+                        className="h-6 w-6 shrink-0 rounded border border-white/20"
                         style={{
                           background: `linear-gradient(135deg, ${p.background} 55%, ${p.accent} 55%)`,
                         }}
@@ -368,25 +368,25 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
               )}
 
               {brief.colorPreference === 'custom' && (
-                <div className="flex items-center gap-3 rounded-xl border border-[#D9D3C7] bg-white p-4">
+                <div className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-4">
                   <input
                     type="color"
-                    value={brief.preferredHex || '#C9A96A'}
+                    value={brief.preferredHex || '#C99A3A'}
                     onChange={(e) => setBrief((prev) => ({ ...prev, preferredHex: e.target.value }))}
-                    className="h-12 w-16 cursor-pointer rounded border border-[#D4CEC2] bg-transparent"
+                    className="h-12 w-16 cursor-pointer rounded border border-white/20 bg-transparent"
                   />
                   <input
                     type="text"
-                    value={brief.preferredHex || '#C9A96A'}
+                    value={brief.preferredHex || '#C99A3A'}
                     onChange={(e) => setBrief((prev) => ({ ...prev, preferredHex: e.target.value }))}
-                    className="min-h-[44px] w-32 rounded-lg border border-[#D4CEC2] bg-[#FAF8F4] px-3 font-mono text-sm uppercase text-[#2B2E34]"
+                    className="min-h-[44px] w-32 rounded-lg border border-white/20 bg-black/35 px-3 font-mono text-sm uppercase text-white"
                   />
                 </div>
               )}
 
               <div className="grid grid-cols-2 gap-3 pt-2">
-                <label className="flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[#C9A96A] bg-white/80 text-xs font-semibold text-[#2B2E34] transition hover:bg-white">
-                  <ImagePlus className="h-4 w-4 text-[#8C6F38]" />
+                <label className="flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-white/25 bg-white/5 text-xs font-semibold hover:bg-white/10">
+                  <ImagePlus className="h-4 w-4 text-[#E6BE68]" />
                   {brief.photoDataUrl ? 'Photo ajoutée' : 'Photo (optionnel)'}
                   <input
                     type="file"
@@ -395,8 +395,8 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     onChange={(e) => void handleUploadMedia(e, 'photo')}
                   />
                 </label>
-                <label className="flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[#C9A96A] bg-white/80 text-xs font-semibold text-[#2B2E34] transition hover:bg-white">
-                  <ImagePlus className="h-4 w-4 text-[#8C6F38]" />
+                <label className="flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-white/25 bg-white/5 text-xs font-semibold hover:bg-white/10">
+                  <ImagePlus className="h-4 w-4 text-[#E6BE68]" />
                   {brief.logoDataUrl ? 'Logo ajouté' : 'Logo (optionnel)'}
                   <input
                     type="file"
@@ -412,7 +412,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
           {step === 4 && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-serif text-xl font-bold text-[#2B2E34]">Choisissez l’ambiance souhaitée</h2>
+                <h2 className="font-serif text-xl font-bold">Choisissez l’ambiance souhaitée</h2>
                 <button
                   type="button"
                   onClick={() => {
@@ -420,7 +420,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                       STUDIO_AMBIANCES[Math.floor(Math.random() * STUDIO_AMBIANCES.length)];
                     setBrief((prev) => ({ ...prev, ambiance: rand.id }));
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#C9A96A] bg-[#C9A96A]/15 px-3 py-1.5 text-xs font-bold text-[#6E5425] hover:bg-[#C9A96A]/25"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#D9A441]/20 px-3 py-1.5 text-xs font-bold text-[#F2CE7A]"
                 >
                   <Shuffle className="h-3.5 w-3.5" />
                   Surprends-moi
@@ -436,25 +436,25 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     }
                     className={`rounded-xl border p-4 text-left transition ${
                       brief.ambiance === amb.id
-                        ? 'border-[#C9A96A] bg-[#C9A96A]/18 ring-1 ring-[#C9A96A]/45'
-                        : 'border-[#D9D3C7] bg-white hover:border-[#C9A96A]'
+                        ? 'border-[#D9A441] bg-[#D9A441]/15'
+                        : 'border-white/15 bg-white/5 hover:border-white/35'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-serif text-lg font-bold text-[#2B2E34]">
+                      <span className="font-serif text-lg font-bold text-[#F6DA91]">
                         {lang === 'ar' ? amb.labelAr : lang === 'en' ? amb.labelEn : amb.label}
                       </span>
                       <div className="flex gap-1">
                         {[amb.primaryPalette.background, amb.primaryPalette.accent].map((c, idx) => (
                           <span
                             key={idx}
-                            className="h-4 w-4 rounded-full border border-[#CFC9BE]"
+                            className="h-4 w-4 rounded-full border border-white/25"
                             style={{ background: c }}
                           />
                         ))}
                       </div>
                     </div>
-                    <p className="mt-1.5 text-xs text-[#5C616A]">{amb.subtitle}</p>
+                    <p className="mt-1.5 text-xs text-stone-300">{amb.subtitle}</p>
                   </button>
                 ))}
               </div>
@@ -463,9 +463,9 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
 
           {step === 5 && (
             <div className="space-y-4">
-              <h2 className="font-serif text-xl font-bold text-[#2B2E34]">Langue, format et contenu</h2>
+              <h2 className="font-serif text-xl font-bold">Langue, format et contenu</h2>
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block space-y-1.5 text-xs font-semibold text-[#4A4E57]">
+                <label className="block space-y-1.5 text-xs font-semibold text-stone-300">
                   Langue de la carte
                   <select
                     value={brief.language}
@@ -475,7 +475,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                         language: e.target.value as ContentLanguage,
                       }))
                     }
-                    className="min-h-[46px] w-full rounded-lg border border-[#D4CEC2] bg-white px-3 text-sm text-[#2B2E34]"
+                    className="min-h-[46px] w-full rounded-lg border border-white/20 bg-[#17151D] px-3 text-sm text-white"
                   >
                     <option value="fr">Français</option>
                     <option value="en">English</option>
@@ -484,14 +484,14 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                   </select>
                 </label>
 
-                <label className="block space-y-1.5 text-xs font-semibold text-[#4A4E57]">
+                <label className="block space-y-1.5 text-xs font-semibold text-stone-300">
                   Format principal
                   <select
                     value={brief.formatKey}
                     onChange={(e) =>
                       setBrief((prev) => ({ ...prev, formatKey: e.target.value as FormatKey }))
                     }
-                    className="min-h-[46px] w-full rounded-lg border border-[#D4CEC2] bg-white px-3 text-sm text-[#2B2E34]"
+                    className="min-h-[46px] w-full rounded-lg border border-white/20 bg-[#17151D] px-3 text-sm text-white"
                   >
                     {Object.values(FORMAT_SPECS).map((f) => (
                       <option key={f.key} value={f.key}>
@@ -515,12 +515,12 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     onClick={() => setBrief((prev) => ({ ...prev, contentScope: scope }))}
                     className={`rounded-xl border p-4 text-left ${
                       brief.contentScope === scope
-                        ? 'border-[#C9A96A] bg-[#C9A96A]/18 ring-1 ring-[#C9A96A]/45'
-                        : 'border-[#D9D3C7] bg-white hover:border-[#C9A96A]'
+                        ? 'border-[#D9A441] bg-[#D9A441]/15'
+                        : 'border-white/15 bg-white/5'
                     }`}
                   >
-                    <div className="text-sm font-bold text-[#2B2E34]">{title}</div>
-                    <div className="mt-1 text-xs text-[#5C616A]">{desc}</div>
+                    <div className="text-sm font-bold text-[#F6DA91]">{title}</div>
+                    <div className="mt-1 text-xs text-stone-300">{desc}</div>
                   </button>
                 ))}
               </div>
@@ -533,7 +533,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
               type="button"
               onClick={() => setStep((s) => Math.max(1, s - 1))}
               disabled={step === 1}
-              className="inline-flex min-h-[46px] items-center gap-1.5 rounded-lg border border-[#C9C2B6] bg-white/80 px-4 text-sm font-semibold text-[#2B2E34] disabled:opacity-40"
+              className="inline-flex min-h-[46px] items-center gap-1.5 rounded-lg border border-white/20 px-4 text-sm font-semibold disabled:opacity-40"
             >
               <ArrowLeft className="h-4 w-4" />
               Précédent
@@ -543,7 +543,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
               <button
                 type="button"
                 onClick={() => setStep((s) => Math.min(5, s + 1))}
-                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-lg bg-[#3F434A] px-6 text-sm font-bold text-[#EFE1BD] transition hover:bg-[#2F3339]"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-lg bg-[#D9A441] px-6 text-sm font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
               >
                 Suivant
                 <ArrowRight className="h-4 w-4" />
@@ -552,7 +552,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
               <button
                 type="button"
                 onClick={() => void runAtelier(0)}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#C9A96A] px-6 text-sm font-bold text-[#2B2E34] transition hover:bg-[#B89552]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#D9A441] px-6 text-sm font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
               >
                 <Sparkles className="h-4 w-4" />
                 Générer mes 5 créations
@@ -565,11 +565,11 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
       {/* PHASE 2: LIVE ATELIER */}
       {workingPhase === 'atelier' && (
         <div className="mx-auto max-w-lg py-16 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#C9A96A]/60 bg-[#C9A96A]/15">
-            <Sparkles className="h-7 w-7 text-[#8C6F38]" />
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#D9A441]/50 bg-[#D9A441]/10">
+            <Sparkles className="h-7 w-7 text-[#E6BE68]" />
           </div>
-          <h2 className="mt-5 font-serif text-2xl font-bold text-[#2B2E34]">Votre studio travaille...</h2>
-          <p className="mt-2 text-sm text-[#5C616A]">
+          <h2 className="mt-5 font-serif text-2xl font-bold">Votre studio travaille...</h2>
+          <p className="mt-2 text-sm text-stone-400">
             Composition automatique sans modèle · Contrôle qualité 300 DPI
           </p>
           <div className="mt-8 space-y-2.5 text-left">
@@ -578,13 +578,13 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                 key={label}
                 className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm transition ${
                   idx <= atelierStep
-                    ? 'border-[#C9A96A]/70 bg-white text-[#2B2E34] shadow-xs'
-                    : 'border-[#DDD6C8] bg-white/50 text-[#8A8E96]'
+                    ? 'border-[#D9A441]/40 bg-[#D9A441]/10 text-[#FAF6EE]'
+                    : 'border-white/10 bg-white/5 text-stone-500'
                 }`}
               >
                 <Check
                   className={`h-4 w-4 shrink-0 ${
-                    idx <= atelierStep ? 'text-[#8C6F38]' : 'text-[#C2BDB3]'
+                    idx <= atelierStep ? 'text-[#E6BE68]' : 'text-stone-600'
                   }`}
                 />
                 <span>{label}</span>
@@ -598,13 +598,13 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
       {workingPhase === 'results' && (
         <div className="mt-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-[#5C616A]">
+            <p className="text-sm text-stone-300">
               Aucune retouche manuelle requise. Choisissez votre proposition favorite ou changez ses couleurs instantanément.
             </p>
             <button
               type="button"
               onClick={() => void runAtelier(offset + 1)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#C9A96A] bg-white/80 px-4 text-xs font-bold text-[#6E5425] transition hover:bg-white"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/10 px-4 text-xs font-bold text-[#F2CE7A] hover:bg-[#D9A441]/20"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Autres propositions
@@ -615,9 +615,9 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
             {propositions.map((prop) => (
               <div
                 key={prop.id}
-                className="flex flex-col rounded-2xl border border-[#DDD6C8] bg-white p-3.5 shadow-xs"
+                className="flex flex-col rounded-2xl border border-white/12 bg-white/5 p-3.5"
               >
-                <div className="flex min-h-[250px] items-center justify-center rounded-xl border border-[#ECE6DB] bg-[#F6F3ED] p-3">
+                <div className="flex min-h-[250px] items-center justify-center rounded-xl bg-black/35 p-3">
                   <div className={prop.project.type === 'ticket' ? 'w-full' : 'w-[80%]'}>
                     <DesignPreviewCard
                       title={prop.project.title}
@@ -634,10 +634,10 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                 </div>
                 <div className="mt-3 flex flex-1 flex-col justify-between gap-3">
                   <div>
-                    <div className="font-serif text-base font-bold text-[#2B2E34]">
+                    <div className="font-serif text-base font-bold text-[#F6DA91]">
                       {prop.compositionName}
                     </div>
-                    <div className="text-xs text-[#6B7078]">
+                    <div className="text-xs text-stone-400">
                       Palette : {prop.project.palette.name}
                     </div>
                   </div>
@@ -645,15 +645,15 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setColorDrawerPropId(prop.id)}
-                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-[#D4CEC2] bg-white px-3 text-xs font-semibold text-[#2B2E34] transition hover:border-[#C9A96A]"
+                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-white/20 px-3 text-xs font-semibold text-white hover:bg-white/10"
                     >
-                      <Palette className="h-3.5 w-3.5 text-[#8C6F38]" />
+                      <Palette className="h-3.5 w-3.5" />
                       Couleurs
                     </button>
                     <button
                       type="button"
                       onClick={() => onSelectProposition(prop.project, brief)}
-                      className="min-h-[42px] flex-1 rounded-lg bg-[#3F434A] px-3 text-xs font-bold text-[#EFE1BD] transition hover:bg-[#2F3339]"
+                      className="min-h-[42px] flex-1 rounded-lg bg-[#D9A441] px-3 text-xs font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
                     >
                       Choisir
                     </button>
@@ -667,8 +667,8 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
 
       {/* Full Palette Library Modal for Studio Proposition */}
       {activeColorProp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2E34]/65 p-4 backdrop-blur-sm">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#DDD6C8] bg-[#FAF8F4] p-4 text-[#2B2E34]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-stone-50 p-4 text-stone-900">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="font-serif text-lg font-bold">
                 Changer les couleurs · {activeColorProp.compositionName}
@@ -676,7 +676,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
               <button
                 type="button"
                 onClick={() => setColorDrawerPropId(null)}
-                className="min-h-[38px] rounded-lg bg-[#3F434A] px-4 text-xs font-bold text-[#EFE1BD] hover:bg-[#2F3339]"
+                className="min-h-[38px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A]"
               >
                 Terminé
               </button>

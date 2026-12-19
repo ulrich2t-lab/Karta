@@ -297,7 +297,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
           <button
             type="button"
             onClick={() => onProceedToExport(project)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#3F434A] px-4 text-xs font-bold text-[#EFE1BD] hover:bg-[#2F3339]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800"
           >
             Aperçu & Export
             <ArrowRight className="h-3.5 w-3.5" />
@@ -353,8 +353,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
                 onClick={() => setActiveTab(id)}
                 className={`min-h-[40px] flex-1 rounded-lg text-xs font-bold transition ${
                   activeTab === id
-                    ? 'bg-[#3F434A] text-[#EFE1BD]'
-                    : 'text-[#5C616A] hover:bg-[#F5F2EC]'
+                    ? 'bg-[#0F0E12] text-[#F2CE7A]'
+                    : 'text-stone-600 hover:bg-stone-100'
                 }`}
               >
                 {label}
@@ -374,8 +374,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
                       onClick={() => setSelectedId(el.id)}
                       className={`min-h-[34px] rounded border px-2.5 text-xs font-medium ${
                         selectedId === el.id
-                          ? 'border-[#3F434A] bg-[#3F434A] text-white'
-                          : 'border-[#DDD6C8] bg-[#FAF8F4] text-[#4A4E57]'
+                          ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
+                          : 'border-stone-200 bg-[#FAF8F5] text-stone-700'
                       }`}
                     >
                       {el.label}
@@ -435,8 +435,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
                         onClick={() => updateElement(selectedEl.id, { align: a })}
                         className={`min-h-[36px] flex-1 rounded border text-xs font-semibold ${
                           selectedEl.align === a
-                            ? 'border-[#3F434A] bg-[#3F434A] text-white'
-                            : 'border-[#DDD6C8] bg-white'
+                            ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
+                            : 'border-stone-200 bg-white'
                         }`}
                       >
                         {a === 'left' ? 'Gauche' : a === 'center' ? 'Centre' : 'Droite'}
@@ -535,8 +535,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
                         }
                         className={`rounded border px-2.5 py-1 text-xs font-medium ${
                           selectedEl.photoSettings?.preset === pr.id
-                            ? 'border-[#3F434A] bg-[#3F434A] text-white'
-                            : 'border-[#DDD6C8] bg-white'
+                            ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
+                            : 'border-stone-200 bg-white'
                         }`}
                       >
                         {pr.label}

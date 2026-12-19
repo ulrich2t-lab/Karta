@@ -48,7 +48,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   return (
     <div className="space-y-6 pb-16">
       <div className="border-b border-stone-200 pb-4">
-        <h1 className="font-serif text-3xl font-bold text-[#2B2E34]">Administration Karta Services</h1>
+        <h1 className="font-serif text-3xl font-bold text-[#0F0E12]">Administration Karta Services</h1>
         <p className="text-sm text-stone-600">
           Gestion de la grille tarifaire (EUR converti automatiquement), des modèles ({templates.length}) et des comptes.
         </p>
@@ -104,7 +104,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <button
             type="button"
             onClick={() => void handleSave()}
-            className="min-h-[42px] rounded-lg bg-[#3F434A] px-4 text-xs font-bold text-[#EFE1BD] hover:bg-[#2F3339]"
+            className="min-h-[42px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800"
           >
             Enregistrer la grille
           </button>

@@ -49,19 +49,19 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   return (
     <div className="space-y-6 pb-16">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E3DDD2] pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-4">
         <div>
-          <h1 className="font-serif text-3xl font-bold text-[#2B2E34]">
+          <h1 className="font-serif text-3xl font-bold text-[#0F0E12]">
             Bibliothèque Standard (Gratuite)
           </h1>
-          <p className="mt-1 text-sm text-[#5C616A]">
+          <p className="mt-1 text-sm text-stone-600">
             {filtered.length} modèle(s) prêt(s) à personnaliser librement et imprimer chez vous.
           </p>
         </div>
         <button
           type="button"
           onClick={onOpenStudio}
-          className="min-h-[44px] rounded-lg bg-[#3F434A] px-4 text-xs font-bold text-[#EFE1BD] transition hover:bg-[#2F3339]"
+          className="min-h-[44px] rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800"
         >
           Préférez le tout-automatique ? Karta Studio
         </button>
@@ -135,18 +135,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </div>
               <div className="mt-3 flex flex-1 flex-col justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold text-[#8C6F38]">
+                  <div className="text-xs font-semibold text-amber-800">
                     {STANDARD_STYLE_LABELS[tpl.style][lang]}
                   </div>
-                  <div className="text-base font-bold text-[#2B2E34]">{tpl.title}</div>
-                  <div className="mt-0.5 text-xs text-[#6B7078] tabular-nums">
+                  <div className="text-base font-bold text-[#0F0E12]">{tpl.title}</div>
+                  <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
                     {spec.label[lang]} · {formatDimensionLabel(spec.widthCm, spec.heightCm, unit)}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onSelectTemplate(tpl)}
-                  className="min-h-[42px] w-full rounded-lg bg-[#3F434A] text-xs font-bold text-[#EFE1BD] transition hover:bg-[#2F3339]"
+                  className="min-h-[42px] w-full rounded-lg bg-[#0F0E12] text-xs font-bold text-white transition hover:bg-stone-800"
                 >
                   Modifier dans l’éditeur
                 </button>
