@@ -10,18 +10,13 @@ interface OnlineGateProps {
 type ConnectionState = 'checking' | 'online' | 'offline';
 
 const PROBE_INTERVAL_MS = 15000;
-const PROBE_TIMEOUT_MS = 5500;
+const PROBE_TIMEOUT_MS = 4500;
 
-async function probeInternetConnection(): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return false;
-  }
-
+async function fetchWithTimeout(url: string): Promise<Response> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
-
   try {
-    const res = await fetch(`/api/ping?t=${Date.now()}`, {
+    return await fetch(url, {
       method: 'GET',
       cache: 'no-store',
       headers: {
@@ -30,13 +25,30 @@ async function probeInternetConnection(): Promise<boolean> {
       },
       signal: controller.signal,
     });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { ok?: boolean };
-    return data.ok === true;
-  } catch {
-    return false;
   } finally {
     window.clearTimeout(timer);
+  }
+}
+
+async function probeInternetConnection(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+
+  try {
+    const res = await fetchWithTimeout(`/api/ping?t=${Date.now()}`);
+    if (res.ok) {
+      const data = (await res.json()) as { ok?: boolean };
+      return data.ok === true;
+    }
+    // If the server answered with 404/5xx (e.g. cold serverless function), confirm live reachability
+    // via an uncached static JSON manifest fetch; captive portals return HTML so JSON check fails.
+    const fallbackRes = await fetchWithTimeout(`/manifest.webmanifest?t=${Date.now()}`);
+    if (!fallbackRes.ok) return false;
+    const manifest = (await fallbackRes.json()) as { name?: string };
+    return typeof manifest.name === 'string' && manifest.name.length > 0;
+  } catch {
+    return false;
   }
 }
 

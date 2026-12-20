@@ -10,7 +10,9 @@ import { DEFAULT_PRICING_CONFIG, convertFromEur } from './src/data/offers.ts';
 import { INITIAL_TEMPLATES } from './src/data/templates.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', 'karta_data')
+  : path.resolve(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'karta_db.json');
 
 interface PublicInvitationRecord {
@@ -43,16 +45,15 @@ function createInitialDb(): ServerDatabase {
 }
 
 function loadDb(): ServerDatabase {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(DB_PATH)) {
-    const initial = createInitialDb();
-    saveDb(initial);
-    return initial;
-  }
+  const initial = createInitialDb();
   try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(DB_PATH)) {
+      saveDb(initial);
+      return initial;
+    }
     const raw = fs.readFileSync(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Partial<ServerDatabase>;
-    const initial = createInitialDb();
     return {
       pricing: parsed.pricing ?? initial.pricing,
       templates:
@@ -64,17 +65,19 @@ function loadDb(): ServerDatabase {
         : [],
     };
   } catch {
-    const initial = createInitialDb();
-    saveDb(initial);
     return initial;
   }
 }
 
-function saveDb(db: ServerDatabase): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmpPath = `${DB_PATH}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
-  fs.renameSync(tmpPath, DB_PATH);
+function saveDb(nextDb: ServerDatabase): void {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpPath = `${DB_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(nextDb, null, 2), 'utf8');
+    fs.renameSync(tmpPath, DB_PATH);
+  } catch {
+    // Keep operating in memory on read-only serverless filesystems
+  }
 }
 
 let db: ServerDatabase = loadDb();
