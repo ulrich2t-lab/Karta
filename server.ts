@@ -142,7 +142,7 @@ export function createApiApp(): express.Express {
     const fedapayKey = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
     if (!fedapayKey) {
       res.status(503).json({
-        error: 'FedaPay n’est pas encore configuré (ajoutez FEDAPAY_SECRET_KEY dans les Secrets).',
+        error: 'Le paiement sécurisé n’est pas encore disponible.',
       });
       return;
     }
@@ -194,7 +194,7 @@ export function createApiApp(): express.Express {
       const txId = txData['v1/transaction']?.id;
       if (!txRes.ok || !txId) {
         res.status(502).json({
-          error: txData.message || 'Impossible de créer la transaction FedaPay.',
+          error: 'Impossible d’initialiser le paiement sécurisé.',
         });
         return;
       }
@@ -205,26 +205,26 @@ export function createApiApp(): express.Express {
       });
       const tokenData = (await tokenRes.json()) as { url?: string };
       if (!tokenRes.ok || !tokenData.url) {
-        res.status(502).json({ error: 'Impossible d’obtenir le lien de paiement FedaPay.' });
+        res.status(502).json({ error: 'Impossible d’obtenir le lien de paiement sécurisé.' });
         return;
       }
 
       res.json({ transactionId: String(txId), url: tokenData.url });
     } catch {
-      res.status(502).json({ error: 'Erreur de communication avec FedaPay.' });
+      res.status(502).json({ error: 'Erreur de communication avec le service de paiement.' });
     }
   });
 
   app.post('/api/payments/fedapay/verify', async (req: Request, res: Response) => {
     const fedapayKey = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
     if (!fedapayKey) {
-      res.status(503).json({ error: 'FedaPay non configuré.' });
+      res.status(503).json({ error: 'Le paiement sécurisé n’est pas disponible.' });
       return;
     }
     const { transactionId, planKind } = req.body ?? {};
     const idStr = String(transactionId ?? '').trim();
     if (!/^\d{1,24}$/.test(idStr)) {
-      res.status(400).json({ error: 'Identifiant FedaPay invalide.' });
+      res.status(400).json({ error: 'Identifiant de transaction invalide.' });
       return;
     }
     const apiBase =
@@ -245,7 +245,7 @@ export function createApiApp(): express.Express {
       };
       const tx = data['v1/transaction'];
       if (!response.ok || !tx || tx.status !== 'approved') {
-        res.status(400).json({ error: 'Paiement FedaPay non confirmé.' });
+        res.status(400).json({ error: 'Paiement non confirmé.' });
         return;
       }
       const resolvedKind = tx.custom_metadata?.planKind || (typeof planKind === 'string' ? planKind : 'pro_mensuel');
@@ -261,7 +261,7 @@ export function createApiApp(): express.Express {
         amount: Number(tx.amount || convertFromEur(meta?.eur || 9.9, 'XOF')),
       });
     } catch {
-      res.status(502).json({ error: 'Vérification FedaPay impossible.' });
+      res.status(502).json({ error: 'Vérification du paiement impossible.' });
     }
   });
 

@@ -39,6 +39,7 @@ import { DEFAULT_PRICING_CONFIG } from '../data/offers.ts';
 import {
   ADMIN_EMAIL,
   auth,
+  authPersistenceReady,
   db,
   googleProvider,
   handleFirestoreError,
@@ -261,6 +262,7 @@ export function isVerifiedAdmin(user: UserProfile | null): boolean {
 export const dataRepository = {
   // ---- Auth ----
   async signInWithGoogle(): Promise<UserProfile> {
+    await authPersistenceReady;
     const cred = await signInWithPopup(auth, googleProvider);
     const fbUser = cred.user;
     return this.ensureUserProfile({
@@ -281,6 +283,7 @@ export const dataRepository = {
     unit: MeasureUnit;
     acceptedTerms: boolean;
   }): Promise<UserProfile> {
+    await authPersistenceReady;
     const cred = await createUserWithEmailAndPassword(auth, params.email.trim(), params.password);
     const fbUser = cred.user;
     try {
@@ -301,6 +304,7 @@ export const dataRepository = {
   },
 
   async signInWithEmail(email: string, password: string): Promise<UserProfile> {
+    await authPersistenceReady;
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
     const fbUser = cred.user;
     return this.ensureUserProfile({
@@ -322,6 +326,7 @@ export const dataRepository = {
   },
 
   async signOutUser(): Promise<void> {
+    await idbDelete(STORE_KV, 'profile');
     await signOut(auth);
   },
 
@@ -395,6 +400,13 @@ export const dataRepository = {
       await idbPut(STORE_KV, newProfile, 'profile');
       return newProfile;
     } catch (error) {
+      const cached = await idbGet<UserProfile>(STORE_KV, 'profile');
+      if (cached && cached.uid === seed.uid) {
+        return {
+          ...cached,
+          emailVerified: auth.currentUser?.emailVerified ?? cached.emailVerified,
+        };
+      }
       handleFirestoreError(error, OperationType.WRITE, `users/${seed.uid}`);
     }
   },

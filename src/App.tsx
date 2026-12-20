@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
+  ArrowLeft,
   FolderOpen,
   Home,
   LayoutGrid,
@@ -113,6 +114,57 @@ export function App() {
   const brandClickCountRef = useRef(0);
   const brandClickTimerRef = useRef<number | null>(null);
   const pendingAdminOpenRef = useRef(false);
+  const routeStackRef = useRef<AppRoute[]>(['home']);
+  const routeRef = useRef<AppRoute>('home');
+  const authModalOpenRef = useRef(false);
+  routeRef.current = route;
+  authModalOpenRef.current = authModalOpen;
+
+  const navigateTo = (next: AppRoute, options?: { replace?: boolean }) => {
+    const prev = routeRef.current;
+    if (next === prev && !options?.replace) return;
+
+    if (options?.replace) {
+      routeStackRef.current = [next];
+      try {
+        window.history.replaceState({ kartaRoute: next }, '', window.location.href);
+      } catch {
+        // ignore history restrictions
+      }
+    } else {
+      routeStackRef.current = [...routeStackRef.current.slice(-24), next];
+      try {
+        window.history.pushState({ kartaRoute: next }, '', window.location.href);
+      } catch {
+        // ignore history restrictions
+      }
+    }
+    setRoute(next);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const goBack = () => {
+    if (authModalOpenRef.current) {
+      setAuthModalOpen(false);
+      return;
+    }
+    const stack = routeStackRef.current;
+    if (stack.length > 1) {
+      stack.pop();
+      const target = stack[stack.length - 1] || 'home';
+      // Guard against returning to editor/export without an active project
+      const safeTarget =
+        (target === 'editor' || target === 'export') && !activeProject ? 'home' : target;
+      setRoute(safeTarget);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    if (routeRef.current !== 'home') {
+      routeStackRef.current = ['home'];
+      setRoute('home');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
 
   const handleBrandClick = () => {
     brandClickCountRef.current += 1;
@@ -124,7 +176,7 @@ export function App() {
       brandClickCountRef.current = 0;
       brandClickTimerRef.current = null;
       if (isAdmin) {
-        setRoute('admin');
+        navigateTo('admin');
       } else if (!user) {
         pendingAdminOpenRef.current = true;
         setAuthReason(undefined);
@@ -133,7 +185,7 @@ export function App() {
       return;
     }
 
-    setRoute('home');
+    navigateTo('home');
     brandClickTimerRef.current = window.setTimeout(() => {
       brandClickCountRef.current = 0;
       brandClickTimerRef.current = null;
@@ -152,9 +204,10 @@ export function App() {
     if (pendingAdminOpenRef.current && user) {
       pendingAdminOpenRef.current = false;
       if (isVerifiedAdmin(user)) {
-        setRoute('admin');
+        navigateTo('admin');
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   // Apply RTL direction dynamically
@@ -163,19 +216,66 @@ export function App() {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
 
-  // Check URL for public animated invitation link or offline scanner shortcut
+  // Check URL for public animated invitation link, offline scanner shortcut, or restored route
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const inviteId = params.get('invite');
     if (inviteId) {
       setPublicInviteId(inviteId);
-      setRoute('public');
+      navigateTo('public', { replace: true });
       return;
     }
     if (params.get('scanner') === '1') {
-      setRoute('scanner');
+      navigateTo('scanner', { replace: true });
+      return;
     }
+    const savedRoute = (window.history.state as { kartaRoute?: AppRoute } | null)?.kartaRoute;
+    const restorable: AppRoute[] = ['home', 'catalog', 'studio', 'pricing', 'creations', 'account'];
+    if (savedRoute && restorable.includes(savedRoute)) {
+      navigateTo(savedRoute, { replace: true });
+    } else {
+      navigateTo('home', { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Intercept browser / Android hardware Back button so user stays inside the app
+  useEffect(() => {
+    const onPopState = (ev: PopStateEvent) => {
+      if (authModalOpenRef.current) {
+        setAuthModalOpen(false);
+        try {
+          window.history.pushState({ kartaRoute: routeRef.current }, '', window.location.href);
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      const stateRoute = (ev.state as { kartaRoute?: AppRoute } | null)?.kartaRoute;
+      if (stateRoute && stateRoute !== routeRef.current) {
+        const stack = routeStackRef.current;
+        if (stack.length > 1) stack.pop();
+        setRoute(
+          (stateRoute === 'editor' || stateRoute === 'export') && !activeProject
+            ? 'home'
+            : stateRoute
+        );
+        return;
+      }
+      if (routeRef.current !== 'home') {
+        routeStackRef.current = ['home'];
+        setRoute('home');
+        try {
+          window.history.pushState({ kartaRoute: 'home' }, '', window.location.href);
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProject]);
 
   // Boot Firebase auth & Firestore connectivity
   useEffect(() => {
@@ -209,7 +309,23 @@ export function App() {
           setGuestLists(gLists);
           setReceipts(rcps);
         } catch {
-          setUser(null);
+          // Keep user signed in using Firebase Auth identity if Firestore is temporarily unreachable
+          const now = new Date().toISOString();
+          setUser({
+            uid: fbUser.uid,
+            firstName: (fbUser.displayName || fbUser.email?.split('@')[0] || 'Membre').slice(0, 80),
+            email: fbUser.email || 'member@karta.app',
+            emailVerified: fbUser.emailVerified,
+            language: lang,
+            currency,
+            unit,
+            plan: 'standard',
+            acceptedTerms: true,
+            favoritePaletteIds: [],
+            recentPaletteIds: [],
+            createdAt: now,
+            updatedAt: now,
+          });
         }
       } else {
         setUser(null);
@@ -373,7 +489,7 @@ export function App() {
   const handleSignOut = async () => {
     await dataRepository.signOutUser();
     setUser(null);
-    setRoute('home');
+    navigateTo('home', { replace: true });
   };
 
   if (route === 'public' && publicInviteId) {
@@ -384,7 +500,7 @@ export function App() {
           onExit={() => {
             window.history.replaceState({}, '', '/');
             setPublicInviteId(null);
-            setRoute('home');
+            navigateTo('home', { replace: true });
           }}
         />
       </div>
@@ -399,7 +515,11 @@ export function App() {
           if (window.location.search.includes('scanner=')) {
             window.history.replaceState({}, '', '/');
           }
-          setRoute(activeProject ? 'export' : 'home');
+          if (routeStackRef.current.length > 1) {
+            goBack();
+          } else {
+            navigateTo(activeProject ? 'export' : 'home', { replace: true });
+          }
         }}
       />
     );
@@ -442,7 +562,7 @@ export function App() {
                   } else if (item.id === 'studio') {
                     setInitialStudioScope('pack_evenement');
                   }
-                  setRoute(item.id);
+                  navigateTo(item.id);
                 }}
                 className={`min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition ${
                   route === item.id
@@ -458,7 +578,7 @@ export function App() {
             {user && (
               <button
                 type="button"
-                onClick={() => setRoute('creations')}
+                onClick={() => navigateTo('creations')}
                 className={`min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition ${
                   route === 'creations' ? 'bg-stone-200 text-[#0F0E12]' : 'text-stone-600 hover:bg-stone-100'
                 }`}
@@ -498,7 +618,7 @@ export function App() {
             {user ? (
               <button
                 type="button"
-                onClick={() => setRoute('account')}
+                onClick={() => navigateTo('account')}
                 className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F0E12] px-3 text-xs font-bold text-[#F2CE7A]"
               >
                 <User className="h-3.5 w-3.5" />
@@ -512,9 +632,9 @@ export function App() {
                   setAuthReason(undefined);
                   setAuthModalOpen(true);
                 }}
-                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-[#0F0E12] px-3.5 text-xs font-bold text-[#F2CE7A]"
+                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-[#0F0E12] px-3.5 text-xs font-bold text-[#F2CE7A] disabled:opacity-60"
               >
-                {copy.navSignIn}
+                {authReady ? copy.navSignIn : '...'}
               </button>
             )}
           </div>
@@ -523,6 +643,19 @@ export function App() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 pt-6 pb-20 md:pb-8">
+        {['catalog', 'studio', 'pricing', 'creations', 'account', 'admin'].includes(route) && (
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={goBack}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-[#0F0E12] transition hover:bg-stone-100"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Retour
+            </button>
+          </div>
+        )}
+
         {route === 'home' && (
           <HomeView
             lang={lang}
@@ -531,18 +664,18 @@ export function App() {
             onOpenCatalog={(occ, docType) => {
               setInitialOccasion(occ);
               setInitialDocType(docType ?? 'all');
-              setRoute('catalog');
+              navigateTo('catalog');
             }}
             onOpenStudio={(occ, scope) => {
               setInitialOccasion(occ);
               setInitialStudioScope(scope ?? 'pack_evenement');
-              setRoute('studio');
+              navigateTo('studio');
             }}
-            onOpenPricing={() => setRoute('pricing')}
+            onOpenPricing={() => navigateTo('pricing')}
             onUseTemplate={(tpl) => {
               setActiveProject(createProjectFromTemplate(tpl, user?.uid ?? 'local_guest'));
               setActiveBrief(undefined);
-              setRoute('editor');
+              navigateTo('editor');
             }}
           />
         )}
@@ -557,11 +690,11 @@ export function App() {
             onSelectTemplate={(tpl) => {
               setActiveProject(createProjectFromTemplate(tpl, user?.uid ?? 'local_guest'));
               setActiveBrief(undefined);
-              setRoute('editor');
+              navigateTo('editor');
             }}
             onOpenStudio={() => {
               setInitialStudioScope('pack_evenement');
-              setRoute('studio');
+              navigateTo('studio');
             }}
           />
         )}
@@ -580,10 +713,10 @@ export function App() {
             onSaveProject={handleSaveProject}
             onProceedToExport={(p) => {
               setActiveProject(p);
-              setRoute('export');
+              navigateTo('export');
             }}
-            onBack={() => setRoute('catalog')}
-            onRequestPro={() => setRoute('pricing')}
+            onBack={goBack}
+            onRequestPro={() => navigateTo('pricing')}
           />
         )}
 
@@ -601,9 +734,9 @@ export function App() {
             onSelectProposition={(proj, brief) => {
               setActiveProject(proj);
               setActiveBrief(brief);
-              setRoute('export');
+              navigateTo('export');
             }}
-            onRequestPro={() => setRoute('pricing')}
+            onRequestPro={() => navigateTo('pricing')}
           />
         )}
 
@@ -620,16 +753,16 @@ export function App() {
               await dataRepository.saveGuestList(user?.uid ?? null, list);
               setGuestLists((prev) => [list, ...prev]);
             }}
-            onBack={() => setRoute(activeProject.source === 'studio_pro' ? 'studio' : 'editor')}
+            onBack={goBack}
             onRequireAuth={requireAuth}
-            onOpenPricing={() => setRoute('pricing')}
+            onOpenPricing={() => navigateTo('pricing')}
             onOpenPublicPreview={(id) => {
               setPublicInviteId(id);
-              setRoute('public');
+              navigateTo('public');
             }}
             onOpenScanner={(manifest) => {
               setScannerManifest(manifest);
-              setRoute('scanner');
+              navigateTo('scanner');
             }}
           />
         )}
@@ -661,11 +794,11 @@ export function App() {
             onUpdatePrefs={handleUpdatePrefs}
             onOpenProject={(p) => {
               setActiveProject(p);
-              setRoute(p.source === 'studio_pro' ? 'export' : 'editor');
+              navigateTo(p.source === 'studio_pro' ? 'export' : 'editor');
             }}
             onExportProject={(p) => {
               setActiveProject(p);
-              setRoute('export');
+              navigateTo('export');
             }}
             onDuplicateProject={async (p) => {
               const dup: DesignProject = {
@@ -700,7 +833,7 @@ export function App() {
               setProjects((prev) => prev.filter((x) => x.id !== id));
             }}
             onSignOut={handleSignOut}
-            onOpenPricing={() => setRoute('pricing')}
+            onOpenPricing={() => navigateTo('pricing')}
           />
         )}
 
@@ -720,7 +853,7 @@ export function App() {
           <button
             key={item.id}
             type="button"
-            onClick={() => setRoute(item.id)}
+            onClick={() => navigateTo(item.id)}
             className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-2 text-[10px] font-semibold ${
               route === item.id ? 'text-[#0F0E12]' : 'text-stone-500'
             }`}
@@ -733,7 +866,7 @@ export function App() {
           type="button"
           onClick={() => {
             if (!requireAuth('Connectez-vous pour retrouver vos créations.')) return;
-            setRoute('creations');
+            navigateTo('creations');
           }}
           className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-2 text-[10px] font-semibold ${
             route === 'creations' ? 'text-[#0F0E12]' : 'text-stone-500'
