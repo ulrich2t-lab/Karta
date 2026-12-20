@@ -498,6 +498,13 @@ if (typeof customElements !== 'undefined' && !customElements.get('vite-error-ove
     app.use(
       express.static(distDir, {
         index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(`${path.sep}sw.js`)) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+          }
+        },
       })
     );
     app.get('*', (_req: Request, res: Response) => {
