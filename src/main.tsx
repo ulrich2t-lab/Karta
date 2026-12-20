@@ -1,6 +1,5 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { OnlineGate } from './components/OnlineGate.tsx';
 import './index.css';
 
 // Purge any previously registered service worker and offline caches so Karta stays strictly online-only.
@@ -31,8 +30,4 @@ if (typeof window !== 'undefined') {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <OnlineGate>
-    <App />
-  </OnlineGate>
-);
+createRoot(document.getElementById('root')!).render(<App />);

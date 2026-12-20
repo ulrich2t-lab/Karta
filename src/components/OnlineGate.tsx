@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { QrCode, RefreshCw, WifiOff } from 'lucide-react';
 
 interface OnlineGateProps {
   children: React.ReactNode;
+  bypass?: boolean;
+  onOpenScanner?: () => void;
 }
 
 type ConnectionState = 'checking' | 'online' | 'offline';
@@ -38,7 +40,11 @@ async function probeInternetConnection(): Promise<boolean> {
   }
 }
 
-export const OnlineGate: React.FC<OnlineGateProps> = ({ children }) => {
+export const OnlineGate: React.FC<OnlineGateProps> = ({
+  children,
+  bypass = false,
+  onOpenScanner,
+}) => {
   const [status, setStatus] = useState<ConnectionState>('checking');
   const [retrying, setRetrying] = useState(false);
   const [lastAttemptFailed, setLastAttemptFailed] = useState(false);
@@ -104,7 +110,7 @@ export const OnlineGate: React.FC<OnlineGateProps> = ({ children }) => {
     };
   }, [checkNow]);
 
-  const isLocked = status !== 'online';
+  const isLocked = !bypass && status !== 'online';
 
   return (
     <>
@@ -115,7 +121,7 @@ export const OnlineGate: React.FC<OnlineGateProps> = ({ children }) => {
         {children}
       </div>
 
-      {status === 'checking' && (
+      {!bypass && status === 'checking' && (
         <div
           className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#0F0E12] px-6 text-center text-[#FAF6EE]"
           role="status"
@@ -132,7 +138,7 @@ export const OnlineGate: React.FC<OnlineGateProps> = ({ children }) => {
         </div>
       )}
 
-      {status === 'offline' && (
+      {!bypass && status === 'offline' && (
         <div
           className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#0F0E12] px-6 text-center text-[#FAF6EE]"
           role="alertdialog"
@@ -153,12 +159,12 @@ export const OnlineGate: React.FC<OnlineGateProps> = ({ children }) => {
 
             <p className="mt-3 text-sm leading-relaxed text-[#FAF6EE]/85">
               Karta Services fonctionne uniquement et strictement avec une connexion internet active
-              (forfait mobile ou Wi-Fi).
+              (forfait mobile ou Wi-Fi), sauf le scanner de tickets QR.
             </p>
 
             <p className="mt-2 text-xs leading-relaxed text-[#E6BE68]/85">
               Activez vos données mobiles ou reconnectez-vous à internet pour accéder à vos
-              invitations, tickets et créations.
+              invitations, créations et paiements.
             </p>
 
             {lastAttemptFailed && (
@@ -178,6 +184,17 @@ export const OnlineGate: React.FC<OnlineGateProps> = ({ children }) => {
               <RefreshCw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} />
               {retrying ? 'Vérification...' : 'Vérifier la connexion'}
             </button>
+
+            {onOpenScanner && (
+              <button
+                type="button"
+                onClick={onOpenScanner}
+                className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#D9A441]/50 bg-[#0F0E12] px-5 text-sm font-semibold text-[#F2CE7A] transition hover:bg-[#D9A441]/10"
+              >
+                <QrCode className="h-4 w-4" />
+                Ouvrir le scanner QR (hors connexion)
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -40,6 +40,7 @@ import { WorkspaceView } from './components/WorkspaceView.tsx';
 import { AdminView } from './components/AdminView.tsx';
 import { PublicPagesView } from './components/PublicPagesView.tsx';
 import { OfflineScannerView } from './components/OfflineScannerView.tsx';
+import { OnlineGate } from './components/OnlineGate.tsx';
 import type { OfflineTicketManifest } from './utils/offlineScanner.ts';
 
 type AppRoute =
@@ -81,7 +82,15 @@ function createProjectFromTemplate(tpl: TemplateItem, ownerId: string): DesignPr
 }
 
 export function App() {
-  const [route, setRoute] = useState<AppRoute>('home');
+  const [route, setRoute] = useState<AppRoute>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('scanner') === '1'
+        ? 'scanner'
+        : 'home';
+    } catch {
+      return 'home';
+    }
+  });
   const [lang, setLang] = useState<UiLanguage>('fr');
   const [currency, setCurrency] = useState<CurrencyCode>('EUR');
   const [unit, setUnit] = useState<MeasureUnit>('cm');
@@ -492,39 +501,6 @@ export function App() {
     navigateTo('home', { replace: true });
   };
 
-  if (route === 'public' && publicInviteId) {
-    return (
-      <div className="min-h-screen bg-[#FAF8F5] px-4 py-8">
-        <PublicPagesView
-          invitationId={publicInviteId}
-          onExit={() => {
-            window.history.replaceState({}, '', '/');
-            setPublicInviteId(null);
-            navigateTo('home', { replace: true });
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (route === 'scanner') {
-    return (
-      <OfflineScannerView
-        initialManifest={scannerManifest}
-        onExit={() => {
-          if (window.location.search.includes('scanner=')) {
-            window.history.replaceState({}, '', '/');
-          }
-          if (routeStackRef.current.length > 1) {
-            goBack();
-          } else {
-            navigateTo(activeProject ? 'export' : 'home', { replace: true });
-          }
-        }}
-      />
-    );
-  }
-
   const navItems: Array<{ id: AppRoute; label: string; icon: React.ReactNode }> = [
     { id: 'home', label: copy.navHome, icon: <Home className="h-4 w-4" /> },
     { id: 'catalog', label: copy.navModels, icon: <LayoutGrid className="h-4 w-4" /> },
@@ -532,8 +508,42 @@ export function App() {
     { id: 'pricing', label: copy.navPricing, icon: <Tag className="h-4 w-4" /> },
   ];
 
-  return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#1A161F]">
+  const renderContent = () => {
+    if (route === 'public' && publicInviteId) {
+      return (
+        <div className="min-h-screen bg-[#FAF8F5] px-4 py-8">
+          <PublicPagesView
+            invitationId={publicInviteId}
+            onExit={() => {
+              window.history.replaceState({}, '', '/');
+              setPublicInviteId(null);
+              navigateTo('home', { replace: true });
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (route === 'scanner') {
+      return (
+        <OfflineScannerView
+          initialManifest={scannerManifest}
+          onExit={() => {
+            if (window.location.search.includes('scanner=')) {
+              window.history.replaceState({}, '', '/');
+            }
+            if (routeStackRef.current.length > 1) {
+              goBack();
+            } else {
+              navigateTo(activeProject ? 'export' : 'home', { replace: true });
+            }
+          }}
+        />
+      );
+    }
+
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] text-[#1A161F]">
       {/* Clean 3-Zone Top Header */}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-[#FAF8F5]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
@@ -888,7 +898,17 @@ export function App() {
         unit={unit}
         reasonMessage={authReason}
       />
-    </div>
+      </div>
+    );
+  };
+
+  return (
+    <OnlineGate
+      bypass={route === 'scanner'}
+      onOpenScanner={() => navigateTo('scanner')}
+    >
+      {renderContent()}
+    </OnlineGate>
   );
 }
 
