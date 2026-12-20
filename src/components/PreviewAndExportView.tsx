@@ -9,6 +9,7 @@ import {
   Film,
   FolderArchive,
   Link2,
+  Lock,
   MailOpen,
   MessageCircle,
   Plus,
@@ -74,7 +75,7 @@ interface PreviewAndExportViewProps {
   onSaveGuestList: (list: SavedGuestList) => Promise<void>;
   onBack: () => void;
   onRequireAuth: (reason: string) => boolean;
-  onOpenPricing: () => void;
+  onOpenPricing: (reason?: string) => void;
   onOpenPublicPreview: (id: string) => void;
   onOpenScanner?: (manifest: OfflineTicketManifest) => void;
 }
@@ -140,10 +141,19 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   const [promoLink, setPromoLink] = useState<string | null>(null);
 
   // Offline QR Tickets & Standalone Scanner Kit
-  const [qrBatches, setQrBatches] = useState<Array<{ id: string; category: string; count: number }>>([
-    { id: 'qb_std', category: 'Standard', count: 30 },
-    { id: 'qb_vip', category: 'VIP', count: 10 },
-  ]);
+  const FREE_QR_LIMIT = 5;
+  const [qrBatches, setQrBatches] = useState<Array<{ id: string; category: string; count: number }>>(
+    () =>
+      isPro
+        ? [
+            { id: 'qb_std', category: 'Standard', count: 30 },
+            { id: 'qb_vip', category: 'VIP', count: 10 },
+          ]
+        : [
+            { id: 'qb_std', category: 'Standard', count: 3 },
+            { id: 'qb_vip', category: 'VIP', count: 2 },
+          ]
+  );
   const [qrManifest, setQrManifest] = useState<OfflineTicketManifest | null>(
     () => loadProjectQrBatch(project.id)?.manifest ?? null
   );
@@ -250,6 +260,11 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
 
   const handleHomePdf = async () => {
     if (!ensureAuth('Connectez-vous pour générer votre PDF d’impression maison.')) return;
+    if (!isPro) {
+      return onOpenPricing(
+        'Le PDF d’impression maison multi-cartes (A4 / US Letter) est réservé à l’offre Pro.'
+      );
+    }
     setBusy(true);
     try {
       const { blob, filename, cardsPerSheet } = await exportHomePrintPdf(project, {
@@ -315,6 +330,11 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
 
   const handlePublishTicketPromo = async () => {
     if (!ensureAuth('Connectez-vous pour publier votre page de vente directe.')) return;
+    if (!isPro) {
+      return onOpenPricing(
+        'La publication de votre vitrine promo / vente directe est réservée à l’offre Pro.'
+      );
+    }
     setBusy(true);
     const promoPayload: DesignProject = {
       ...project,
@@ -379,6 +399,11 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   const handleGenerateQrKit = async () => {
     const total = qrBatches.reduce((sum, b) => sum + Math.max(0, Math.floor(b.count)), 0);
     if (total === 0) return notify('Indiquez au moins 1 billet à générer.');
+    if (!isPro && total > FREE_QR_LIMIT) {
+      return onOpenPricing(
+        `En mode gratuit, vous pouvez générer jusqu’à ${FREE_QR_LIMIT} billets QR de test. Passez à Pro pour créer des lots complets (20, 100, 500+ billets).`
+      );
+    }
     setBusy(true);
     setProgressText('Signature des billets QR...');
     try {
@@ -399,6 +424,11 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   };
 
   const handleDownloadStandaloneScanner = async () => {
+    if (!isPro) {
+      return onOpenPricing(
+        'Le téléchargement du scanner autonome (.html) à partager aux contrôleurs est réservé à l’offre Pro. Le scanner intégré reste gratuit.'
+      );
+    }
     if (!qrManifest) return;
     setBusy(true);
     try {
@@ -411,6 +441,11 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   };
 
   const handleDownloadQrPdf = async () => {
+    if (!isPro) {
+      return onOpenPricing(
+        'La planche PDF A4 prête à imprimer avec tous vos tickets QR uniques est réservée à l’offre Pro.'
+      );
+    }
     if (!qrManifest || qrTickets.length === 0) return;
     setBusy(true);
     setProgressText('Création de la planche PDF avec QR codes...');
@@ -425,6 +460,11 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   };
 
   const handleDownloadQrZip = async () => {
+    if (!isPro) {
+      return onOpenPricing(
+        'Le kit complet ZIP (tickets QR, planche PDF, liste & scanner autonome) est réservé à l’offre Pro.'
+      );
+    }
     if (!qrManifest || qrTickets.length === 0) return;
     setBusy(true);
     setProgressText('Assemblage du kit complet (.zip)...');
@@ -733,9 +773,10 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleHomePdf()}
-                className="min-h-[42px] flex-1 rounded-lg bg-amber-500 px-3 text-xs font-bold text-[#0F0E12] hover:bg-amber-400"
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-bold text-[#0F0E12] hover:bg-amber-400"
               >
-                PDF Maison (multi-cartes)
+                {!isPro && <Lock className="h-3.5 w-3.5" />}
+                {isPro ? 'PDF Maison (multi-cartes)' : 'PDF Maison · Pro'}
               </button>
             </div>
 
@@ -1095,8 +1136,8 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               onClick={() => void handlePublishTicketPromo()}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800 disabled:opacity-60"
             >
-              <Link2 className="h-4 w-4" />
-              Publier la vitrine de vente directe
+              {isPro ? <Link2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+              {isPro ? 'Publier la vitrine de vente directe' : 'Publier la vitrine · Pro'}
             </button>
             <a
               href={buildWhatsAppTextUrl(buildPromoMarketingMessage())}
@@ -1152,6 +1193,11 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 sur n’importe quel téléphone sans internet et en dehors de Karta Services.
               </p>
             </div>
+            {!isPro && (
+              <div className="rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/10 px-3 py-1.5 text-[11px] font-semibold text-[#F6DA91]">
+                Gratuit : jusqu’à {FREE_QR_LIMIT} billets test + scanner intégré
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -1237,8 +1283,8 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                   onClick={() => void handleDownloadStandaloneScanner()}
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#D9A441] px-3 text-xs font-bold text-[#0F0E12] hover:bg-[#E7B75A]"
                 >
-                  <Download className="h-4 w-4" />
-                  Scanner hors connexion (.html)
+                  {isPro ? <Download className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                  {isPro ? 'Scanner hors connexion (.html)' : 'Scanner autonome (.html) · Pro'}
                 </button>
                 <button
                   type="button"
@@ -1246,8 +1292,8 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                   onClick={() => void handleDownloadQrPdf()}
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/5 px-3 text-xs font-bold text-white hover:bg-white/10"
                 >
-                  <Printer className="h-4 w-4" />
-                  Planche PDF tickets QR (A4)
+                  {isPro ? <Printer className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                  {isPro ? 'Planche PDF tickets QR (A4)' : 'Planche PDF QR (A4) · Pro'}
                 </button>
                 <button
                   type="button"
@@ -1255,8 +1301,8 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                   onClick={() => void handleDownloadQrZip()}
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/5 px-3 text-xs font-bold text-white hover:bg-white/10"
                 >
-                  <FolderArchive className="h-4 w-4" />
-                  Kit complet (.zip)
+                  {isPro ? <FolderArchive className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                  {isPro ? 'Kit complet (.zip)' : 'Kit complet (.zip) · Pro'}
                 </button>
                 {onOpenScanner && (
                   <button

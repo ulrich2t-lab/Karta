@@ -99,6 +99,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authReason, setAuthReason] = useState<string | undefined>();
+  const [pricingNotice, setPricingNotice] = useState<string | null>(null);
 
   const [templates] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
   const [pricing, setPricing] = useState<PricingConfig>(DEFAULT_PRICING_CONFIG);
@@ -129,8 +130,16 @@ export function App() {
   routeRef.current = route;
   authModalOpenRef.current = authModalOpen;
 
+  const openPricing = (reason?: string) => {
+    setPricingNotice(reason ?? null);
+    navigateTo('pricing');
+  };
+
   const navigateTo = (next: AppRoute, options?: { replace?: boolean }) => {
     const prev = routeRef.current;
+    if (next !== 'pricing' && prev === 'pricing') {
+      setPricingNotice(null);
+    }
     if (next === prev && !options?.replace) return;
 
     if (options?.replace) {
@@ -444,6 +453,15 @@ export function App() {
   const handleSaveProject = async (proj: DesignProject) => {
     if (!user) {
       requireAuth('Créez votre compte gratuit pour sauvegarder cette création.');
+      return;
+    }
+    const existingActive = projects.filter((p) => p.status !== 'trashed');
+    const isAlreadySaved = existingActive.some((p) => p.id === proj.id);
+    const maxFree = Math.max(1, pricing.standardMaxSavedProjects || 5);
+    if (!isPro && !isAlreadySaved && proj.status !== 'trashed' && existingActive.length >= maxFree) {
+      openPricing(
+        `Limite gratuite atteinte (${maxFree} créations sauvegardées). Passez à Pro pour enregistrer un nombre illimité de créations.`
+      );
       return;
     }
     const saved = await dataRepository.saveProject(user.uid, proj);
@@ -765,7 +783,7 @@ export function App() {
             }}
             onBack={goBack}
             onRequireAuth={requireAuth}
-            onOpenPricing={() => navigateTo('pricing')}
+            onOpenPricing={(reason) => openPricing(reason)}
             onOpenPublicPreview={(id) => {
               setPublicInviteId(id);
               navigateTo('public');
@@ -783,6 +801,7 @@ export function App() {
             currency={currency}
             pricing={pricing}
             user={user}
+            notice={pricingNotice}
             onRequireAuth={requireAuth}
             onPaymentCompleted={(rcp, updatedUser) => {
               setUser(updatedUser);

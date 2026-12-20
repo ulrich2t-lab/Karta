@@ -19,6 +19,7 @@ interface PricingViewProps {
   currency: CurrencyCode;
   pricing: PricingConfig;
   user: UserProfile | null;
+  notice?: string | null;
   onRequireAuth: (reason: string) => boolean;
   onPaymentCompleted: (receipt: PaymentReceipt, updatedUser: UserProfile) => void;
 }
@@ -28,6 +29,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
   currency,
   pricing,
   user,
+  notice,
   onRequireAuth,
 }) => {
   const comp = OFFER_COMPARISON[lang];
@@ -115,6 +117,12 @@ export const PricingView: React.FC<PricingViewProps> = ({
 
   return (
     <div className="space-y-8 pb-16">
+      {notice && (
+        <div className="mx-auto flex max-w-3xl items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">
+          <Lock className="h-4 w-4 shrink-0 text-amber-700" />
+          <span>{notice}</span>
+        </div>
+      )}
       <div className="text-center space-y-2">
         <div className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">
           Tarification transparente · {currency}
