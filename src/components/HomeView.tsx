@@ -251,7 +251,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <ul className="space-y-2 text-sm text-stone-700">
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-                <span>16+ modèles (invitations, tickets QR scannables, remerciements)</span>
+                <span>2 tests / créations gratuits (invitations & remerciements)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
@@ -259,7 +259,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-                <span>Export PNG / JPG avec discret filigrane « Karta Services »</span>
+                <span>Export PNG / JPG avec filigrane — sans ticket QR ni scanner</span>
               </li>
             </ul>
           </div>
@@ -284,15 +284,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <ul className="space-y-2 text-sm text-stone-300">
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
-                <span>4 à 6 propositions automatiques + 66 palettes & 6 dorures</span>
+                <span>Tickets QR scannables + scanner QR hors connexion inclus</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
+                <span>Exports HD sans filigrane, PDF 300 DPI & impression maison A4</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
                 <span>Pack ZIP, enveloppe animée 9:16 & série 200+ invités par groupe</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
-                <span>PDF Imprimeur 300 DPI + impression maison A4 / US Letter</span>
               </li>
             </ul>
           </div>
@@ -375,7 +375,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-amber-800">
                 <Ticket className="h-3.5 w-3.5" />
-                {lang === 'en' ? 'Scannable QR Tickets' : lang === 'ar' ? 'تذاكر QR للطباعة' : 'Tickets QR scannables'}
+                {lang === 'en'
+                  ? 'Scannable QR Tickets · Pro'
+                  : lang === 'ar'
+                    ? 'تذاكر QR للطباعة · Pro'
+                    : 'Tickets QR scannables · Compte payant (Pro)'}
               </div>
               <h2 className="mt-1 font-serif text-2xl font-bold text-[#0F0E12] sm:text-3xl">
                 {lang === 'en'
@@ -386,10 +390,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </h2>
               <p className="mt-1 text-sm text-stone-600">
                 {lang === 'en'
-                  ? 'Decorative printable or shareable tickets with stub — no scanning or entry control.'
+                  ? 'Scannable QR tickets & offline entry scanner — included in paid Pro accounts only.'
                   : lang === 'ar'
-                    ? 'تذاكر أنيقة للطباعة أو المشاركة بدون مسح أو تحكم في الدخول.'
-                    : 'Tickets avec souche à imprimer chez vous ou partager — sans scan ni contrôle d’entrée.'}
+                    ? 'تذاكر QR قابلة للمسح وماسح بدون إنترنت — متاحة في الحسابات المدفوعة (Pro) فقط.'
+                    : 'Tickets QR scannables et scanner hors connexion — inclus uniquement dans les comptes payants (Pro), absents du compte gratuit.'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

@@ -159,12 +159,13 @@ export const OnlineGate: React.FC<OnlineGateProps> = ({
 
             <p className="mt-3 text-sm leading-relaxed text-[#FAF6EE]/85">
               Karta Services fonctionne uniquement et strictement avec une connexion internet active
-              (forfait mobile ou Wi-Fi), sauf le scanner de tickets QR.
+              (forfait mobile ou Wi-Fi).
             </p>
 
             <p className="mt-2 text-xs leading-relaxed text-[#E6BE68]/85">
-              Activez vos données mobiles ou reconnectez-vous à internet pour accéder à vos
-              invitations, créations et paiements.
+              {onOpenScanner
+                ? 'Activez vos données mobiles ou reconnectez-vous pour accéder à tout Karta, ou ouvrez votre scanner QR Pro hors connexion.'
+                : 'Le scanner QR hors connexion et les tickets QR sont réservés aux comptes payants (Pro). Activez internet pour accéder à Karta.'}
             </p>
 
             {lastAttemptFailed && (

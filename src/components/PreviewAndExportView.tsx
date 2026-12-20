@@ -140,29 +140,20 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   );
   const [promoLink, setPromoLink] = useState<string | null>(null);
 
-  // Offline QR Tickets & Standalone Scanner Kit
-  const FREE_QR_LIMIT = 5;
-  const [qrBatches, setQrBatches] = useState<Array<{ id: string; category: string; count: number }>>(
-    () =>
-      isPro
-        ? [
-            { id: 'qb_std', category: 'Standard', count: 30 },
-            { id: 'qb_vip', category: 'VIP', count: 10 },
-          ]
-        : [
-            { id: 'qb_std', category: 'Standard', count: 3 },
-            { id: 'qb_vip', category: 'VIP', count: 2 },
-          ]
-  );
+  // Offline QR Tickets & Standalone Scanner Kit (Pro only)
+  const [qrBatches, setQrBatches] = useState<Array<{ id: string; category: string; count: number }>>([
+    { id: 'qb_std', category: 'Standard', count: 30 },
+    { id: 'qb_vip', category: 'VIP', count: 10 },
+  ]);
   const [qrManifest, setQrManifest] = useState<OfflineTicketManifest | null>(
-    () => loadProjectQrBatch(project.id)?.manifest ?? null
+    () => (isPro ? (loadProjectQrBatch(project.id)?.manifest ?? null) : null)
   );
   const [qrTickets, setQrTickets] = useState<SignedQrTicket[]>(
-    () => loadProjectQrBatch(project.id)?.tickets ?? []
+    () => (isPro ? (loadProjectQrBatch(project.id)?.tickets ?? []) : [])
   );
 
   const activeTicketQr =
-    project.type === 'ticket' && qrTickets[0]
+    isPro && project.type === 'ticket' && qrTickets[0]
       ? {
           serialOverride: `N° ${qrTickets[0].serial}`,
           qrPayloadOverride: qrTickets[0].qrPayload,
@@ -208,6 +199,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
       const { blob, filename } = await exportProjectBlob(project, {
         format,
         watermark: !isPro,
+        qrLocked: !isPro,
         ecoBw,
         side,
         ...activeTicketQr,
@@ -227,6 +219,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
       const { blob, filename } = await exportProjectBlob(project, {
         format: 'whatsapp_jpg',
         watermark: !isPro,
+        qrLocked: !isPro,
         ...activeTicketQr,
       });
       await shareImageOnWhatsApp({
@@ -397,13 +390,13 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   };
 
   const handleGenerateQrKit = async () => {
-    const total = qrBatches.reduce((sum, b) => sum + Math.max(0, Math.floor(b.count)), 0);
-    if (total === 0) return notify('Indiquez au moins 1 billet à générer.');
-    if (!isPro && total > FREE_QR_LIMIT) {
+    if (!isPro) {
       return onOpenPricing(
-        `En mode gratuit, vous pouvez générer jusqu’à ${FREE_QR_LIMIT} billets QR de test. Passez à Pro pour créer des lots complets (20, 100, 500+ billets).`
+        'Les tickets QR scannables et la génération de billets QR sont réservés uniquement aux comptes payants (Pro).'
       );
     }
+    const total = qrBatches.reduce((sum, b) => sum + Math.max(0, Math.floor(b.count)), 0);
+    if (total === 0) return notify('Indiquez au moins 1 billet à générer.');
     setBusy(true);
     setProgressText('Signature des billets QR...');
     try {
@@ -426,7 +419,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   const handleDownloadStandaloneScanner = async () => {
     if (!isPro) {
       return onOpenPricing(
-        'Le téléchargement du scanner autonome (.html) à partager aux contrôleurs est réservé à l’offre Pro. Le scanner intégré reste gratuit.'
+        'Le scanner QR (intégré et fichier autonome .html) est réservé uniquement aux comptes payants (Pro).'
       );
     }
     if (!qrManifest) return;
@@ -674,18 +667,34 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 paperFinish={project.paperFinish}
                 metallicFoil={project.metallicFoil}
                 watermark={!isPro}
+                qrLocked={!isPro}
                 cmykPreview={cmykPreview}
                 ecoBwPreview={ecoBw}
-                qrPayload={qrTickets[0]?.qrPayload}
-                qrLabel={qrTickets[0]?.category}
+                qrPayload={isPro ? qrTickets[0]?.qrPayload : undefined}
+                qrLabel={isPro ? qrTickets[0]?.category : undefined}
               />
               {project.type === 'ticket' && (
-                <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-emerald-800">
-                  <QrCode className="h-3.5 w-3.5" />
-                  {qrTickets.length > 0
-                    ? `QR scannable signé actif (${qrTickets[0].serial} · série de ${qrTickets.length})`
-                    : 'QR code scannable intégré sur la souche (prêt à imprimer)'}
-                </div>
+                isPro ? (
+                  <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                    <QrCode className="h-3.5 w-3.5" />
+                    {qrTickets.length > 0
+                      ? `QR scannable signé actif (${qrTickets[0].serial} · série de ${qrTickets.length})`
+                      : 'QR code scannable intégré sur la souche (prêt à imprimer)'}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenPricing(
+                        'Les tickets QR scannables et le scanner QR sont réservés aux comptes payants (Pro).'
+                      )
+                    }
+                    className="mx-auto mt-2.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-amber-800 hover:underline"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    Sans ticket QR en compte gratuit · Débloquer avec Pro
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -1194,8 +1203,8 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               </p>
             </div>
             {!isPro && (
-              <div className="rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/10 px-3 py-1.5 text-[11px] font-semibold text-[#F6DA91]">
-                Gratuit : jusqu’à {FREE_QR_LIMIT} billets test + scanner intégré
+              <div className="rounded-lg border border-[#D9A441]/60 bg-[#D9A441]/15 px-3 py-1.5 text-[11px] font-semibold text-[#F6DA91]">
+                Compte payant uniquement · Sans ticket QR ni scanner en gratuit
               </div>
             )}
           </div>
@@ -1266,8 +1275,12 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
             onClick={() => void handleGenerateQrKit()}
             className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#D9A441] px-5 text-xs font-bold text-[#0F0E12] transition hover:bg-[#E7B75A] disabled:opacity-60"
           >
-            <QrCode className="h-4 w-4" />
-            {qrManifest ? 'Régénérer une nouvelle série QR' : 'Générer les billets QR signés'}
+            {isPro ? <QrCode className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+            {isPro
+              ? qrManifest
+                ? 'Régénérer une nouvelle série QR'
+                : 'Générer les billets QR signés'
+              : 'Débloquer les tickets QR & le scanner · Pro'}
           </button>
 
           {qrManifest && qrTickets.length > 0 && (
@@ -1307,11 +1320,19 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 {onOpenScanner && (
                   <button
                     type="button"
-                    onClick={() => onOpenScanner(qrManifest)}
+                    onClick={() => {
+                      if (!isPro) {
+                        onOpenPricing(
+                          'Le scanner QR hors connexion est réservé uniquement aux comptes payants (Pro).'
+                        );
+                        return;
+                      }
+                      onOpenScanner(qrManifest);
+                    }}
                     className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#D9A441]/60 bg-[#D9A441]/15 px-3 text-xs font-bold text-[#F2CE7A] hover:bg-[#D9A441]/25"
                   >
-                    <ScanLine className="h-4 w-4" />
-                    Ouvrir le scanner intégré
+                    {isPro ? <ScanLine className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                    {isPro ? 'Ouvrir le scanner intégré' : 'Scanner QR intégré · Pro'}
                   </button>
                 )}
               </div>

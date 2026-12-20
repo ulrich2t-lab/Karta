@@ -325,6 +325,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
               language={project.language}
               metallicFoil={project.metallicFoil}
               watermark={!isPro}
+              qrLocked={!isPro}
               cmykPreview={cmykPreview}
               ecoBwPreview={ecoBwPreview}
               selectedElementId={selectedId}

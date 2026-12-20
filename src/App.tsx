@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Home,
   LayoutGrid,
+  Lock,
   Sparkles,
   Tag,
   User,
@@ -457,10 +458,10 @@ export function App() {
     }
     const existingActive = projects.filter((p) => p.status !== 'trashed');
     const isAlreadySaved = existingActive.some((p) => p.id === proj.id);
-    const maxFree = Math.max(1, pricing.standardMaxSavedProjects || 5);
+    const maxFree = Math.max(1, pricing.standardMaxSavedProjects || 2);
     if (!isPro && !isAlreadySaved && proj.status !== 'trashed' && existingActive.length >= maxFree) {
       openPricing(
-        `Limite gratuite atteinte (${maxFree} créations sauvegardées). Passez à Pro pour enregistrer un nombre illimité de créations.`
+        `Limite gratuite atteinte (${maxFree} tests / créations sauvegardées). Passez à Pro pour enregistrer en illimité et débloquer les tickets QR et le scanner.`
       );
       return;
     }
@@ -543,6 +544,49 @@ export function App() {
     }
 
     if (route === 'scanner') {
+      if (!isPro) {
+        return (
+          <div className="flex min-h-screen items-center justify-center bg-[#0F0E12] px-4 py-10 text-[#FAF6EE]">
+            <div className="w-full max-w-md rounded-2xl border border-[#D9A441]/35 bg-[#17151D] p-8 text-center shadow-2xl">
+              <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#D9A441]/40 bg-[#0F0E12] text-[#F2CE7A]">
+                <Lock className="h-7 w-7" />
+              </div>
+              <h1 className="font-serif text-2xl font-bold text-[#FAF6EE]">
+                Scanner QR réservé aux comptes Pro
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-[#FAF6EE]/85">
+                Les comptes gratuits sont limités à 2 tests sans ticket QR ni scanner. Passez à
+                un compte payant pour débloquer les tickets QR scannables et le scanner hors
+                connexion.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  openPricing(
+                    'Le scanner QR hors connexion et les tickets QR sont réservés aux comptes payants (Pro).'
+                  )
+                }
+                className="mt-6 inline-flex min-h-[46px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#D9A441] via-[#E7B75A] to-[#F2CE7A] px-5 text-sm font-bold text-[#0F0E12] transition hover:brightness-105"
+              >
+                Voir les offres Pro
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.location.search.includes('scanner=')) {
+                    window.history.replaceState({}, '', '/');
+                  }
+                  navigateTo('home', { replace: true });
+                }}
+                className="mt-3 inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-transparent px-4 text-xs font-semibold text-[#FAF6EE]/85 hover:bg-white/5"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Retour à l’accueil
+              </button>
+            </div>
+          </div>
+        );
+      }
       return (
         <OfflineScannerView
           initialManifest={scannerManifest}
@@ -923,8 +967,8 @@ export function App() {
 
   return (
     <OnlineGate
-      bypass={route === 'scanner'}
-      onOpenScanner={() => navigateTo('scanner')}
+      bypass={route === 'scanner' && isPro}
+      onOpenScanner={isPro ? () => navigateTo('scanner') : undefined}
     >
       {renderContent()}
     </OnlineGate>

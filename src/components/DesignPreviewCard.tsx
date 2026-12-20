@@ -31,6 +31,7 @@ interface DesignPreviewCardProps {
   qrPayload?: string;
   qrLabel?: string;
   showQr?: boolean;
+  qrLocked?: boolean;
   compact?: boolean;
   className?: string;
 }
@@ -62,12 +63,14 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
   qrPayload,
   qrLabel,
   showQr = true,
+  qrLocked = false,
   compact = false,
   className = '',
 }) => {
   const aspectRatio = `${widthCm} / ${heightCm}`;
   const isTicket = type === 'ticket' || widthCm / heightCm > 2;
-  const showTicketQr = isTicket && showQr && side === 'recto';
+  const showTicketQr = isTicket && showQr && side === 'recto' && !qrLocked;
+  const showLockedQr = isTicket && showQr && side === 'recto' && qrLocked;
   const activeFoil: MetallicFoilId =
     metallicFoil || palette.metallicFoil || (goldFoil ? 'gold' : 'none');
   const foilCss = buildMetallicGradientCss(activeFoil);
@@ -275,6 +278,24 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
               </div>
             </div>
           )}
+          {showLockedQr && (
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex w-[28%] flex-col items-center justify-start pt-[9%]">
+              <div
+                className="flex aspect-square flex-col items-center justify-center rounded-[4px] border border-dashed border-[#D9A441]/80 bg-[#0F0E12]/90 px-1 text-center text-[#F2CE7A] shadow-sm"
+                style={{ width: `${qrWidthPctOfStub}%` }}
+                aria-label="QR code réservé aux comptes Pro"
+              >
+                <span className={compact ? 'text-[6px] font-bold tracking-wider' : 'text-[9px] font-bold tracking-wider'}>
+                  QR PRO
+                </span>
+                {!compact && (
+                  <span className="mt-0.5 text-[7px] text-[#FAF6EE]/80">
+                    Compte payant
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -358,7 +379,7 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
           const useFoilOnTitle = Boolean(foilCss && el.role === 'title');
 
           const isSerialOnTicket =
-            showTicketQr && (el.role === 'serial' || /N°\s*KS-/i.test(el.text || ''));
+            (showTicketQr || showLockedQr) && (el.role === 'serial' || /N°\s*KS-/i.test(el.text || ''));
           const effectiveLeft = isSerialOnTicket ? 72.5 : el.xPct;
           const effectiveTop = isSerialOnTicket ? (qrLabel ? 78 : 74) : el.yPct;
           const effectiveWidth = isSerialOnTicket ? 27 : el.widthPct;

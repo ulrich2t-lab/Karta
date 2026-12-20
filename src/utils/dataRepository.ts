@@ -705,7 +705,7 @@ export const dataRepository = {
       if (snap.exists()) {
         const d = snap.data();
         return {
-          standardMaxSavedProjects: Number(d.standardMaxSavedProjects) || 5,
+          standardMaxSavedProjects: Number(d.standardMaxSavedProjects) || 2,
           proEventEur: Number(d.proEventEur) ?? DEFAULT_PRICING_CONFIG.proEventEur,
           proMonthlyEur: Number(d.proMonthlyEur) ?? DEFAULT_PRICING_CONFIG.proMonthlyEur,
           proAnnualEur: Number(d.proAnnualEur) ?? DEFAULT_PRICING_CONFIG.proAnnualEur,

@@ -74,10 +74,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-4">
         <div>
           <h1 className="font-serif text-3xl font-bold text-[#0F0E12]">
-            Bibliothèque Standard (Gratuite)
+            Bibliothèque de modèles
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            {filtered.length} modèle(s) prêt(s) à personnaliser librement et imprimer chez vous.
+            {filtered.length} modèle(s) · Gratuit : 2 tests sans ticket QR ni scanner. Tickets QR & scanner hors connexion inclus en Pro.
           </p>
         </div>
         <button
@@ -95,7 +95,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           [
             ['all', 'Tout', counts.all],
             ['invitation', 'Invitations', counts.invitation],
-            ['ticket', 'Tickets QR', counts.ticket],
+            ['ticket', 'Tickets QR (Pro)', counts.ticket],
             ['remerciement', 'Remerciements', counts.remerciement],
           ] as const
         ).map(([id, label, count]) => {

@@ -6,7 +6,7 @@ import type {
 } from '../types/karta.ts';
 
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
-  standardMaxSavedProjects: 5,
+  standardMaxSavedProjects: 2,
   proEventEur: 4.9,
   proMonthlyEur: 9.9,
   proAnnualEur: 79,
@@ -96,20 +96,21 @@ export const OFFER_COMPARISON: Record<
 > = {
   fr: {
     standardFeatures: [
-      'Bibliothèque de 16 modèles (invitations, tickets QR scannables, remerciements)',
+      'Bibliothèque de 16 modèles (invitations & remerciements)',
       'Éditeur libre : textes, polices, tailles, couleurs, photos & logo',
       '24+ palettes prêtes et sélecteur de couleur libre (HEX / HSL / pipette)',
-      'Export PNG & JPG avec petit filigrane « Karta Services » + partage WhatsApp',
-      'Jusqu’à 5 billets QR de test gratuits + scanner QR hors connexion intégré',
+      '2 créations / tests gratuits avec petit filigrane « Karta Services »',
     ],
     standardLimits: [
-      'Maximum 5 créations enregistrées sur le compte',
-      'Pas de lots QR complets (> 5 billets), planche PDF QR, kit ZIP ni scanner .html téléchargeable',
-      'Pas de PDF impression maison (A4 / US Letter), vitrine promo ni série 200+ invités',
+      '2 tests / créations sauvegardées maximum sur le compte gratuit',
+      'Sans ticket QR scannable ni génération de billets QR',
+      'Sans scanner QR (ni intégré, ni fichier .html hors connexion)',
+      'Pas de PDF 300 DPI, PDF maison (A4 / US Letter), vitrine promo ni série 200+ invités',
     ],
     proFeatures: [
+      'Tickets QR scannables inclus : lots illimités (20, 100, 500+), planche PDF A4 & kit ZIP',
+      'Scanner QR hors connexion inclus (intégré dans l’app + fichier .html autonome)',
       'Exports HD sans filigrane (PNG, JPG, WhatsApp) & PDF Imprimeur 300 DPI (fond perdu 3 mm)',
-      'Billetterie QR complète : lots illimités (20, 100, 500+), planche PDF A4, kit ZIP & scanner .html autonome',
       'PDF d’impression maison multi-cartes (A4 / US Letter) & Pack événement ZIP complet',
       'Karta Studio noir & or : 4 à 6 propositions finies automatiques (24+ compositions)',
       'Toutes les 65+ palettes, dorures métalliques (or, argent, or rose, bronze, cuivre, champagne) & dégradés',
@@ -120,20 +121,21 @@ export const OFFER_COMPARISON: Record<
   },
   en: {
     standardFeatures: [
-      '16 templates (invitations, scannable QR tickets, thank-you cards)',
+      '16 templates (invitations & thank-you cards)',
       'Free editor: text, fonts, sizes, colors, photos & logo',
       '24+ ready palettes and free color picker (HEX / HSL / eyedropper)',
-      'PNG & JPG export with subtle "Karta Services" watermark + WhatsApp share',
-      'Up to 5 free test QR tickets + built-in offline QR scanner',
+      '2 free test creations with subtle "Karta Services" watermark',
     ],
     standardLimits: [
-      'Up to 5 saved creations on the account',
-      'No full QR batches (> 5 tickets), QR PDF sheet, ZIP kit, or downloadable .html scanner',
-      'No home-print PDF (A4 / US Letter), promo page, or 200+ guest batch generation',
+      'Maximum 2 test / saved creations on the free account',
+      'No scannable QR tickets or QR batch generation',
+      'No QR scanner (neither built-in nor downloadable .html file)',
+      'No 300 DPI PDF, home-print PDF (A4 / US Letter), promo page, or 200+ guest batch',
     ],
     proFeatures: [
+      'Scannable QR tickets included: unlimited batches, A4 PDF sheet & ZIP kit',
+      'Offline QR scanner included (built-in + standalone .html file)',
       'Watermark-free HD exports (PNG, JPG, WhatsApp) & 300 DPI Pro Print PDF (3 mm bleed)',
-      'Full QR ticketing: unlimited batches, A4 QR PDF sheet, ZIP kit & standalone .html scanner',
       'Home Printer PDF (A4 / US Letter) & full Event Pack ZIP',
       'Deep black & gold Karta Studio: 4–6 finished propositions (24+ smart layouts)',
       'Full 65+ color palettes, metallic foils (gold, silver, rose gold, bronze, copper, champagne) & gradients',
@@ -144,20 +146,21 @@ export const OFFER_COMPARISON: Record<
   },
   ar: {
     standardFeatures: [
-      '16 قالباً (دعوات، تذاكر QR قابلة للمسح، بطاقات شكر)',
+      '16 قالباً (دعوات وبطاقات شكر)',
       'محرر حر: النصوص، الخطوط، الألوان، الصور والشعار',
       'أكثر من 24 لوحة ألوان جاهزة ومنتقي ألوان حر',
-      'تصدير PNG و JPG بعلامة مائية خفيفة ومشاركة واتساب',
-      'حتى 5 تذاكر QR تجريبية مجانية + ماسح QR مدمج بدون إنترنت',
+      'إنشاءان (2) تجريبيان مجاناً بعلامة مائية خفيفة',
     ],
     standardLimits: [
-      'حد أقصى 5 إبداعات محفوظة في الحساب',
-      'بدون دفعات QR كبيرة (أكثر من 5 تذاكر) أو PDF أو ZIP أو ملف الماسح .html',
-      'بدون طباعة منزلية A4 / US Letter أو صفحة ترويج التذاكر أو توليد 200+ ضيف',
+      'حد أقصى 2 تجارب / إبداعات محفوظة في الحساب المجاني',
+      'بدون تذاكر QR قابلة للمسح أو توليد دفعات QR',
+      'بدون ماسح QR (لا المدمج ولا ملف .html بدون إنترنت)',
+      'بدون PDF 300 DPI أو طباعة منزلية A4 / US Letter أو صفحة ترويج أو توليد 200+ ضيف',
     ],
     proFeatures: [
+      'تذاكر QR قابلة للمسح مشمولة: دفعات غير محدودة، لوحة PDF وحزمة ZIP',
+      'ماسح QR بدون إنترنت مشمول (مدمج + ملف .html مستقل)',
       'تصدير HD بدون علامة مائية وPDF احترافي 300 DPI',
-      'نظام تذاكر QR كامل: دفعات غير محدودة، لوحة PDF، حزمة ZIP وماسح .html مستقل',
       'PDF للطباعة المنزلية (A4 / US Letter) وحزمة مناسبة كاملة ZIP',
       'استوديو كارتا بالأسود والذهبي: 4 إلى 6 تصاميم جاهزة تلقائياً',
       'جميع اللوحات (65+)، التأثيرات المعدنية والتدرجات',

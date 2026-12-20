@@ -305,6 +305,7 @@ export async function renderProjectToCanvas(
     qrPayloadOverride?: string;
     qrLabelOverride?: string;
     hideQr?: boolean;
+    qrLocked?: boolean;
   }
 ): Promise<HTMLCanvasElement> {
   await waitForFontsReady();
@@ -477,8 +478,40 @@ export async function renderProjectToCanvas(
       }
     }
 
-    const showTicketQr = isTicket && !options?.hideQr;
+    const showTicketQr = isTicket && !options?.hideQr && !options?.qrLocked;
+    const showLockedQr = isTicket && !options?.hideQr && Boolean(options?.qrLocked);
     let qrBottomY = bleedPx + trimH * 0.72;
+
+    if (showLockedQr) {
+      const splitX = bleedPx + trimW * 0.72;
+      const stubW = trimW * 0.28;
+      const qrBoxSize = Math.round(Math.min(stubW * 0.78, trimH * 0.54));
+      const qrBoxX = Math.round(splitX + (stubW - qrBoxSize) / 2);
+      const qrBoxY = Math.round(bleedPx + trimH * 0.1);
+
+      ctx.save();
+      ctx.fillStyle = '#0F0E12';
+      ctx.strokeStyle = '#D9A441';
+      ctx.lineWidth = Math.max(1.5, dpi / 110);
+      ctx.setLineDash([Math.max(4, dpi / 40), Math.max(3, dpi / 55)]);
+      ctx.beginPath();
+      ctx.roundRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, Math.max(4, Math.round(qrBoxSize * 0.05)));
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#F2CE7A';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${Math.max(10, Math.round(qrBoxSize * 0.18))}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText('QR PRO', qrBoxX + qrBoxSize / 2, qrBoxY + qrBoxSize * 0.44);
+      ctx.fillStyle = 'rgba(250, 246, 238, 0.85)';
+      ctx.font = `600 ${Math.max(8, Math.round(qrBoxSize * 0.105))}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText('Compte payant', qrBoxX + qrBoxSize / 2, qrBoxY + qrBoxSize * 0.62);
+      ctx.restore();
+
+      qrBottomY = qrBoxY + qrBoxSize + Math.max(6, trimH * 0.055);
+    }
 
     if (showTicketQr) {
       const splitX = bleedPx + trimW * 0.72;
@@ -545,7 +578,7 @@ export async function renderProjectToCanvas(
       if (!content.trim()) continue;
 
       const fontSizePx = Math.max(10, (el.fontSizePt / 72) * dpi);
-      const isSerialOnTicket = showTicketQr && isSerialEl;
+      const isSerialOnTicket = (showTicketQr || showLockedQr) && isSerialEl;
       const boxW = isSerialOnTicket
         ? trimW * 0.26
         : Math.max(40, (el.widthPct / 100) * trimW);
@@ -640,6 +673,7 @@ export async function exportProjectBlob(
     serialOverride?: string;
     qrPayloadOverride?: string;
     qrLabelOverride?: string;
+    qrLocked?: boolean;
   }
 ): Promise<{ blob: Blob; filename: string }> {
   const isWhatsapp = options.format === 'whatsapp_jpg';
@@ -654,6 +688,7 @@ export async function exportProjectBlob(
     serialOverride: options.serialOverride,
     qrPayloadOverride: options.qrPayloadOverride,
     qrLabelOverride: options.qrLabelOverride,
+    qrLocked: options.qrLocked,
   });
 
   const mime = options.format === 'png' ? 'image/png' : 'image/jpeg';
