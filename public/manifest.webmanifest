@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Karta Services — Invitations & Tickets · Karta Studio",
+  "short_name": "Karta Services",
+  "description": "Karta Services : créez vos invitations et tickets avec QR scannables (connexion internet requise).",
+  "theme_color": "#0D0C10",
+  "background_color": "#0F0E12",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
