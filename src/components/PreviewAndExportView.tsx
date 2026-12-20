@@ -692,7 +692,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                     className="mx-auto mt-2.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-amber-800 hover:underline"
                   >
                     <Lock className="h-3.5 w-3.5" />
-                    Sans ticket QR en compte gratuit · Débloquer avec Pro
+                    Billet numéroté sans QR en gratuit · Débloquer les tickets QR avec Pro
                   </button>
                 )
               )}

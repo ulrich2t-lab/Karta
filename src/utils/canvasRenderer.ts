@@ -485,32 +485,38 @@ export async function renderProjectToCanvas(
     if (showLockedQr) {
       const splitX = bleedPx + trimW * 0.72;
       const stubW = trimW * 0.28;
-      const qrBoxSize = Math.round(Math.min(stubW * 0.78, trimH * 0.54));
-      const qrBoxX = Math.round(splitX + (stubW - qrBoxSize) / 2);
-      const qrBoxY = Math.round(bleedPx + trimH * 0.1);
+      const stubCenterX = splitX + stubW / 2;
+      const stubCenterY = bleedPx + trimH * 0.5;
+      const serialEl = project.elements.find(
+        (el) => el.kind === 'text' && (el.role === 'serial' || /N°\s*KS-/i.test(el.text || ''))
+      );
+      const displaySerial = (options?.serialOverride || serialEl?.text || 'N° KS-0001')
+        .trim()
+        .toUpperCase();
 
       ctx.save();
-      ctx.fillStyle = '#0F0E12';
-      ctx.strokeStyle = '#D9A441';
-      ctx.lineWidth = Math.max(1.5, dpi / 110);
-      ctx.setLineDash([Math.max(4, dpi / 40), Math.max(3, dpi / 55)]);
-      ctx.beginPath();
-      ctx.roundRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, Math.max(4, Math.round(qrBoxSize * 0.05)));
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = '#F2CE7A';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 ${Math.max(10, Math.round(qrBoxSize * 0.18))}px "Plus Jakarta Sans", sans-serif`;
-      ctx.fillText('QR PRO', qrBoxX + qrBoxSize / 2, qrBoxY + qrBoxSize * 0.44);
-      ctx.fillStyle = 'rgba(250, 246, 238, 0.85)';
-      ctx.font = `600 ${Math.max(8, Math.round(qrBoxSize * 0.105))}px "Plus Jakarta Sans", sans-serif`;
-      ctx.fillText('Compte payant', qrBoxX + qrBoxSize / 2, qrBoxY + qrBoxSize * 0.62);
-      ctx.restore();
 
-      qrBottomY = qrBoxY + qrBoxSize + Math.max(6, trimH * 0.055);
+      const labelSize = Math.max(9, Math.round((8 / 72) * dpi));
+      ctx.fillStyle = project.palette.accent;
+      ctx.font = `700 ${labelSize}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText('BILLET', stubCenterX, stubCenterY - trimH * 0.14);
+
+      ctx.strokeStyle = project.palette.borderColor || project.palette.accent;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = Math.max(1, dpi / 200);
+      ctx.beginPath();
+      ctx.moveTo(stubCenterX - stubW * 0.26, stubCenterY - trimH * 0.04);
+      ctx.lineTo(stubCenterX + stubW * 0.26, stubCenterY - trimH * 0.04);
+      ctx.stroke();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = project.palette.textPrimary;
+      const numSize = Math.max(12, Math.round(Math.min(stubW * 0.145, trimH * 0.14)));
+      ctx.font = `700 ${numSize}px "JetBrains Mono", monospace`;
+      ctx.fillText(displaySerial, stubCenterX, stubCenterY + trimH * 0.09);
+      ctx.restore();
     }
 
     if (showTicketQr) {
@@ -577,8 +583,9 @@ export async function renderProjectToCanvas(
       if (el.uppercase) content = content.toUpperCase();
       if (!content.trim()) continue;
 
+      if (showLockedQr && isSerialEl) continue;
       const fontSizePx = Math.max(10, (el.fontSizePt / 72) * dpi);
-      const isSerialOnTicket = (showTicketQr || showLockedQr) && isSerialEl;
+      const isSerialOnTicket = showTicketQr && isSerialEl;
       const boxW = isSerialOnTicket
         ? trimW * 0.26
         : Math.max(40, (el.widthPct / 100) * trimW);

@@ -27,8 +27,14 @@ import { INITIAL_TEMPLATES } from './data/templates.ts';
 import { DEFAULT_PRICING_CONFIG, CURRENCY_SPECS } from './data/offers.ts';
 import { FORMAT_SPECS } from './data/formats.ts';
 import { UI_LANGUAGES, t } from './data/i18n.ts';
-import { auth, testFirestoreConnection } from './utils/firebase.ts';
-import { dataRepository, isVerifiedAdmin } from './utils/dataRepository.ts';
+import { auth, authPersistenceReady, testFirestoreConnection } from './utils/firebase.ts';
+import {
+  clearCachedProfile,
+  dataRepository,
+  isVerifiedAdmin,
+  readCachedProfile,
+  writeCachedProfile,
+} from './utils/dataRepository.ts';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
 import { HomeView } from './components/HomeView.tsx';
@@ -92,11 +98,11 @@ export function App() {
       return 'home';
     }
   });
-  const [lang, setLang] = useState<UiLanguage>('fr');
-  const [currency, setCurrency] = useState<CurrencyCode>('EUR');
-  const [unit, setUnit] = useState<MeasureUnit>('cm');
+  const [lang, setLang] = useState<UiLanguage>(() => readCachedProfile()?.language ?? 'fr');
+  const [currency, setCurrency] = useState<CurrencyCode>(() => readCachedProfile()?.currency ?? 'EUR');
+  const [unit, setUnit] = useState<MeasureUnit>(() => readCachedProfile()?.unit ?? 'cm');
 
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(() => readCachedProfile());
   const [authReady, setAuthReady] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authReason, setAuthReason] = useState<string | undefined>();
@@ -301,61 +307,90 @@ export function App() {
     void testFirestoreConnection();
     void dataRepository.getPricingConfig().then(setPricing);
 
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser) {
-        try {
-          const profile = await dataRepository.ensureUserProfile({
-            uid: fbUser.uid,
-            email: fbUser.email || 'member@karta.app',
-            firstName: (fbUser.displayName || fbUser.email?.split('@')[0] || 'Membre').slice(0, 80),
-            emailVerified: fbUser.emailVerified,
-            language: lang,
-            currency,
-            unit,
-            acceptedTerms: true,
-          });
-          setUser(profile);
-          setLang(profile.language);
-          setCurrency(profile.currency);
-          setUnit(profile.unit);
+    let active = true;
+    let unsub: (() => void) | null = null;
 
-          const [projs, gLists, rcps] = await Promise.all([
-            dataRepository.listProjects(profile.uid),
-            dataRepository.listGuestLists(profile.uid),
-            dataRepository.listReceipts(profile.uid),
-          ]);
-          setProjects(projs);
-          setGuestLists(gLists);
-          setReceipts(rcps);
-        } catch {
-          // Keep user signed in using Firebase Auth identity if Firestore is temporarily unreachable
-          const now = new Date().toISOString();
-          setUser({
-            uid: fbUser.uid,
-            firstName: (fbUser.displayName || fbUser.email?.split('@')[0] || 'Membre').slice(0, 80),
-            email: fbUser.email || 'member@karta.app',
-            emailVerified: fbUser.emailVerified,
-            language: lang,
-            currency,
-            unit,
-            plan: 'standard',
-            acceptedTerms: true,
-            favoritePaletteIds: [],
-            recentPaletteIds: [],
-            createdAt: now,
-            updatedAt: now,
-          });
+    void (async () => {
+      await authPersistenceReady;
+      if (!active) return;
+
+      unsub = onAuthStateChanged(auth, async (fbUser) => {
+        if (!active) return;
+        if (fbUser) {
+          try {
+            const profile = await dataRepository.ensureUserProfile({
+              uid: fbUser.uid,
+              email: fbUser.email || 'member@karta.app',
+              firstName: (fbUser.displayName || fbUser.email?.split('@')[0] || 'Membre').slice(0, 80),
+              emailVerified: fbUser.emailVerified,
+              language: lang,
+              currency,
+              unit,
+              acceptedTerms: true,
+            });
+            if (!active) return;
+            setUser(profile);
+            setLang(profile.language);
+            setCurrency(profile.currency);
+            setUnit(profile.unit);
+
+            const [projs, gLists, rcps] = await Promise.all([
+              dataRepository.listProjects(profile.uid),
+              dataRepository.listGuestLists(profile.uid),
+              dataRepository.listReceipts(profile.uid),
+            ]);
+            if (!active) return;
+            setProjects(projs);
+            setGuestLists(gLists);
+            setReceipts(rcps);
+          } catch {
+            // Keep user signed in using cached profile or Firebase Auth identity if Firestore is temporarily unreachable
+            const cached = readCachedProfile();
+            const now = new Date().toISOString();
+            const fallbackProfile: UserProfile =
+              cached && cached.uid === fbUser.uid
+                ? {
+                    ...cached,
+                    email: fbUser.email || cached.email,
+                    emailVerified: fbUser.emailVerified,
+                  }
+                : {
+                    uid: fbUser.uid,
+                    firstName: (fbUser.displayName || fbUser.email?.split('@')[0] || 'Membre').slice(0, 80),
+                    email: fbUser.email || 'member@karta.app',
+                    emailVerified: fbUser.emailVerified,
+                    language: lang,
+                    currency,
+                    unit,
+                    plan: 'standard',
+                    acceptedTerms: true,
+                    favoritePaletteIds: [],
+                    recentPaletteIds: [],
+                    createdAt: now,
+                    updatedAt: now,
+                  };
+            if (!active) return;
+            setUser(fallbackProfile);
+            void writeCachedProfile(fallbackProfile);
+          }
+        } else {
+          await clearCachedProfile();
+          if (!active) return;
+          setUser(null);
+          const localProjs = await dataRepository.listProjects(null);
+          if (!active) return;
+          setProjects(localProjs);
+          setGuestLists([]);
+          setReceipts([]);
         }
-      } else {
-        setUser(null);
-        const localProjs = await dataRepository.listProjects(null);
-        setProjects(localProjs);
-        setGuestLists([]);
-        setReceipts([]);
-      }
-      setAuthReady(true);
-    });
-    return () => unsub();
+        if (active) setAuthReady(true);
+      });
+    })();
+
+    return () => {
+      active = false;
+      unsub?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

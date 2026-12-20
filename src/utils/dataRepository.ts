@@ -249,6 +249,38 @@ function projectToFirestorePayload(
   return base;
 }
 
+const SESSION_PROFILE_KEY = 'karta_session_profile_v1';
+
+export function readCachedProfile(): UserProfile | null {
+  try {
+    const raw = window.localStorage.getItem(SESSION_PROFILE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserProfile;
+    if (!parsed || typeof parsed.uid !== 'string' || !parsed.uid) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeCachedProfile(profile: UserProfile): Promise<void> {
+  try {
+    window.localStorage.setItem(SESSION_PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // ignore storage quota / privacy mode restrictions
+  }
+  await idbPut(STORE_KV, profile, 'profile');
+}
+
+export async function clearCachedProfile(): Promise<void> {
+  try {
+    window.localStorage.removeItem(SESSION_PROFILE_KEY);
+  } catch {
+    // ignore
+  }
+  await idbDelete(STORE_KV, 'profile');
+}
+
 export function isVerifiedAdmin(user: UserProfile | null): boolean {
   if (!user) return false;
   const fbUser = auth.currentUser;
@@ -326,7 +358,7 @@ export const dataRepository = {
   },
 
   async signOutUser(): Promise<void> {
-    await idbDelete(STORE_KV, 'profile');
+    await clearCachedProfile();
     await signOut(auth);
   },
 
@@ -363,7 +395,7 @@ export const dataRepository = {
           createdAt: toIsoString(d.createdAt),
           updatedAt: toIsoString(d.updatedAt),
         };
-        await idbPut(STORE_KV, profile, 'profile');
+        await writeCachedProfile(profile);
         return profile;
       }
 
@@ -397,9 +429,16 @@ export const dataRepository = {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      await idbPut(STORE_KV, newProfile, 'profile');
+      await writeCachedProfile(newProfile);
       return newProfile;
     } catch (error) {
+      const localCached = readCachedProfile();
+      if (localCached && localCached.uid === seed.uid) {
+        return {
+          ...localCached,
+          emailVerified: auth.currentUser?.emailVerified ?? localCached.emailVerified,
+        };
+      }
       const cached = await idbGet<UserProfile>(STORE_KV, 'profile');
       if (cached && cached.uid === seed.uid) {
         return {
@@ -426,6 +465,10 @@ export const dataRepository = {
         ...patch,
         updatedAt: serverTimestamp(),
       });
+      const cached = readCachedProfile();
+      if (cached && cached.uid === uid) {
+        await writeCachedProfile({ ...cached, ...patch, updatedAt: new Date().toISOString() });
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
     }
@@ -694,7 +737,7 @@ export const dataRepository = {
       lastReceiptId: receiptId,
       updatedAt: now.toISOString(),
     };
-    await idbPut(STORE_KV, updatedUser, 'profile');
+    await writeCachedProfile(updatedUser);
     return { receipt, updatedUser };
   },
 

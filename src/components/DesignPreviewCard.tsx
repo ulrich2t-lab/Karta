@@ -278,24 +278,41 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
               </div>
             </div>
           )}
-          {showLockedQr && (
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex w-[28%] flex-col items-center justify-start pt-[9%]">
+          {showLockedQr && (() => {
+            const serialEl = elements.find(
+              (el) => el.kind === 'text' && (el.role === 'serial' || /N°\s*KS-/i.test(el.text || ''))
+            );
+            const displaySerial = (serialEl?.text || 'N° KS-0001').trim();
+            return (
               <div
-                className="flex aspect-square flex-col items-center justify-center rounded-[4px] border border-dashed border-[#D9A441]/80 bg-[#0F0E12]/90 px-1 text-center text-[#F2CE7A] shadow-sm"
-                style={{ width: `${qrWidthPctOfStub}%` }}
-                aria-label="QR code réservé aux comptes Pro"
+                className="pointer-events-none absolute inset-y-0 right-0 flex w-[28%] flex-col items-center justify-center px-2 text-center"
+                aria-label="Numéro du billet"
               >
-                <span className={compact ? 'text-[6px] font-bold tracking-wider' : 'text-[9px] font-bold tracking-wider'}>
-                  QR PRO
+                <span
+                  className={
+                    compact
+                      ? 'text-[6px] font-bold tracking-[0.2em] uppercase opacity-75'
+                      : 'text-[9px] font-bold tracking-[0.22em] uppercase opacity-80'
+                  }
+                  style={{ color: palette.accent }}
+                >
+                  Billet
                 </span>
-                {!compact && (
-                  <span className="mt-0.5 text-[7px] text-[#FAF6EE]/80">
-                    Compte payant
-                  </span>
-                )}
+                <div
+                  className="my-1.5 h-[1px] w-1/2 opacity-50"
+                  style={{ backgroundColor: borderColor }}
+                />
+                <span
+                  className={`font-mono font-bold tracking-wider break-all ${
+                    compact ? 'text-[8px]' : 'text-[clamp(11px,2.2vw,16px)]'
+                  }`}
+                  style={{ color: palette.textPrimary }}
+                >
+                  {displaySerial}
+                </span>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </>
       )}
 
@@ -378,8 +395,11 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
           const computedPx = Math.max(compact ? 6.5 : 8, Math.round(el.fontSizePt * fontScale * 1.45));
           const useFoilOnTitle = Boolean(foilCss && el.role === 'title');
 
-          const isSerialOnTicket =
-            (showTicketQr || showLockedQr) && (el.role === 'serial' || /N°\s*KS-/i.test(el.text || ''));
+          const isSerialEl = el.role === 'serial' || /N°\s*KS-/i.test(el.text || '');
+          if (showLockedQr && isSerialEl) {
+            return null;
+          }
+          const isSerialOnTicket = showTicketQr && isSerialEl;
           const effectiveLeft = isSerialOnTicket ? 72.5 : el.xPct;
           const effectiveTop = isSerialOnTicket ? (qrLabel ? 78 : 74) : el.yPct;
           const effectiveWidth = isSerialOnTicket ? 27 : el.widthPct;
