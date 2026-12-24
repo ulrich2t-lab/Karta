@@ -353,6 +353,352 @@ export function createApiApp(): express.Express {
     }
   });
 
+  // Automatic creation & custom color-preference assistant via Gemini Interactions API
+  app.post('/api/gemini/design-assistant', async (req: Request, res: Response) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'L’assistant de création automatique n’est pas encore configuré sur le serveur.',
+      });
+      return;
+    }
+
+    const { occasion, preferredColorsText, names, title, venue, date, language } = req.body ?? {};
+    const targetLang =
+      language === 'en'
+        ? 'anglais'
+        : language === 'ar'
+          ? 'arabe standard soutenu'
+          : language === 'bilingue'
+            ? 'bilingue français et anglais'
+            : 'français';
+
+    const prompt = [
+      `Crée une direction artistique complète d'invitation et de pack événement en ${targetLang} correspondant STRICTEMENT aux couleurs souhaitées par le client (évite le noir & or si le client demande d'autres couleurs).`,
+      `Occasion : ${String(occasion || 'célébration')}`,
+      `Couleurs et ambiance souhaitées par le client : ${String(preferredColorsText || 'élégant, lumineux et chaleureux sans noir dominant')}`,
+      `Noms / Hôtes : ${String(names || 'Nos hôtes')}`,
+      `Titre : ${String(title || 'Célébration')}`,
+      `Date : ${String(date || '')}`,
+      `Lieu : ${String(venue || '')}`,
+      'Contraintes :',
+      '- Propose exactement 4 palettes DISTINCTES, harmonieuses et très lisibles (bon contraste texte/fond >= 4.5:1), avec de vrais codes hex #RRGGBB.',
+      '- Varie fond clair, fond profond et fond intermédiaire selon les préférences du client.',
+      '- metallicFoil doit être parmi: none, gold, silver, rose_gold, bronze, copper, champagne.',
+      '- ambianceId doit être parmi: elegance_doree, tradition, fete_coloree, moderne_epure, jardin_fleuri.',
+      '- titleFont parmi: Playfair Display, Bricolage Grotesque, Plus Jakarta Sans, Amiri.',
+      '- Fournis aussi un message d’invitation élégant (max 28 mots), un dress code conseillé (max 10 mots) et un court conseil d’élégance et de tenue (max 22 mots).',
+    ].join('\n');
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        system_instruction:
+          'Tu es directeur artistique d’un atelier de papeterie fine et de design événementiel. Réponds uniquement en JSON valide respectant strictement le schéma.',
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              palettes: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' },
+                    background: { type: 'string' },
+                    accent: { type: 'string' },
+                    textPrimary: { type: 'string' },
+                    textSecondary: { type: 'string' },
+                    metallicFoil: { type: 'string' },
+                  },
+                  required: ['name', 'background', 'accent', 'textPrimary', 'textSecondary', 'metallicFoil'],
+                },
+              },
+              ambianceId: { type: 'string' },
+              titleFont: { type: 'string' },
+              suggestedMessage: { type: 'string' },
+              dressCodeLine: { type: 'string' },
+              eleganceAdvice: { type: 'string' },
+            },
+            required: ['palettes', 'ambianceId', 'titleFont', 'suggestedMessage', 'dressCodeLine', 'eleganceAdvice'],
+          },
+        },
+      });
+
+      const rawText = interaction.output_text ?? '';
+      const parsed = JSON.parse(rawText) as {
+        palettes?: Array<{
+          name?: string;
+          background?: string;
+          accent?: string;
+          textPrimary?: string;
+          textSecondary?: string;
+          metallicFoil?: string;
+        }>;
+        ambianceId?: string;
+        titleFont?: string;
+        suggestedMessage?: string;
+        dressCodeLine?: string;
+        eleganceAdvice?: string;
+      };
+
+      if (!Array.isArray(parsed.palettes) || parsed.palettes.length === 0) {
+        res.status(502).json({ error: 'Réponse artistique incomplète. Veuillez réessayer.' });
+        return;
+      }
+
+      const hexRe = /^#[0-9a-fA-F]{6}$/;
+      const cleanPalettes = parsed.palettes
+        .filter(
+          (p) =>
+            p.background &&
+            p.accent &&
+            p.textPrimary &&
+            p.textSecondary &&
+            hexRe.test(p.background.trim()) &&
+            hexRe.test(p.accent.trim()) &&
+            hexRe.test(p.textPrimary.trim()) &&
+            hexRe.test(p.textSecondary.trim())
+        )
+        .slice(0, 4)
+        .map((p, idx) => ({
+          id: `ai_custom_${Date.now().toString(36)}_${idx}`,
+          name: (p.name || `Harmonie sur mesure ${idx + 1}`).trim().slice(0, 48),
+          background: p.background!.trim().toUpperCase(),
+          accent: p.accent!.trim().toUpperCase(),
+          textPrimary: p.textPrimary!.trim().toUpperCase(),
+          textSecondary: p.textSecondary!.trim().toUpperCase(),
+          metallicFoil: ['none', 'gold', 'silver', 'rose_gold', 'bronze', 'copper', 'champagne'].includes(
+            String(p.metallicFoil)
+          )
+            ? p.metallicFoil!
+            : 'none',
+        }));
+
+      if (cleanPalettes.length === 0) {
+        res.status(502).json({ error: 'Aucune palette valide retournée. Veuillez reformuler.' });
+        return;
+      }
+
+      res.json({
+        palettes: cleanPalettes,
+        ambianceId: ['elegance_doree', 'tradition', 'fete_coloree', 'moderne_epure', 'jardin_fleuri'].includes(
+          String(parsed.ambianceId)
+        )
+          ? parsed.ambianceId
+          : 'moderne_epure',
+        titleFont: ['Playfair Display', 'Bricolage Grotesque', 'Plus Jakarta Sans', 'Amiri'].includes(
+          String(parsed.titleFont)
+        )
+          ? parsed.titleFont
+          : 'Playfair Display',
+        suggestedMessage: String(parsed.suggestedMessage || '').trim().slice(0, 260),
+        dressCodeLine: String(parsed.dressCodeLine || '').trim().slice(0, 120),
+        eleganceAdvice: String(parsed.eleganceAdvice || '').trim().slice(0, 260),
+      });
+    } catch (err) {
+      console.error('Gemini design assistant error:', err);
+      res.status(502).json({
+        error: 'L’assistant de création automatique est momentanément indisponible.',
+      });
+    }
+  });
+
+  // Event-aware photo retouching, elegance & attire styling advisor via Gemini Interactions API
+  app.post('/api/gemini/photo-styling', async (req: Request, res: Response) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'L’assistant photo & élégance n’est pas encore configuré sur le serveur.',
+      });
+      return;
+    }
+
+    const { occasion, language, photoDataUrl, preferredColorsText } = req.body ?? {};
+    const targetLang =
+      language === 'en' ? 'anglais' : language === 'ar' ? 'arabe standard soutenu' : 'français';
+
+    const instructionText = [
+      `Analyse cette occasion (${String(occasion || 'célébration')}) ${
+        photoDataUrl ? 'et cette photo portrait ' : ''
+      }pour recommander une retouche photo d’une grande élégance, un cadrage flatteur et un habillage / harmonie vestimentaire en ${targetLang}.`,
+      preferredColorsText
+        ? `Préférences couleurs du client : ${String(preferredColorsText).slice(0, 180)}.`
+        : '',
+      'Contraintes :',
+      '- retouchPreset parmi: elegance_royal, radiant_skin, evening_glam, heritage_warm, portrait, golden, vivid, soft_pastel, bw_cinema.',
+      '- frame parmi: circle, arch, rounded, polaroid, rect.',
+      '- brightness (85 à 120), contrast (85 à 125), saturation (0 à 135), warmth (0 à 28), vignette (0 à 35), softGlow (0 à 26), objectPositionY (0 à 45, bas pour bien cadrer la tête).',
+      '- matchedPalette: propose une palette de carte (#RRGGBB) assortie aux tenues visibles ou à l’événement (bon contraste texte/fond >= 4.5:1).',
+      '- dressCodeLine: courte mention élégante pour la carte (max 10 mots).',
+      '- attireAdvice: conseil pratique d’habillement et d’élégance pour l’événement (max 28 mots).',
+      '- retouchSummary: pourquoi cette retouche sublime la photo (max 22 mots).',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const inputParts: Array<
+      | { type: 'text'; text: string }
+      | { type: 'image'; data: string; mime_type: string }
+    > = [{ type: 'text', text: instructionText }];
+
+    if (typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/')) {
+      const match = photoDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (match && match[2].length < 4_500_000) {
+        inputParts.push({
+          type: 'image',
+          data: match[2],
+          mime_type: match[1] === 'image/jpg' ? 'image/jpeg' : match[1],
+        });
+      }
+    }
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: inputParts.length === 1 ? instructionText : inputParts,
+        system_instruction:
+          'Tu es directeur photo et styliste éditorial pour invitations de prestige. Réponds uniquement en JSON valide respectant strictement le schéma.',
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              retouchPreset: { type: 'string' },
+              frame: { type: 'string' },
+              brightness: { type: 'number' },
+              contrast: { type: 'number' },
+              saturation: { type: 'number' },
+              warmth: { type: 'number' },
+              vignette: { type: 'number' },
+              softGlow: { type: 'number' },
+              objectPositionY: { type: 'number' },
+              retouchSummary: { type: 'string' },
+              attireAdvice: { type: 'string' },
+              dressCodeLine: { type: 'string' },
+              matchedPalette: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  background: { type: 'string' },
+                  accent: { type: 'string' },
+                  textPrimary: { type: 'string' },
+                  textSecondary: { type: 'string' },
+                },
+                required: ['name', 'background', 'accent', 'textPrimary', 'textSecondary'],
+              },
+            },
+            required: [
+              'retouchPreset',
+              'frame',
+              'brightness',
+              'contrast',
+              'saturation',
+              'warmth',
+              'vignette',
+              'softGlow',
+              'objectPositionY',
+              'retouchSummary',
+              'attireAdvice',
+              'dressCodeLine',
+              'matchedPalette',
+            ],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(interaction.output_text ?? '{}') as {
+        retouchPreset?: string;
+        frame?: string;
+        brightness?: number;
+        contrast?: number;
+        saturation?: number;
+        warmth?: number;
+        vignette?: number;
+        softGlow?: number;
+        objectPositionY?: number;
+        retouchSummary?: string;
+        attireAdvice?: string;
+        dressCodeLine?: string;
+        matchedPalette?: {
+          name?: string;
+          background?: string;
+          accent?: string;
+          textPrimary?: string;
+          textSecondary?: string;
+        };
+      };
+
+      const allowedPresets = new Set([
+        'elegance_royal',
+        'radiant_skin',
+        'evening_glam',
+        'heritage_warm',
+        'portrait',
+        'golden',
+        'vivid',
+        'soft_pastel',
+        'bw_cinema',
+        'auto',
+      ]);
+      const allowedFrames = new Set(['circle', 'arch', 'rounded', 'polaroid', 'rect']);
+      const clamp = (v: unknown, min: number, max: number, def: number) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def;
+      const hexRe = /^#[0-9a-fA-F]{6}$/;
+      const mp = parsed.matchedPalette;
+      const cleanPalette =
+        mp &&
+        mp.background &&
+        mp.accent &&
+        mp.textPrimary &&
+        mp.textSecondary &&
+        hexRe.test(mp.background.trim()) &&
+        hexRe.test(mp.accent.trim()) &&
+        hexRe.test(mp.textPrimary.trim()) &&
+        hexRe.test(mp.textSecondary.trim())
+          ? {
+              name: (mp.name || 'Palette tenue assortie').trim().slice(0, 48),
+              background: mp.background.trim().toUpperCase(),
+              accent: mp.accent.trim().toUpperCase(),
+              textPrimary: mp.textPrimary.trim().toUpperCase(),
+              textSecondary: mp.textSecondary.trim().toUpperCase(),
+            }
+          : null;
+
+      res.json({
+        settings: {
+          preset: allowedPresets.has(String(parsed.retouchPreset))
+            ? String(parsed.retouchPreset)
+            : 'elegance_royal',
+          frame: allowedFrames.has(String(parsed.frame)) ? String(parsed.frame) : 'arch',
+          brightness: clamp(parsed.brightness, 85, 120, 106),
+          contrast: clamp(parsed.contrast, 85, 125, 104),
+          saturation: clamp(parsed.saturation, 0, 135, 104),
+          warmth: clamp(parsed.warmth, 0, 28, 10),
+          vignette: clamp(parsed.vignette, 0, 35, 12),
+          softGlow: clamp(parsed.softGlow, 0, 26, 12),
+          objectPositionY: clamp(parsed.objectPositionY, 0, 45, 22),
+          frameBorder: true,
+        },
+        retouchSummary: String(parsed.retouchSummary || '').trim().slice(0, 220),
+        attireAdvice: String(parsed.attireAdvice || '').trim().slice(0, 260),
+        dressCodeLine: String(parsed.dressCodeLine || '').trim().slice(0, 120),
+        matchedPalette: cleanPalette,
+      });
+    } catch (err) {
+      console.error('Gemini photo styling error:', err);
+      res.status(502).json({
+        error: 'L’assistant photo & élégance est momentanément indisponible.',
+      });
+    }
+  });
+
   // Public invitation fallback (primary storage is Firestore)
   app.post('/api/public/invitation', (req: Request, res: Response) => {
     const { project, musicEnabled } = req.body ?? {};

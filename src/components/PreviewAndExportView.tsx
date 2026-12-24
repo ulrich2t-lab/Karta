@@ -162,6 +162,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
       : undefined;
 
   const certificate = useMemo(() => generateQualityCertificate(project), [project]);
+  const packItems = useMemo(() => buildEventPack(project, brief), [project, brief]);
 
   const notify = (msg: string) => {
     setStatusMsg(msg);
@@ -279,12 +280,16 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
     if (!isPro) return onOpenPricing();
     setBusy(true);
     try {
-      const pack = buildEventPack(project, brief);
-      const { blob, filename } = await exportPackAsZip(pack, certificate, (pct, lbl) => {
-        setProgressText(`${pct}% · ${lbl}`);
-      });
+      const { blob, filename } = await exportPackAsZip(
+        packItems,
+        certificate,
+        (pct, lbl) => {
+          setProgressText(`${pct}% · ${lbl}`);
+        },
+        { qrLocked: !isPro }
+      );
       downloadBlob(blob, filename);
-      notify('Pack événement ZIP complet téléchargé.');
+      notify(`Pack événement complet (${packItems.length} pièces) téléchargé !`);
     } finally {
       setBusy(false);
       setProgressText(null);
@@ -805,7 +810,9 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-stone-300 bg-stone-50 text-xs font-bold text-stone-800 hover:bg-stone-100"
             >
               <FolderArchive className="h-4 w-4" />
-              {isPro ? 'Télécharger le Pack Événement (ZIP)' : 'Pack Événement ZIP (Pro)'}
+              {isPro
+                ? `Télécharger le Pack Complet (${packItems.length} pièces · ZIP)`
+                : `Pack Événement ${packItems.length} pièces ZIP (Pro)`}
             </button>
 
             {/* Quick Print Guide */}
@@ -842,6 +849,83 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Complete 6-Piece Coordinated Event Pack Preview */}
+      <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-xl font-bold text-[#0F0E12]">
+              Pack Événement complet ({packItems.length} pièces assorties)
+            </h2>
+            <p className="mt-0.5 text-xs text-stone-600">
+              Invitation, carré 1:1, ticket, statut WhatsApp 9:16, carte de remerciement et programme/menu — cliquez sur une pièce pour la prévisualiser ou la télécharger.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handlePackZip()}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] hover:bg-stone-800"
+          >
+            <FolderArchive className="h-4 w-4" />
+            {isPro ? 'Tout télécharger (ZIP)' : 'Débloquer le ZIP · Pro'}
+          </button>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {packItems.map((piece) => {
+            const pieceLabel = piece.title.split(' · ').slice(1).join(' · ') || piece.title;
+            return (
+              <div
+                key={piece.id}
+                className="flex flex-col rounded-xl border border-stone-200 bg-stone-50 p-3"
+              >
+                <div className="flex min-h-[185px] items-center justify-center rounded-lg bg-stone-200/70 p-2.5">
+                  <div
+                    className={
+                      piece.type === 'ticket'
+                        ? 'w-full'
+                        : piece.formatKey === 'statut_vertical'
+                          ? 'w-[52%]'
+                          : piece.formatKey === 'carre'
+                            ? 'w-[74%]'
+                            : 'w-[68%]'
+                    }
+                  >
+                    <DesignPreviewCard
+                      title={piece.title}
+                      palette={piece.palette}
+                      elements={piece.elements}
+                      widthCm={piece.widthCm}
+                      heightCm={piece.heightCm}
+                      type={piece.type}
+                      language={piece.language}
+                      metallicFoil={piece.metallicFoil}
+                      watermark={!isPro}
+                      qrLocked={!isPro}
+                      compact
+                    />
+                  </div>
+                </div>
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-[#0F0E12]">{pieceLabel}</div>
+                    <div className="text-[11px] text-stone-500">
+                      {formatDimensionLabel(piece.widthCm, piece.heightCm, unit)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onChangeProject(piece)}
+                    className="shrink-0 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#0F0E12] hover:bg-stone-100"
+                  >
+                    Ouvrir
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Animated Envelope Invitation & 9:16 Video */}
       <section className="rounded-2xl bg-[#0F0E12] p-5 text-[#FAF6EE] sm:p-6">

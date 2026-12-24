@@ -1,9 +1,27 @@
-import React, { useState } from 'react';
-import { ArrowRight, Check, Palette, Printer, Sparkles, Ticket, Wand2 } from 'lucide-react';
-import type { MeasureUnit, OccasionType, TemplateItem, UiLanguage } from '../types/karta.ts';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Camera,
+  Check,
+  Palette,
+  Printer,
+  Sparkles,
+  Square,
+  Ticket,
+  Wand2,
+} from 'lucide-react';
+import type {
+  DesignPalette,
+  MeasureUnit,
+  OccasionType,
+  TemplateItem,
+  UiLanguage,
+} from '../types/karta.ts';
 import { t } from '../data/i18n.ts';
 import { OCCASION_META, formatDimensionLabel, FORMAT_SPECS } from '../data/formats.ts';
+import { COLOR_PREFERENCE_SHORTCUTS, EVENT_STYLING_PROFILES } from '../data/eventStyling.ts';
 import { getPaletteById } from '../data/palettes.ts';
+import { buildEventPack } from '../utils/studioComposer.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
 
 interface HomeViewProps {
@@ -17,14 +35,176 @@ interface HomeViewProps {
 }
 
 const DEMO_PALETTE_IDS = [
-  'noir_or_studio',
   'emeraude_or',
   'bordeaux_or',
   'saphir_imperial',
-  'rose_poudre',
   'terracotta_soleil',
+  'rose_poudre',
   'lagon_turquoise',
   'or_imperial',
+  'noir_or_studio',
+];
+
+const SHOWCASE_PALETTES: Array<{
+  id: string;
+  label: string;
+  palette: DesignPalette;
+  occasion: OccasionType;
+  names: string;
+  venue: string;
+  date: string;
+  dressCode: string;
+}> = [
+  {
+    id: 'emeraude_creme',
+    label: 'Émeraude & Crème',
+    occasion: 'mariage',
+    names: 'Amina & Thomas',
+    venue: 'Domaine des Oliviers',
+    date: 'Samedi 24 août · 18h30',
+    dressCode: 'Tenue de cérémonie élégante',
+    palette: {
+      id: 'home_sc_emeraude',
+      name: 'Émeraude & Crème',
+      family: 'verts',
+      moods: ['royal', 'luxe'],
+      background: '#113A2E',
+      accent: '#E2BE68',
+      textPrimary: '#FAF6EE',
+      textSecondary: '#C8D8D1',
+      borderColor: '#E2BE68',
+      ornamentColor: '#E2BE68',
+      stubColor: '#E2BE68',
+      borderStyle: 'double-gold',
+      metallicFoil: 'gold',
+      tier: 'standard',
+    },
+  },
+  {
+    id: 'bordeaux_champagne',
+    label: 'Bordeaux & Champagne',
+    occasion: 'gala',
+    names: 'Gala de Prestige',
+    venue: 'Grand Salon Étoile',
+    date: 'Vendredi 18 sept. · 20h00',
+    dressCode: 'Tenue de gala / Black Tie',
+    palette: {
+      id: 'home_sc_bordeaux',
+      name: 'Bordeaux & Champagne',
+      family: 'rouges_bordeaux',
+      moods: ['luxe', 'royal'],
+      background: '#48131E',
+      accent: '#E6C67E',
+      textPrimary: '#FDF7EE',
+      textSecondary: '#E3CFD1',
+      borderColor: '#E6C67E',
+      ornamentColor: '#E6C67E',
+      stubColor: '#E6C67E',
+      borderStyle: 'double-gold',
+      metallicFoil: 'champagne',
+      tier: 'standard',
+    },
+  },
+  {
+    id: 'bleu_roi_blanc',
+    label: 'Bleu roi & Blanc',
+    occasion: 'anniversaire',
+    names: 'Nadia · 30 ans',
+    venue: 'Terrasse Azur',
+    date: 'Samedi 10 oct. · 19h30',
+    dressCode: 'Chic cocktail & touche dorée',
+    palette: {
+      id: 'home_sc_bleu',
+      name: 'Bleu roi & Blanc',
+      family: 'turquoises_bleus',
+      moods: ['festif', 'royal'],
+      background: '#173B7A',
+      accent: '#F0C76B',
+      textPrimary: '#FFFFFF',
+      textSecondary: '#D2DDF0',
+      borderColor: '#F0C76B',
+      ornamentColor: '#F0C76B',
+      stubColor: '#F0C76B',
+      borderStyle: 'double-gold',
+      metallicFoil: 'gold',
+      tier: 'standard',
+    },
+  },
+  {
+    id: 'terracotta_lin',
+    label: 'Terracotta & Lin',
+    occasion: 'fiancailles',
+    names: 'Clara & Mehdi',
+    venue: 'Jardin de la Cour',
+    date: 'Dimanche 6 sept. · 16h00',
+    dressCode: 'Tons lin, sable & terracotta',
+    palette: {
+      id: 'home_sc_terracotta',
+      name: 'Terracotta & Lin',
+      family: 'oranges_terracotta',
+      moods: ['romantique', 'nature'],
+      background: '#F6EFE6',
+      accent: '#B4583A',
+      textPrimary: '#2F1D15',
+      textSecondary: '#6B5246',
+      borderColor: '#B4583A',
+      ornamentColor: '#B4583A',
+      stubColor: '#B4583A',
+      borderStyle: 'geometric-motif',
+      metallicFoil: 'copper',
+      tier: 'standard',
+    },
+  },
+  {
+    id: 'rose_sauge',
+    label: 'Rose poudré & Sauge',
+    occasion: 'bapteme',
+    names: 'Baptême de Léa',
+    venue: 'Maison Blanche',
+    date: 'Dimanche 20 sept. · 12h30',
+    dressCode: 'Tenue claire & pastel',
+    palette: {
+      id: 'home_sc_rose',
+      name: 'Rose poudré & Sauge',
+      family: 'pastels',
+      moods: ['romantique', 'enfantin'],
+      background: '#FBF4F2',
+      accent: '#5C7762',
+      textPrimary: '#2B2221',
+      textSecondary: '#6B5A58',
+      borderColor: '#C99B97',
+      ornamentColor: '#5C7762',
+      stubColor: '#5C7762',
+      borderStyle: 'festive-arch',
+      metallicFoil: 'rose_gold',
+      tier: 'standard',
+    },
+  },
+  {
+    id: 'violet_argent',
+    label: 'Prune & Argent',
+    occasion: 'soiree',
+    names: 'Soirée Éclipse',
+    venue: 'Pavillon Lumière',
+    date: 'Samedi 14 nov. · 21h00',
+    dressCode: 'Chic nocturne & reflets argent',
+    palette: {
+      id: 'home_sc_prune',
+      name: 'Prune & Argent',
+      family: 'violets_lavande',
+      moods: ['luxe', 'festif'],
+      background: '#381B38',
+      accent: '#D2D6E2',
+      textPrimary: '#FCF5FA',
+      textSecondary: '#DEC8DC',
+      borderColor: '#D2D6E2',
+      ornamentColor: '#D2D6E2',
+      stubColor: '#D2D6E2',
+      borderStyle: 'double-gold',
+      metallicFoil: 'silver',
+      tier: 'standard',
+    },
+  },
 ];
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -38,9 +218,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const copy = t(lang);
   const [demoPaletteId, setDemoPaletteId] = useState(DEMO_PALETTE_IDS[0]);
+  const [showcaseId, setShowcaseId] = useState(SHOWCASE_PALETTES[0].id);
   const demoPalette = getPaletteById(demoPaletteId);
   const featured = templates.filter((tpl) => tpl.type !== 'ticket').slice(0, 4);
   const ticketTemplates = templates.filter((tpl) => tpl.published && tpl.type === 'ticket');
+
+  const activeShowcase =
+    SHOWCASE_PALETTES.find((s) => s.id === showcaseId) ?? SHOWCASE_PALETTES[0];
+  const activeStyling = EVENT_STYLING_PROFILES[activeShowcase.occasion];
+  const packShowcase = useMemo(() => {
+    const baseSpec = FORMAT_SPECS.a5;
+    const baseProject = {
+      id: `home_pack_${activeShowcase.id}`,
+      ownerId: 'showcase',
+      source: 'studio_pro' as const,
+      title: activeShowcase.names,
+      type: 'invitation' as const,
+      occasion: activeShowcase.occasion,
+      language: lang === 'ar' ? ('ar' as const) : lang === 'en' ? ('en' as const) : ('fr' as const),
+      formatKey: 'a5' as const,
+      widthCm: baseSpec.widthCm,
+      heightCm: baseSpec.heightCm,
+      palette: activeShowcase.palette,
+      elements: [],
+      eventNames: activeShowcase.names,
+      eventDate: activeShowcase.date,
+      eventVenue: activeShowcase.venue,
+      eventMessage:
+        lang === 'en'
+          ? 'Join us to celebrate this unforgettable moment together.'
+          : lang === 'ar'
+            ? 'يسعدنا حضوركم ومشاركتنا هذه اللحظات السعيدة.'
+            : 'Nous avons la joie de vous convier à partager ce moment inoubliable.',
+      metallicFoil: activeShowcase.palette.metallicFoil,
+      status: 'draft' as const,
+      createdAt: '',
+      updatedAt: '',
+    };
+    return buildEventPack(baseProject, {
+      names: activeShowcase.names,
+      date: activeShowcase.date,
+      venue: activeShowcase.venue,
+      dressCode: activeShowcase.dressCode,
+      colorPreference: 'palette',
+    });
+  }, [activeShowcase, lang]);
 
   return (
     <div className="space-y-14 pb-16">
@@ -201,6 +423,173 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
+      {/* Complete Suite Overview: Custom Colors + 6-Piece Pack + Square 1:1 + Photo Elegance */}
+      <section className="space-y-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-amber-800">
+              <Sparkles className="h-3.5 w-3.5" />
+              {lang === 'en'
+                ? 'Complete event suite'
+                : lang === 'ar'
+                  ? 'نظرة شاملة على كل ما نصنعه'
+                  : 'Aperçu complet de tout ce que vous pouvez créer'}
+            </div>
+            <h2 className="font-serif text-2xl font-bold text-[#0F0E12] sm:text-3xl">
+              {lang === 'en'
+                ? 'Your colors, 6 matching pieces, square 1:1 & photo styling'
+                : lang === 'ar'
+                  ? 'ألوانك المفضلة، باقة من 6 قطع، مقاس مربع وتنسيق صور'
+                  : 'Vos propres couleurs, 6 pièces assorties, carré 1:1 & retouche élégance'}
+            </h2>
+            <p className="text-sm text-stone-600">
+              {lang === 'en'
+                ? 'Tap a color preference below to preview a complete coordinated event pack.'
+                : lang === 'ar'
+                  ? 'اختر تناغم الألوان أدناه لمعاينة باقة الحدث الكاملة المتناسقة.'
+                  : 'Touchez une harmonie ci-dessous pour voir instantanément tout votre pack événement assorti — bien au-delà du noir & or.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenStudio(activeShowcase.occasion, 'pack_evenement')}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800"
+          >
+            <Wand2 className="h-4 w-4" />
+            {lang === 'en'
+              ? 'Create my full pack'
+              : lang === 'ar'
+                ? 'إنشاء باقتي الكاملة'
+                : 'Créer mon pack complet'}
+          </button>
+        </div>
+
+        {/* Interactive Color-Preference Bar */}
+        <div className="flex flex-wrap gap-2">
+          {COLOR_PREFERENCE_SHORTCUTS.map((sc) => {
+            const active = sc.id === showcaseId;
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => setShowcaseId(sc.id)}
+                className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
+                  active
+                    ? 'border-[#0F0E12] bg-[#0F0E12] text-[#F2CE7A]'
+                    : 'border-stone-200 bg-stone-50 text-stone-800 hover:border-amber-500'
+                }`}
+              >
+                <span className="flex -space-x-1">
+                  {sc.swatches.map((hex, i) => (
+                    <span
+                      key={i}
+                      className="h-3.5 w-3.5 rounded-full border border-white/80 shadow-xs"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </span>
+                {sc.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Live 6-Piece Pack Preview Grid */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {packShowcase.map((piece) => {
+            const label = piece.title.split(' · ').slice(1).join(' · ') || piece.title;
+            const spec = FORMAT_SPECS[piece.formatKey];
+            const isSquare = piece.formatKey === 'carre';
+            const isVertical = piece.formatKey === 'statut_vertical';
+            const isTicket = piece.type === 'ticket';
+            return (
+              <div
+                key={piece.id}
+                className="flex flex-col rounded-xl border border-stone-200 bg-stone-50 p-3 transition hover:border-amber-400"
+              >
+                <div className="flex min-h-[195px] items-center justify-center rounded-lg bg-stone-200/70 p-3">
+                  <div
+                    className={
+                      isTicket
+                        ? 'w-full'
+                        : isVertical
+                          ? 'w-[52%]'
+                          : isSquare
+                            ? 'w-[74%]'
+                            : 'w-[68%]'
+                    }
+                  >
+                    <DesignPreviewCard
+                      title={piece.title}
+                      palette={piece.palette}
+                      elements={piece.elements}
+                      widthCm={spec.widthCm}
+                      heightCm={spec.heightCm}
+                      type={piece.type}
+                      language={piece.language}
+                      metallicFoil={piece.metallicFoil}
+                      compact
+                    />
+                  </div>
+                </div>
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-[#0F0E12]">{label}</div>
+                    <div className="text-[11px] text-stone-500 tabular-nums">
+                      {spec.label[lang]} · {formatDimensionLabel(spec.widthCm, spec.heightCm, unit)}
+                      {isTicket ? ' · QR Pro' : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenStudio(
+                        activeShowcase.occasion,
+                        isTicket ? 'ticket_seul' : 'pack_evenement'
+                      )
+                    }
+                    className="shrink-0 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#0F0E12] hover:bg-stone-100"
+                  >
+                    {lang === 'en' ? 'Try' : lang === 'ar' ? 'جرب' : 'Créer'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 3 Feature Highlight Cards */}
+        <div className="grid gap-3 pt-1 md:grid-cols-3">
+          <div className="space-y-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] p-4">
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F0E12]">
+              <Palette className="h-4 w-4 text-amber-700" />
+              Couleurs sur mesure automatiques
+            </div>
+            <p className="text-xs leading-relaxed text-stone-600">
+              Décrivez vos teintes préférées (ex. bordeaux &amp; champagne, vert émeraude, bleu roi) : le Studio compose automatiquement des harmonies lisibles sur tout votre pack.
+            </p>
+          </div>
+          <div className="space-y-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] p-4">
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F0E12]">
+              <Square className="h-4 w-4 text-amber-700" />
+              Format carré 1:1 &amp; pack 6 pièces
+            </div>
+            <p className="text-xs leading-relaxed text-stone-600">
+              Invitations carrées 14 × 14 cm prêtes pour WhatsApp, Instagram et l’impression, livrées avec ticket, statut 9:16, remerciement et programme/menu.
+            </p>
+          </div>
+          <div className="space-y-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] p-4">
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F0E12]">
+              <Camera className="h-4 w-4 text-amber-700" />
+              Retouche photo, élégance &amp; tenue
+            </div>
+            <p className="text-xs leading-relaxed text-stone-600">
+              Préréglages adaptés à chaque fête ({activeStyling.presetName}), cadres arche/cercle/carré doux, halo lumineux, cadrage visage et mention dress code en un clic.
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Occasions Grid */}
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -288,11 +677,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
-                <span>Exports HD sans filigrane, PDF 300 DPI & impression maison A4</span>
+                <span>Pack complet 6 pièces (invitation, carré 1:1, ticket QR, 9:16, remerciement &amp; menu)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
-                <span>Pack ZIP, enveloppe animée 9:16 & série 200+ invités par groupe</span>
+                <span>Couleurs sur mesure automatiques, retouche photo élégance &amp; PDF 300 DPI</span>
               </li>
             </ul>
           </div>

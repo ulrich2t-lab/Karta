@@ -5,6 +5,7 @@ import {
   ImagePlus,
   Redo2,
   Save,
+  Sparkles,
   Trash2,
   Undo2,
   CheckCircle2,
@@ -14,12 +15,22 @@ import type {
   DesignPalette,
   DesignProject,
   FontFamilyName,
+  FormatKey,
   MeasureUnit,
-  PhotoRetouchPreset,
+  PhotoFrameShape,
+  PhotoRetouchSettings,
   UiLanguage,
 } from '../types/karta.ts';
 import { formatDimensionLabel } from '../data/formats.ts';
+import {
+  EVENT_STYLING_PROFILES,
+  PHOTO_RETOUCH_PRESET_LABELS,
+} from '../data/eventStyling.ts';
 import { compressImageFor300Dpi } from '../utils/canvasRenderer.ts';
+import {
+  reflowProjectToFormat,
+  requestPhotoStylingAssistant,
+} from '../utils/studioComposer.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
 import { ColorStudioPanel } from './ColorStudioPanel.tsx';
 
@@ -48,14 +59,21 @@ const FONTS: FontFamilyName[] = [
   'JetBrains Mono',
 ];
 
-const RETOUCH_PRESETS: Array<{ id: PhotoRetouchPreset; label: string }> = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'portrait', label: 'Portrait' },
-  { id: 'golden', label: 'Doré' },
-  { id: 'vivid', label: 'Vif' },
-  { id: 'soft_pastel', label: 'Doux' },
-  { id: 'bw_cinema', label: 'N&B' },
-  { id: 'original', label: 'Original' },
+const FRAME_OPTIONS: Array<{ id: PhotoFrameShape; label: string }> = [
+  { id: 'arch', label: 'Arche' },
+  { id: 'circle', label: 'Cercle' },
+  { id: 'rounded', label: 'Carré doux' },
+  { id: 'rect', label: 'Rectangle' },
+  { id: 'polaroid', label: 'Polaroid' },
+];
+
+const QUICK_FORMATS: Array<{ key: FormatKey; label: string }> = [
+  { key: 'carre', label: 'Carré 1:1' },
+  { key: 'a5', label: 'A5' },
+  { key: 'a6', label: 'A6' },
+  { key: 'five_by_seven', label: '5×7' },
+  { key: 'statut_vertical', label: '9:16' },
+  { key: 'ticket_souche', label: 'Ticket' },
 ];
 
 export const EditorView: React.FC<EditorViewProps> = ({
@@ -83,6 +101,14 @@ export const EditorView: React.FC<EditorViewProps> = ({
   const [ecoBwPreview, setEcoBwPreview] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [stylingLoading, setStylingLoading] = useState(false);
+  const [stylingError, setStylingError] = useState<string | null>(null);
+  const [stylingAdvice, setStylingAdvice] = useState<{
+    retouchSummary: string;
+    attireAdvice: string;
+    dressCodeLine: string;
+    matchedPalette: DesignPalette | null;
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     id: string;
@@ -91,6 +117,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
     origX: number;
     origY: number;
   } | null>(null);
+
+  const eventProfile = EVENT_STYLING_PROFILES[project.occasion] ?? EVENT_STYLING_PROFILES.mariage;
 
   const selectedEl = useMemo(
     () => project.elements.find((e) => e.id === selectedId) ?? null,
@@ -203,19 +231,23 @@ export const EditorView: React.FC<EditorViewProps> = ({
       imageUrl: dataUrl,
       imageWidthPx: widthPx,
       imageHeightPx: heightPx,
-      photoSettings: {
-        preset: 'auto',
-        brightness: 100,
-        contrast: 100,
-        saturation: 100,
-        warmth: 0,
-        vignette: 0,
-        frame: role === 'logo' ? 'rounded' : 'circle',
-        frameBorder: role === 'photo',
-      },
-      xPct: role === 'logo' ? 42 : 34,
-      yPct: role === 'logo' ? 7 : 18,
-      widthPct: role === 'logo' ? 16 : 32,
+      photoSettings:
+        role === 'logo'
+          ? {
+              preset: 'original',
+              brightness: 100,
+              contrast: 100,
+              saturation: 100,
+              warmth: 0,
+              vignette: 0,
+              softGlow: 0,
+              frame: 'rounded',
+              frameBorder: false,
+            }
+          : { ...eventProfile.settings },
+      xPct: role === 'logo' ? 42 : 35,
+      yPct: role === 'logo' ? 7 : 14,
+      widthPct: role === 'logo' ? 16 : 30,
       fontSizePt: 10,
       fontFamily: 'Plus Jakarta Sans',
       color: project.palette.textPrimary,
@@ -226,6 +258,78 @@ export const EditorView: React.FC<EditorViewProps> = ({
     setSelectedId(newEl.id);
     setActiveTab('media');
     e.target.value = '';
+  };
+
+  const upsertDressCodeElement = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const existing = project.elements.find(
+      (e) =>
+        e.kind === 'text' &&
+        (e.label.toLowerCase().includes('tenue') || e.label.toLowerCase().includes('dress'))
+    );
+    if (existing) {
+      updateElement(existing.id, { text: clean });
+      return;
+    }
+    const newEl: DesignElement = {
+      id: `el_dress_${Date.now().toString(36)}`,
+      kind: 'text',
+      label: 'Tenue / Dress code',
+      role: 'accent',
+      text: clean,
+      xPct: 10,
+      yPct: 90.5,
+      widthPct: 80,
+      fontSizePt: project.formatKey === 'carre' ? 7.5 : 8.5,
+      fontFamily: project.language === 'ar' ? 'Noto Sans Arabic' : 'Plus Jakarta Sans',
+      color: project.palette.textSecondary,
+      align: 'center',
+      fontWeight: '600',
+      italic: project.language !== 'ar',
+    };
+    commit({ ...project, elements: [...project.elements, newEl] });
+  };
+
+  const handleRunPhotoStylingAi = async () => {
+    const targetImg =
+      selectedEl && selectedEl.kind === 'image' && selectedEl.role === 'photo'
+        ? selectedEl
+        : project.elements.find((e) => e.kind === 'image' && e.role === 'photo' && e.imageUrl);
+    setStylingLoading(true);
+    setStylingError(null);
+    const res = await requestPhotoStylingAssistant({
+      occasion: project.occasion,
+      language: project.language,
+      photoDataUrl: targetImg?.imageUrl,
+    });
+    setStylingLoading(false);
+    if (!res.ok) {
+      setStylingError(res.error);
+      return;
+    }
+    setStylingAdvice({
+      retouchSummary: res.retouchSummary,
+      attireAdvice: res.attireAdvice,
+      dressCodeLine: res.dressCodeLine,
+      matchedPalette: res.matchedPalette,
+    });
+    if (targetImg) {
+      updateElement(targetImg.id, {
+        photoSettings: {
+          ...res.settings,
+          zoom: targetImg.photoSettings?.zoom ?? 1,
+        },
+      });
+    }
+  };
+
+  const updateSelectedPhotoSettings = (patch: Partial<PhotoRetouchSettings>) => {
+    if (!selectedEl || selectedEl.kind !== 'image') return;
+    const base: PhotoRetouchSettings = selectedEl.photoSettings ?? { ...eventProfile.settings };
+    updateElement(selectedEl.id, {
+      photoSettings: { ...base, ...patch },
+    });
   };
 
   const handleSaveClick = async () => {
@@ -365,6 +469,32 @@ export const EditorView: React.FC<EditorViewProps> = ({
 
           {activeTab === 'content' && (
             <div className="space-y-4 rounded-xl border border-stone-200 bg-white p-4">
+              {/* Quick Format Switcher including Square 1:1 */}
+              <div className="space-y-1.5 border-b border-stone-100 pb-3">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                  Format de la carte (bascule rapide)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_FORMATS.map((fmt) => (
+                    <button
+                      key={fmt.key}
+                      type="button"
+                      onClick={() => {
+                        if (fmt.key === project.formatKey) return;
+                        commit(reflowProjectToFormat(project, fmt.key));
+                      }}
+                      className={`min-h-[32px] rounded-md border px-2.5 text-xs font-semibold transition ${
+                        project.formatKey === fmt.key
+                          ? 'border-[#0F0E12] bg-[#0F0E12] text-[#F2CE7A]'
+                          : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-400'
+                      }`}
+                    >
+                      {fmt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex flex-wrap gap-1.5">
                 {project.elements
                   .filter((e) => e.kind === 'text')
@@ -494,71 +624,312 @@ export const EditorView: React.FC<EditorViewProps> = ({
                 </label>
               </div>
 
-              {selectedEl && selectedEl.kind === 'image' && (
-                <div className="space-y-3 border-t border-stone-200 pt-3">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span>Retouche photo ({selectedEl.label})</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        commit({
-                          ...project,
-                          elements: project.elements.filter((el) => el.id !== selectedEl.id),
-                        });
-                        setSelectedId(null);
-                      }}
-                      className="inline-flex items-center gap-1 text-rose-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Retirer
-                    </button>
+              {/* Event Elegance & Attire Assistant */}
+              <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-[#0F0E12]">
+                    Assistant Élégance & Tenue · {eventProfile.label[lang]}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {RETOUCH_PRESETS.map((pr) => (
+                  <button
+                    type="button"
+                    disabled={stylingLoading}
+                    onClick={() => void handleRunPhotoStylingAi()}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#0F0E12] px-3 text-[11px] font-bold text-[#F2CE7A] hover:bg-stone-800 disabled:opacity-60"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {stylingLoading ? 'Analyse...' : 'Retouche & Tenue (IA)'}
+                  </button>
+                </div>
+                <p className="text-stone-700">
+                  <strong>Style vestimentaire :</strong> {eventProfile.attireSummary}.
+                </p>
+                <p className="text-stone-600">{eventProfile.eleganceTips[0]}</p>
+
+                {stylingError && (
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-rose-700">
+                    {stylingError}
+                  </div>
+                )}
+
+                {stylingAdvice && (
+                  <div className="space-y-2 rounded-lg border border-emerald-200 bg-white p-2.5">
+                    {stylingAdvice.retouchSummary && (
+                      <div className="text-emerald-900">
+                        <strong>Retouche :</strong> {stylingAdvice.retouchSummary}
+                      </div>
+                    )}
+                    {stylingAdvice.attireAdvice && (
+                      <div className="text-stone-700">
+                        <strong>Tenue :</strong> {stylingAdvice.attireAdvice}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {stylingAdvice.dressCodeLine && (
+                        <button
+                          type="button"
+                          onClick={() => upsertDressCodeElement(stylingAdvice.dressCodeLine)}
+                          className="rounded-md bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white"
+                        >
+                          Ajouter « {stylingAdvice.dressCodeLine} »
+                        </button>
+                      )}
+                      {stylingAdvice.matchedPalette && (
+                        <button
+                          type="button"
+                          onClick={() => handlePaletteChange(stylingAdvice.matchedPalette!, false)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-800"
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full border border-stone-300"
+                            style={{ backgroundColor: stylingAdvice.matchedPalette.background }}
+                          />
+                          Assortir la carte à la tenue
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => upsertDressCodeElement(eventProfile.dressCodeLine)}
+                  className="rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-amber-950 hover:bg-amber-100"
+                >
+                  + Ajouter la mention : « {eventProfile.dressCodeLine} »
+                </button>
+              </div>
+
+              {/* Select any existing image easily */}
+              {project.elements.some((el) => el.kind === 'image') && (
+                <div className="flex flex-wrap gap-1.5">
+                  {project.elements
+                    .filter((el) => el.kind === 'image')
+                    .map((el) => (
                       <button
-                        key={pr.id}
+                        key={el.id}
                         type="button"
-                        onClick={() =>
-                          updateElement(selectedEl.id, {
-                            photoSettings: {
-                              ...(selectedEl.photoSettings || {
-                                preset: 'auto',
-                                brightness: 100,
-                                contrast: 100,
-                                saturation: 100,
-                                warmth: 0,
-                                vignette: 0,
-                                frame: 'circle',
-                              }),
-                              preset: pr.id,
-                            },
-                          })
-                        }
-                        className={`rounded border px-2.5 py-1 text-xs font-medium ${
-                          selectedEl.photoSettings?.preset === pr.id
+                        onClick={() => setSelectedId(el.id)}
+                        className={`min-h-[32px] rounded-md border px-2.5 text-xs font-semibold ${
+                          selectedId === el.id
                             ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
-                            : 'border-stone-200 bg-white'
+                            : 'border-stone-200 bg-stone-50 text-stone-700'
                         }`}
                       >
-                        {pr.label}
+                        {el.label}
                       </button>
                     ))}
-                  </div>
-                  <label className="block text-xs font-medium text-stone-700">
-                    Largeur : {Math.round(selectedEl.widthPct)}%
-                    <input
-                      type="range"
-                      min={10}
-                      max={80}
-                      value={selectedEl.widthPct}
-                      onChange={(e) =>
-                        updateElement(selectedEl.id, { widthPct: Number(e.target.value) })
-                      }
-                      className="mt-1 w-full accent-amber-500"
-                    />
-                  </label>
                 </div>
               )}
+
+              {selectedEl && selectedEl.kind === 'image' && (() => {
+                const ps = selectedEl.photoSettings ?? { ...eventProfile.settings };
+                return (
+                  <div className="space-y-3 border-t border-stone-200 pt-3">
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span>Retouche photo ({selectedEl.label})</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          commit({
+                            ...project,
+                            elements: project.elements.filter((el) => el.id !== selectedEl.id),
+                          });
+                          setSelectedId(null);
+                        }}
+                        className="inline-flex items-center gap-1 text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Retirer
+                      </button>
+                    </div>
+
+                    {/* Frame shapes */}
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-semibold text-stone-600">Cadre élégant</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {FRAME_OPTIONS.map((fr) => (
+                          <button
+                            key={fr.id}
+                            type="button"
+                            onClick={() => updateSelectedPhotoSettings({ frame: fr.id })}
+                            className={`rounded border px-2.5 py-1 text-xs font-medium ${
+                              ps.frame === fr.id
+                                ? 'border-[#0F0E12] bg-[#0F0E12] text-[#F2CE7A]'
+                                : 'border-stone-200 bg-white text-stone-700'
+                            }`}
+                          >
+                            {fr.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Elegance presets */}
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-semibold text-stone-600">
+                        Préréglages élégance (recommandé : {eventProfile.presetName})
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {PHOTO_RETOUCH_PRESET_LABELS.map((pr) => (
+                          <button
+                            key={pr.id}
+                            type="button"
+                            onClick={() =>
+                              updateSelectedPhotoSettings({
+                                preset: pr.id,
+                                ...pr.defaults,
+                              })
+                            }
+                            className={`rounded border px-2.5 py-1 text-xs font-medium ${
+                              ps.preset === pr.id
+                                ? 'border-[#0F0E12] bg-[#0F0E12] text-white'
+                                : pr.id === eventProfile.retouchPreset
+                                  ? 'border-amber-400 bg-amber-50 text-amber-950'
+                                  : 'border-stone-200 bg-white text-stone-700'
+                            }`}
+                          >
+                            {pr.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Precision Retouch Sliders */}
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-1 text-[11px] font-medium text-stone-700">
+                      <label>
+                        Luminosité ({ps.brightness}%)
+                        <input
+                          type="range"
+                          min={80}
+                          max={125}
+                          value={ps.brightness}
+                          onChange={(e) =>
+                            updateSelectedPhotoSettings({ brightness: Number(e.target.value) })
+                          }
+                          className="mt-0.5 w-full accent-amber-500"
+                        />
+                      </label>
+                      <label>
+                        Contraste ({ps.contrast}%)
+                        <input
+                          type="range"
+                          min={80}
+                          max={130}
+                          value={ps.contrast}
+                          onChange={(e) =>
+                            updateSelectedPhotoSettings({ contrast: Number(e.target.value) })
+                          }
+                          className="mt-0.5 w-full accent-amber-500"
+                        />
+                      </label>
+                      <label>
+                        Éclat couleurs ({ps.saturation}%)
+                        <input
+                          type="range"
+                          min={0}
+                          max={140}
+                          value={ps.saturation}
+                          onChange={(e) =>
+                            updateSelectedPhotoSettings({ saturation: Number(e.target.value) })
+                          }
+                          className="mt-0.5 w-full accent-amber-500"
+                        />
+                      </label>
+                      <label>
+                        Chaleur dorée ({ps.warmth})
+                        <input
+                          type="range"
+                          min={0}
+                          max={30}
+                          value={ps.warmth}
+                          onChange={(e) =>
+                            updateSelectedPhotoSettings({ warmth: Number(e.target.value) })
+                          }
+                          className="mt-0.5 w-full accent-amber-500"
+                        />
+                      </label>
+                      <label>
+                        Douceur / Halo ({ps.softGlow ?? 0})
+                        <input
+                          type="range"
+                          min={0}
+                          max={28}
+                          value={ps.softGlow ?? 0}
+                          onChange={(e) =>
+                            updateSelectedPhotoSettings({ softGlow: Number(e.target.value) })
+                          }
+                          className="mt-0.5 w-full accent-amber-500"
+                        />
+                      </label>
+                      <label>
+                        Vignettage ({ps.vignette})
+                        <input
+                          type="range"
+                          min={0}
+                          max={40}
+                          value={ps.vignette}
+                          onChange={(e) =>
+                            updateSelectedPhotoSettings({ vignette: Number(e.target.value) })
+                          }
+                          className="mt-0.5 w-full accent-amber-500"
+                        />
+                      </label>
+                      <label>
+                        Cadrage visage ({ps.objectPositionY ?? 22}%)
+                        <input
+                          type="range"
+                          min={0}
+                          max={60}
+                          value={ps.objectPositionY ?? 22}
+                          onChange={(e) =>
+                            updateSelectedPhotoSettings({ objectPositionY: Number(e.target.value) })
+                          }
+                          className="mt-0.5 w-full accent-amber-500"
+                        />
+                      </label>
+                      <label>
+                        Zoom ({(ps.zoom ?? 1).toFixed(2)}×)
+                        <input
+                          type="range"
+                          min={100}
+                          max={150}
+                          value={Math.round((ps.zoom ?? 1) * 100)}
+                          onChange={(e) =>
+                            updateSelectedPhotoSettings({ zoom: Number(e.target.value) / 100 })
+                          }
+                          className="mt-0.5 w-full accent-amber-500"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="block text-xs font-medium text-stone-700">
+                      Largeur sur la carte : {Math.round(selectedEl.widthPct)}%
+                      <input
+                        type="range"
+                        min={10}
+                        max={80}
+                        value={selectedEl.widthPct}
+                        onChange={(e) =>
+                          updateElement(selectedEl.id, { widthPct: Number(e.target.value) })
+                        }
+                        className="mt-1 w-full accent-amber-500"
+                      />
+                    </label>
+
+                    <label className="flex items-center gap-2 text-xs text-stone-700">
+                      <input
+                        type="checkbox"
+                        checked={ps.frameBorder !== false}
+                        onChange={(e) =>
+                          updateSelectedPhotoSettings({ frameBorder: e.target.checked })
+                        }
+                        className="rounded accent-amber-500"
+                      />
+                      Afficher la bordure assortie autour de la photo
+                    </label>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

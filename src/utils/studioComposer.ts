@@ -3,7 +3,11 @@ import type {
   DesignPalette,
   DesignProject,
   FormatKey,
+  MetallicFoilId,
+  OccasionType,
+  PhotoRetouchSettings,
   QualityCertificate,
+  StudioAmbianceId,
   StudioBrief,
 } from '../types/karta.ts';
 import { FORMAT_SPECS, OCCASION_META } from '../data/formats.ts';
@@ -13,6 +17,7 @@ import {
   buildReadyCopyVersions,
   type StudioComposition,
 } from '../data/compositions.ts';
+import { EVENT_STYLING_PROFILES } from '../data/eventStyling.ts';
 import { getPaletteById } from '../data/palettes.ts';
 import {
   contrastRatio,
@@ -33,6 +38,10 @@ export interface StudioProposition {
 function buildPaletteVariations(brief: StudioBrief): DesignPalette[] {
   const ambiance =
     STUDIO_AMBIANCES.find((a) => a.id === brief.ambiance) ?? STUDIO_AMBIANCES[0];
+
+  if (brief.aiPalettes && brief.aiPalettes.length > 0) {
+    return [...brief.aiPalettes, ambiance.primaryPalette];
+  }
 
   if (brief.colorPreference === 'palette' && brief.preferredPaletteId) {
     const base = getPaletteById(brief.preferredPaletteId);
@@ -95,11 +104,16 @@ function buildElementsForComposition(params: {
   bodyFont: DesignElement['fontFamily'];
   formatKey: FormatKey;
   docType: 'invitation' | 'ticket' | 'remerciement';
+  pieceRole?: 'invitation' | 'carre' | 'statut' | 'ticket' | 'remerciement' | 'programme';
 }): DesignElement[] {
-  const { brief, composition, palette, titleFont, bodyFont, formatKey, docType } = params;
+  const { brief, composition, palette, titleFont, bodyFont, formatKey, docType, pieceRole } = params;
   const occasionMeta = OCCASION_META.find((o) => o.id === brief.occasion);
+  const eventStyle = EVENT_STYLING_PROFILES[brief.occasion] ?? EVENT_STYLING_PROFILES.mariage;
   const isTicket =
     docType === 'ticket' || formatKey === 'ticket_souche' || formatKey === 'ticket_compact';
+  const isSquare = formatKey === 'carre';
+  const isVertical = formatKey === 'statut_vertical';
+  const isProgramme = pieceRole === 'programme';
   const isRtl = brief.language === 'ar';
 
   const safeText = suggestHighContrastText(palette.background);
@@ -245,8 +259,112 @@ function buildElementsForComposition(params: {
     ];
   }
 
+  if (isProgramme) {
+    const progKicker =
+      brief.language === 'en'
+        ? 'Program · Menu · Dress Code'
+        : brief.language === 'ar'
+          ? 'البرنامج والضيافة'
+          : 'Programme · Menu · Tenue';
+    const progTitle =
+      brief.names.trim() || brief.title.trim() || 'Déroulé de l’événement';
+    const scheduleBody =
+      brief.language === 'en'
+        ? `Welcome & arrival · ${brief.time || '19:00'}\nMain ceremony & toast\nDinner & celebration\nMusic & memories`
+        : brief.language === 'ar'
+          ? `الاستقبال · ${brief.time || '19:00'}\nالمراسم الرئيسية\nالضيافة والعشاء\nأمسية واحتفال`
+          : `Accueil des invités · ${brief.time || '19h00'}\nTemps fort & célébration\nCocktail, dîner & convivialité\nSoirée & souvenirs`;
+    const dressLine = brief.dressCode?.trim() || eventStyle.dressCodeLine;
+    return [
+      {
+        id: `el_prog_k_${composition.id}`,
+        kind: 'text',
+        label: 'En-tête programme',
+        role: 'accent',
+        text: progKicker,
+        xPct: 9,
+        yPct: 12,
+        widthPct: 82,
+        fontSizePt: 8.5,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        color: accentColor,
+        align: 'center',
+        fontWeight: '700',
+        uppercase: !isRtl,
+        letterSpacingEm: isRtl ? 0 : 0.16,
+      },
+      {
+        id: `el_prog_t_${composition.id}`,
+        kind: 'text',
+        label: 'Titre programme',
+        role: 'title',
+        text: progTitle,
+        xPct: 9,
+        yPct: 21,
+        widthPct: 82,
+        fontSizePt: 21,
+        fontFamily: isRtl ? 'Amiri' : titleFont,
+        color: primaryColor,
+        align: 'center',
+        fontWeight: '700',
+      },
+      {
+        id: `el_prog_b_${composition.id}`,
+        kind: 'text',
+        label: 'Déroulé & Menu',
+        role: 'body',
+        text: scheduleBody,
+        xPct: 12,
+        yPct: 40,
+        widthPct: 76,
+        fontSizePt: 10.5,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        color: secondaryColor,
+        align: 'center',
+        fontWeight: '400',
+      },
+      {
+        id: `el_prog_dress_${composition.id}`,
+        kind: 'text',
+        label: 'Tenue & Dress code',
+        role: 'accent',
+        text: dressLine,
+        xPct: 10,
+        yPct: 68,
+        widthPct: 80,
+        fontSizePt: 9.5,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        color: accentColor,
+        align: 'center',
+        fontWeight: '600',
+        italic: !isRtl,
+      },
+      {
+        id: `el_prog_d_${composition.id}`,
+        kind: 'text',
+        label: 'Date & Lieu',
+        role: 'date',
+        text: [dateLine, brief.venue.trim()].filter(Boolean).join(' · '),
+        xPct: 10,
+        yPct: 81,
+        widthPct: 80,
+        fontSizePt: 9.5,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        color: primaryColor,
+        align: 'center',
+        fontWeight: '700',
+      },
+    ];
+  }
+
   const align: DesignElement['align'] =
-    composition.layoutVariant === 'editorial_split' ? (isRtl ? 'right' : 'left') : 'center';
+    isSquare || isVertical
+      ? 'center'
+      : composition.layoutVariant === 'editorial_split'
+        ? isRtl
+          ? 'right'
+          : 'left'
+        : 'center';
   const elements: DesignElement[] = [];
 
   if (brief.logoDataUrl) {
@@ -269,8 +387,8 @@ function buildElementsForComposition(params: {
         frameBorder: false,
       },
       xPct: align === 'center' ? 43 : 9,
-      yPct: 7,
-      widthPct: 14,
+      yPct: isSquare ? 6 : 7,
+      widthPct: isSquare ? 13 : 14,
       fontSizePt: 10,
       fontFamily: bodyFont,
       color: primaryColor,
@@ -279,8 +397,23 @@ function buildElementsForComposition(params: {
     });
   }
 
-  let y = brief.logoDataUrl ? 19 : 13;
-  if (brief.photoDataUrl && docType !== 'remerciement') {
+  const hasPhoto = Boolean(brief.photoDataUrl && docType !== 'remerciement');
+  let y = brief.logoDataUrl ? (isSquare ? 17 : 19) : isSquare ? 10 : isVertical ? 14 : 13;
+
+  if (hasPhoto) {
+    const resolvedPhotoSettings: PhotoRetouchSettings = brief.photoSettings
+      ? { ...brief.photoSettings }
+      : {
+          ...eventStyle.settings,
+          frame: isSquare
+            ? eventStyle.recommendedFrame === 'arch'
+              ? 'arch'
+              : 'circle'
+            : composition.layoutVariant === 'arch_hero'
+              ? 'arch'
+              : eventStyle.recommendedFrame,
+        };
+    const photoWidth = isSquare ? 26 : isVertical ? 36 : 30;
     elements.push({
       id: `el_photo_${composition.id}`,
       kind: 'image',
@@ -289,27 +422,36 @@ function buildElementsForComposition(params: {
       imageUrl: brief.photoDataUrl,
       imageWidthPx: brief.photoWidthPx,
       imageHeightPx: brief.photoHeightPx,
-      photoSettings: {
-        preset: 'auto',
-        brightness: 102,
-        contrast: 105,
-        saturation: 105,
-        warmth: 5,
-        vignette: 0,
-        frame: composition.layoutVariant === 'arch_hero' ? 'arch' : 'circle',
-        frameBorder: true,
-      },
-      xPct: align === 'center' ? 35 : 60,
+      photoSettings: resolvedPhotoSettings,
+      xPct: align === 'center' ? (100 - photoWidth) / 2 : 60,
       yPct: y,
-      widthPct: 30,
+      widthPct: photoWidth,
       fontSizePt: 10,
       fontFamily: bodyFont,
       color: primaryColor,
       align: 'center',
       fontWeight: '400',
     });
-    if (align === 'center') y += 26;
+    if (align === 'center') y += isSquare ? 29 : isVertical ? 23 : 26;
   }
+
+  const titleSize = isSquare
+    ? hasPhoto
+      ? 19
+      : 24
+    : isVertical
+      ? 24
+      : formatKey === 'a6'
+        ? 21
+        : 26;
+  const msgSize = isSquare ? 9.5 : isVertical ? 11 : 10.5;
+  const dressCodeNote = brief.dressCode?.trim();
+
+  const kickerY = y;
+  const titleY = Math.min(isSquare ? 49 : 48, y + (isSquare ? 6 : 8));
+  const msgY = Math.min(isSquare ? 63 : 62, y + (isSquare ? 18 : 23));
+  const dateY = isSquare ? 77 : isVertical ? 76 : 75;
+  const venueY = isSquare ? 85 : isVertical ? 82 : 83;
 
   elements.push(
     {
@@ -319,9 +461,9 @@ function buildElementsForComposition(params: {
       role: 'accent',
       text: kickerText,
       xPct: 9,
-      yPct: y,
+      yPct: kickerY,
       widthPct: 82,
-      fontSizePt: 9,
+      fontSizePt: isSquare ? 8 : 9,
       fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
       color: accentColor,
       align,
@@ -336,9 +478,9 @@ function buildElementsForComposition(params: {
       role: 'title',
       text: mainTitle,
       xPct: 8,
-      yPct: Math.min(48, y + 8),
+      yPct: titleY,
       widthPct: 84,
-      fontSizePt: formatKey === 'a6' ? 21 : 26,
+      fontSizePt: titleSize,
       fontFamily: isRtl ? 'Amiri' : titleFont,
       color: primaryColor,
       align,
@@ -351,9 +493,9 @@ function buildElementsForComposition(params: {
       role: 'body',
       text: messageText,
       xPct: align === 'center' ? 12 : 9,
-      yPct: Math.min(62, y + 23),
+      yPct: msgY,
       widthPct: align === 'center' ? 76 : 82,
-      fontSizePt: 10.5,
+      fontSizePt: msgSize,
       fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
       color: secondaryColor,
       align,
@@ -366,9 +508,9 @@ function buildElementsForComposition(params: {
       role: 'date',
       text: dateLine,
       xPct: 9,
-      yPct: 75,
+      yPct: dateY,
       widthPct: 82,
-      fontSizePt: 11.5,
+      fontSizePt: isSquare ? 10 : 11.5,
       fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
       color: primaryColor,
       align,
@@ -381,15 +523,34 @@ function buildElementsForComposition(params: {
       role: 'venue',
       text: venueLine || 'Détails communiqués aux invités',
       xPct: 9,
-      yPct: 83,
+      yPct: venueY,
       widthPct: 82,
-      fontSizePt: 9.5,
+      fontSizePt: isSquare ? 8.5 : 9.5,
       fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
       color: accentColor,
       align,
       fontWeight: '600',
     }
   );
+
+  if (dressCodeNote && docType === 'invitation' && !isTicket) {
+    elements.push({
+      id: `el_dress_${composition.id}`,
+      kind: 'text',
+      label: 'Tenue / Dress code',
+      role: 'accent',
+      text: dressCodeNote,
+      xPct: 12,
+      yPct: isSquare ? 91.5 : 90.5,
+      widthPct: 76,
+      fontSizePt: isSquare ? 7.5 : 8,
+      fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+      color: secondaryColor,
+      align: 'center',
+      fontWeight: '600',
+      italic: !isRtl,
+    });
+  }
 
   return elements;
 }
@@ -488,6 +649,10 @@ export function buildEventPack(
   baseProject: DesignProject,
   brief?: Partial<StudioBrief>
 ): DesignProject[] {
+  const existingPhoto = baseProject.elements.find((e) => e.role === 'photo' && e.imageUrl);
+  const existingLogo = baseProject.elements.find((e) => e.role === 'logo' && e.imageUrl);
+  const existingDress = baseProject.elements.find((e) => e.label.toLowerCase().includes('tenue') || e.label.toLowerCase().includes('dress'))?.text;
+
   const effectiveBrief: StudioBrief = {
     occasion: baseProject.occasion,
     names: baseProject.eventNames || brief?.names || baseProject.title,
@@ -500,11 +665,17 @@ export function buildEventPack(
     ambiance: baseProject.ambianceId || brief?.ambiance || 'elegance_doree',
     colorPreference: brief?.colorPreference || 'palette',
     preferredPaletteId: baseProject.palette.id,
+    dressCode: brief?.dressCode || existingDress,
     language: baseProject.language,
     contentScope: 'pack_evenement',
     formatKey: baseProject.formatKey,
-    logoDataUrl: brief?.logoDataUrl,
-    photoDataUrl: brief?.photoDataUrl,
+    logoDataUrl: brief?.logoDataUrl || existingLogo?.imageUrl,
+    logoWidthPx: brief?.logoWidthPx || existingLogo?.imageWidthPx,
+    logoHeightPx: brief?.logoHeightPx || existingLogo?.imageHeightPx,
+    photoDataUrl: brief?.photoDataUrl || existingPhoto?.imageUrl,
+    photoWidthPx: brief?.photoWidthPx || existingPhoto?.imageWidthPx,
+    photoHeightPx: brief?.photoHeightPx || existingPhoto?.imageHeightPx,
+    photoSettings: brief?.photoSettings || existingPhoto?.photoSettings,
   };
 
   const ambiance =
@@ -513,31 +684,72 @@ export function buildEventPack(
     STUDIO_COMPOSITIONS.find((c) => c.id === baseProject.compositionId) ??
     STUDIO_COMPOSITIONS[0];
 
+  const isBaseSquare = baseProject.formatKey === 'carre';
+  const mainFormat: FormatKey =
+    baseProject.type === 'ticket'
+      ? 'a5'
+      : baseProject.formatKey === 'statut_vertical'
+        ? 'a5'
+        : baseProject.formatKey;
+
   const targets: Array<{
     formatKey: FormatKey;
     type: DesignProject['type'];
     suffix: string;
+    pieceRole: 'invitation' | 'carre' | 'statut' | 'ticket' | 'remerciement' | 'programme';
   }> = [
-    { formatKey: baseProject.formatKey === 'a6' ? 'a6' : 'a5', type: 'invitation', suffix: 'Invitation Imprimable' },
-    { formatKey: 'carre', type: 'invitation', suffix: 'Carré Réseaux' },
-    { formatKey: 'statut_vertical', type: 'invitation', suffix: 'Statut WhatsApp 9:16' },
-    { formatKey: 'a6', type: 'remerciement', suffix: 'Carte de Remerciement' },
-    { formatKey: 'ticket_souche', type: 'ticket', suffix: 'Ticket avec Souche' },
+    {
+      formatKey: mainFormat,
+      type: 'invitation',
+      suffix: isBaseSquare ? 'Invitation Carrée (1:1)' : 'Invitation Principale',
+      pieceRole: isBaseSquare ? 'carre' : 'invitation',
+    },
+    {
+      formatKey: isBaseSquare ? 'a5' : 'carre',
+      type: 'invitation',
+      suffix: isBaseSquare ? 'Invitation A5 Imprimable' : 'Invitation Carrée (1:1)',
+      pieceRole: isBaseSquare ? 'invitation' : 'carre',
+    },
+    {
+      formatKey: 'ticket_souche',
+      type: 'ticket',
+      suffix: 'Ticket avec Souche',
+      pieceRole: 'ticket',
+    },
+    {
+      formatKey: 'statut_vertical',
+      type: 'invitation',
+      suffix: 'Statut WhatsApp 9:16',
+      pieceRole: 'statut',
+    },
+    {
+      formatKey: 'a6',
+      type: 'remerciement',
+      suffix: 'Carte de Remerciement',
+      pieceRole: 'remerciement',
+    },
+    {
+      formatKey: 'a5',
+      type: 'invitation',
+      suffix: 'Programme & Menu',
+      pieceRole: 'programme',
+    },
   ];
 
   const now = new Date().toISOString();
   return targets.map((t, idx) => {
     const spec = FORMAT_SPECS[t.formatKey];
+    const baseCleanTitle = baseProject.title.split(' · ')[0] || baseProject.title;
     return {
       ...baseProject,
-      id: `${baseProject.id}_pack_${idx}`,
-      title: `${baseProject.title} · ${t.suffix}`,
+      id: `${baseProject.id}_pack_${idx}_${t.pieceRole}`,
+      title: `${baseCleanTitle} · ${t.suffix}`,
       type: t.type,
       formatKey: t.formatKey,
       widthCm: spec.widthCm,
       heightCm: spec.heightCm,
       elements:
-        idx === 0 && baseProject.formatKey === t.formatKey
+        idx === 0 && baseProject.type === 'invitation' && baseProject.formatKey === t.formatKey
           ? baseProject.elements
           : buildElementsForComposition({
               brief: effectiveBrief,
@@ -547,10 +759,82 @@ export function buildEventPack(
               bodyFont: ambiance.bodyFont,
               formatKey: t.formatKey,
               docType: t.type,
+              pieceRole: t.pieceRole,
             }),
       updatedAt: now,
     };
   });
+}
+
+export function reflowProjectToFormat(
+  project: DesignProject,
+  targetFormatKey: FormatKey
+): DesignProject {
+  const spec = FORMAT_SPECS[targetFormatKey];
+  const isTicketTarget =
+    targetFormatKey === 'ticket_souche' || targetFormatKey === 'ticket_compact';
+  const nextType: DesignProject['type'] = isTicketTarget
+    ? 'ticket'
+    : project.type === 'remerciement'
+      ? 'remerciement'
+      : 'invitation';
+
+  const existingPhoto = project.elements.find((e) => e.role === 'photo' && e.imageUrl);
+  const existingLogo = project.elements.find((e) => e.role === 'logo' && e.imageUrl);
+  const existingDress = project.elements.find((e) => e.label.toLowerCase().includes('tenue') || e.label.toLowerCase().includes('dress'))?.text;
+  const existingTitle = project.elements.find((e) => e.role === 'title')?.text;
+  const existingMsg = project.elements.find((e) => e.role === 'body')?.text;
+  const existingDate = project.elements.find((e) => e.role === 'date')?.text;
+  const existingVenue = project.elements.find((e) => e.role === 'venue')?.text;
+
+  const brief: StudioBrief = {
+    occasion: project.occasion,
+    names: existingTitle || project.eventNames || project.title,
+    title: project.title,
+    date: existingDate || project.eventDate || '',
+    time: '',
+    venue: existingVenue || project.eventVenue || '',
+    message: existingMsg || project.eventMessage || '',
+    contact: project.eventContact || '',
+    ambiance: project.ambianceId || 'moderne_epure',
+    colorPreference: 'palette',
+    preferredPaletteId: project.palette.id,
+    dressCode: existingDress,
+    language: project.language,
+    contentScope: isTicketTarget ? 'ticket_seul' : 'invitation_seule',
+    formatKey: targetFormatKey,
+    logoDataUrl: existingLogo?.imageUrl,
+    logoWidthPx: existingLogo?.imageWidthPx,
+    logoHeightPx: existingLogo?.imageHeightPx,
+    photoDataUrl: existingPhoto?.imageUrl,
+    photoWidthPx: existingPhoto?.imageWidthPx,
+    photoHeightPx: existingPhoto?.imageHeightPx,
+    photoSettings: existingPhoto?.photoSettings,
+  };
+
+  const ambiance =
+    STUDIO_AMBIANCES.find((a) => a.id === brief.ambiance) ?? STUDIO_AMBIANCES[0];
+  const comp =
+    STUDIO_COMPOSITIONS.find((c) => c.id === project.compositionId) ??
+    STUDIO_COMPOSITIONS[0];
+
+  return {
+    ...project,
+    type: nextType,
+    formatKey: targetFormatKey,
+    widthCm: spec.widthCm,
+    heightCm: spec.heightCm,
+    elements: buildElementsForComposition({
+      brief,
+      composition: comp,
+      palette: project.palette,
+      titleFont: ambiance.titleFont,
+      bodyFont: ambiance.bodyFont,
+      formatKey: targetFormatKey,
+      docType: nextType,
+    }),
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 export function clonePackForNewDate(
@@ -629,5 +913,163 @@ export async function requestStudioCopywriting(brief: StudioBrief): Promise<{
     return { versions: fallback, source: 'library' };
   } catch {
     return { versions: fallback, source: 'library' };
+  }
+}
+
+export interface DesignAssistantResult {
+  ok: true;
+  palettes: DesignPalette[];
+  ambianceId: StudioAmbianceId;
+  titleFont: DesignElement['fontFamily'];
+  suggestedMessage: string;
+  dressCodeLine: string;
+  eleganceAdvice: string;
+}
+
+export async function requestStudioDesignAssistant(params: {
+  occasion: OccasionType;
+  preferredColorsText: string;
+  names: string;
+  title: string;
+  venue: string;
+  date: string;
+  language: StudioBrief['language'];
+}): Promise<DesignAssistantResult | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/api/gemini/design-assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const data = (await res.json()) as {
+      error?: string;
+      palettes?: Array<{
+        id: string;
+        name: string;
+        background: string;
+        accent: string;
+        textPrimary: string;
+        textSecondary: string;
+        metallicFoil?: MetallicFoilId;
+      }>;
+      ambianceId?: StudioAmbianceId;
+      titleFont?: DesignElement['fontFamily'];
+      suggestedMessage?: string;
+      dressCodeLine?: string;
+      eleganceAdvice?: string;
+    };
+    if (!res.ok || !Array.isArray(data.palettes) || data.palettes.length === 0) {
+      return {
+        ok: false,
+        error: data.error || 'Impossible de générer vos harmonies sur mesure pour le moment.',
+      };
+    }
+
+    const palettes: DesignPalette[] = data.palettes.map((p) => ({
+      id: p.id,
+      name: p.name,
+      family: 'tons_bijoux',
+      moods: ['royal', 'luxe'],
+      background: p.background,
+      accent: p.accent,
+      textPrimary: p.textPrimary,
+      textSecondary: p.textSecondary,
+      borderColor: p.accent,
+      ornamentColor: p.accent,
+      stubColor: p.accent,
+      borderStyle: 'double-gold',
+      metallicFoil: p.metallicFoil ?? 'none',
+      tier: 'standard',
+    }));
+
+    return {
+      ok: true,
+      palettes,
+      ambianceId: data.ambianceId || 'moderne_epure',
+      titleFont: data.titleFont || 'Playfair Display',
+      suggestedMessage: data.suggestedMessage || '',
+      dressCodeLine: data.dressCodeLine || '',
+      eleganceAdvice: data.eleganceAdvice || '',
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Connexion interrompue avec l’assistant de création automatique.',
+    };
+  }
+}
+
+export interface PhotoStylingAssistantResult {
+  ok: true;
+  settings: PhotoRetouchSettings;
+  retouchSummary: string;
+  attireAdvice: string;
+  dressCodeLine: string;
+  matchedPalette: DesignPalette | null;
+}
+
+export async function requestPhotoStylingAssistant(params: {
+  occasion: OccasionType;
+  language: StudioBrief['language'];
+  photoDataUrl?: string;
+  preferredColorsText?: string;
+}): Promise<PhotoStylingAssistantResult | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/api/gemini/photo-styling', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const data = (await res.json()) as {
+      error?: string;
+      settings?: PhotoRetouchSettings;
+      retouchSummary?: string;
+      attireAdvice?: string;
+      dressCodeLine?: string;
+      matchedPalette?: {
+        name: string;
+        background: string;
+        accent: string;
+        textPrimary: string;
+        textSecondary: string;
+      } | null;
+    };
+    if (!res.ok || !data.settings) {
+      return {
+        ok: false,
+        error: data.error || 'Assistant photo & élégance indisponible actuellement.',
+      };
+    }
+    const mp = data.matchedPalette;
+    return {
+      ok: true,
+      settings: data.settings,
+      retouchSummary: data.retouchSummary || '',
+      attireAdvice: data.attireAdvice || '',
+      dressCodeLine: data.dressCodeLine || '',
+      matchedPalette: mp
+        ? {
+            id: `ai_outfit_${Date.now().toString(36)}`,
+            name: mp.name,
+            family: 'neutres',
+            moods: ['luxe', 'romantique'],
+            background: mp.background,
+            accent: mp.accent,
+            textPrimary: mp.textPrimary,
+            textSecondary: mp.textSecondary,
+            borderColor: mp.accent,
+            ornamentColor: mp.accent,
+            stubColor: mp.accent,
+            borderStyle: 'double-gold',
+            metallicFoil: 'none',
+            tier: 'standard',
+          }
+        : null,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Connexion interrompue avec l’assistant photo & élégance.',
+    };
   }
 }

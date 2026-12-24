@@ -131,6 +131,10 @@ export interface DesignPalette {
 
 export type PhotoRetouchPreset =
   | 'auto'
+  | 'elegance_royal'
+  | 'radiant_skin'
+  | 'evening_glam'
+  | 'heritage_warm'
   | 'portrait'
   | 'golden'
   | 'vivid'
@@ -147,6 +151,9 @@ export interface PhotoRetouchSettings {
   saturation: number;
   warmth: number;
   vignette: number;
+  softGlow?: number;
+  objectPositionY?: number;
+  zoom?: number;
   frame: PhotoFrameShape;
   frameBorder?: boolean;
 }
@@ -229,6 +236,9 @@ export interface StudioBrief {
   colorPreference: 'auto' | 'palette' | 'custom';
   preferredPaletteId?: string;
   preferredHex?: string;
+  preferredColorsText?: string;
+  dressCode?: string;
+  aiPalettes?: DesignPalette[];
   language: ContentLanguage;
   contentScope: 'invitation_seule' | 'ticket_seul' | 'pack_evenement';
   formatKey: FormatKey;
@@ -238,6 +248,7 @@ export interface StudioBrief {
   photoDataUrl?: string;
   photoWidthPx?: number;
   photoHeightPx?: number;
+  photoSettings?: PhotoRetouchSettings;
 }
 
 export interface DesignProject {

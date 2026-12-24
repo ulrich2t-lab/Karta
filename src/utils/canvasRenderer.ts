@@ -90,18 +90,27 @@ export async function compressImageFor300Dpi(
 export function buildPhotoFilterCss(settings?: PhotoRetouchSettings): string {
   if (!settings || settings.preset === 'original') return 'none';
   const presetMap: Record<string, { b: number; c: number; s: number; sep: number }> = {
-    auto: { b: 105, c: 108, s: 112, sep: 4 },
-    portrait: { b: 107, c: 103, s: 106, sep: 6 },
-    golden: { b: 106, c: 110, s: 118, sep: 18 },
-    vivid: { b: 104, c: 116, s: 132, sep: 0 },
-    bw_cinema: { b: 105, c: 122, s: 0, sep: 6 },
-    soft_pastel: { b: 110, c: 96, s: 90, sep: 8 },
+    auto: { b: 104, c: 106, s: 108, sep: 4 },
+    elegance_royal: { b: 105, c: 104, s: 103, sep: 7 },
+    radiant_skin: { b: 107, c: 101, s: 105, sep: 8 },
+    evening_glam: { b: 103, c: 112, s: 108, sep: 6 },
+    heritage_warm: { b: 105, c: 106, s: 108, sep: 14 },
+    portrait: { b: 107, c: 102, s: 104, sep: 6 },
+    golden: { b: 106, c: 108, s: 114, sep: 16 },
+    vivid: { b: 104, c: 116, s: 128, sep: 0 },
+    bw_cinema: { b: 105, c: 120, s: 0, sep: 4 },
+    soft_pastel: { b: 110, c: 96, s: 92, sep: 8 },
   };
   const base = presetMap[settings.preset] ?? presetMap.auto;
-  const b = Math.round(base.b + (settings.brightness - 100) * 0.6);
-  const c = Math.round(base.c + (settings.contrast - 100) * 0.6);
-  const s = Math.round(base.s * (settings.saturation / 100));
-  const sep = Math.max(0, Math.round(base.sep + settings.warmth * 0.5));
+  const glowLift = (settings.softGlow ?? 0) * 0.18;
+  const glowSoft = (settings.softGlow ?? 0) * 0.2;
+  const b = Math.round(base.b + (settings.brightness - 100) * 0.7 + glowLift);
+  const c = Math.max(70, Math.round(base.c + (settings.contrast - 100) * 0.7 - glowSoft));
+  const s =
+    settings.preset === 'bw_cinema'
+      ? 0
+      : Math.max(0, Math.round(base.s * (settings.saturation / 100)));
+  const sep = Math.max(0, Math.round(base.sep + settings.warmth * 0.55));
   return `brightness(${b}%) contrast(${c}%) saturate(${s}%) sepia(${sep}%)`;
 }
 
@@ -412,15 +421,17 @@ export async function renderProjectToCanvas(
       if (!img) continue;
       const drawW = (el.widthPct / 100) * trimW;
       const aspect = (img.naturalHeight || 1) / (img.naturalWidth || 1);
+      const frame = el.photoSettings?.frame ?? 'rounded';
       const drawH =
-        el.photoSettings?.frame === 'circle' || el.photoSettings?.frame === 'arch'
-          ? drawW * 1.12
-          : Math.min(trimH * 0.48, drawW * aspect);
+        frame === 'circle'
+          ? drawW
+          : frame === 'arch'
+            ? drawW * 1.15
+            : Math.min(trimH * 0.48, drawW * aspect);
       const drawX = bleedPx + (el.xPct / 100) * trimW;
       const drawY = bleedPx + (el.yPct / 100) * trimH;
 
       ctx.save();
-      const frame = el.photoSettings?.frame ?? 'rounded';
       ctx.beginPath();
       if (frame === 'circle') {
         const radius = Math.min(drawW, drawH) / 2;
@@ -442,6 +453,8 @@ export async function renderProjectToCanvas(
       ctx.filter = buildPhotoFilterCss(el.photoSettings);
       const imgAspect = (img.naturalWidth || 1) / (img.naturalHeight || 1);
       const boxAspect = drawW / (drawH || 1);
+      const zoom = Math.max(1, Math.min(1.6, el.photoSettings?.zoom ?? 1));
+      const posYPct = Math.max(0, Math.min(100, el.photoSettings?.objectPositionY ?? 22)) / 100;
       let sx = 0;
       let sy = 0;
       let sw = img.naturalWidth;
@@ -451,9 +464,52 @@ export async function renderProjectToCanvas(
         sx = (img.naturalWidth - sw) / 2;
       } else {
         sh = img.naturalWidth / boxAspect;
-        sy = (img.naturalHeight - sh) / 2;
+        sy = (img.naturalHeight - sh) * posYPct;
+      }
+      if (zoom > 1) {
+        const nextSw = sw / zoom;
+        const nextSh = sh / zoom;
+        sx += (sw - nextSw) / 2;
+        sy += (sh - nextSh) * posYPct;
+        sw = nextSw;
+        sh = nextSh;
       }
       ctx.drawImage(img, sx, sy, sw, sh, drawX, drawY, drawW, drawH);
+      ctx.filter = 'none';
+
+      // Subtle elegance vignette & soft warm sheen when enabled
+      const vignetteAmt = Math.max(0, Math.min(45, el.photoSettings?.vignette ?? 0)) / 100;
+      if (vignetteAmt > 0.01) {
+        const cx = drawX + drawW / 2;
+        const cy = drawY + drawH / 2;
+        const grad = ctx.createRadialGradient(
+          cx,
+          cy,
+          Math.min(drawW, drawH) * 0.28,
+          cx,
+          cy,
+          Math.max(drawW, drawH) * 0.72
+        );
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, `rgba(15,12,10,${(vignetteAmt * 0.95).toFixed(2)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(drawX, drawY, drawW, drawH);
+      }
+      const glowAmt = Math.max(0, Math.min(30, el.photoSettings?.softGlow ?? 0)) / 100;
+      if (glowAmt > 0.02) {
+        const glowGrad = ctx.createRadialGradient(
+          drawX + drawW / 2,
+          drawY + drawH * 0.35,
+          0,
+          drawX + drawW / 2,
+          drawY + drawH * 0.35,
+          Math.max(drawW, drawH) * 0.75
+        );
+        glowGrad.addColorStop(0, `rgba(255,244,224,${(glowAmt * 0.45).toFixed(2)})`);
+        glowGrad.addColorStop(1, 'rgba(255,244,224,0)');
+        ctx.fillStyle = glowGrad;
+        ctx.fillRect(drawX, drawY, drawW, drawH);
+      }
       ctx.restore();
 
       if (el.photoSettings?.frameBorder !== false) {
@@ -915,24 +971,41 @@ export function generateQualityCertificate(project: DesignProject): QualityCerti
 export async function exportPackAsZip(
   packProjects: DesignProject[],
   certificate: QualityCertificate,
-  onProgress?: (pct: number, label: string) => void
+  onProgress?: (pct: number, label: string) => void,
+  options?: { qrLocked?: boolean }
 ): Promise<{ blob: Blob; filename: string }> {
   const zip = new JSZip();
   const total = packProjects.length * 2 + 1;
   let step = 0;
 
-  for (const item of packProjects) {
+  for (let i = 0; i < packProjects.length; i++) {
+    const item = packProjects[i];
     const spec = FORMAT_SPECS[item.formatKey];
-    const folderName = `${item.type}-${item.formatKey}`;
-    onProgress?.(Math.round((step / total) * 100), `PNG HD : ${spec.label.fr}`);
-    const pngRes = await exportProjectBlob(item, { format: 'png', watermark: false });
+    const titleSlug = item.title
+      .split(' · ')
+      .slice(1)
+      .join('-')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    const folderName = `${String(i + 1).padStart(2, '0')}-${titleSlug || `${item.type}-${item.formatKey}`}`;
+    const isTicket = item.type === 'ticket';
+
+    onProgress?.(Math.round((step / total) * 100), `PNG HD : ${item.title.split(' · ')[1] || spec.label.fr}`);
+    const pngRes = await exportProjectBlob(item, {
+      format: 'png',
+      watermark: false,
+      qrLocked: isTicket ? options?.qrLocked : undefined,
+    });
     zip.file(`${folderName}/${pngRes.filename}`, pngRes.blob);
     step++;
 
     await new Promise((r) => setTimeout(r, 0));
 
-    onProgress?.(Math.round((step / total) * 100), `PDF 300 DPI : ${spec.label.fr}`);
-    const pdfRes = await exportProjectPrintPdf(item, false);
+    onProgress?.(Math.round((step / total) * 100), `PDF 300 DPI : ${item.title.split(' · ')[1] || spec.label.fr}`);
+    const pdfRes = await exportProjectPrintPdf(item, false, false);
     zip.file(`${folderName}/${pdfRes.filename}`, pdfRes.blob);
     step++;
 
@@ -944,9 +1017,11 @@ export async function exportPackAsZip(
   }
 
   const certLines = [
-    'CERTIFICAT PRÊT À IMPRIMER — KARTA STUDIO',
+    'CERTIFICAT PRÊT À IMPRIMER — KARTA SERVICES',
     `Émis le : ${new Date(certificate.issuedAt).toLocaleString('fr-FR')}`,
     `Statut : ${certificate.scoreLabel}`,
+    `Pièces incluses dans ce pack (${packProjects.length}) :`,
+    ...packProjects.map((p, idx) => `  ${idx + 1}. ${p.title} (${FORMAT_SPECS[p.formatKey].label.fr})`),
     '',
     `[${certificate.dpi300Validated ? 'OK' : 'INFO'}] Résolution 300 DPI validée`,
     `[${certificate.bleed3mmIncluded ? 'OK' : 'INFO'}] Fond perdu 3 mm inclus`,
@@ -963,7 +1038,7 @@ export async function exportPackAsZip(
   onProgress?.(98, 'Compression ZIP...');
   const zipBlob = await zip.generateAsync({ type: 'blob' });
   onProgress?.(100, 'Pack prêt');
-  return { blob: zipBlob, filename: 'karta-pack-evenement.zip' };
+  return { blob: zipBlob, filename: 'karta-pack-evenement-complet.zip' };
 }
 
 export async function exportBatchGuests(params: {
