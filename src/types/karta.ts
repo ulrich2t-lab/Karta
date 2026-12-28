@@ -39,6 +39,7 @@ export type FormatKey =
   | 'five_by_seven'
   | 'four_by_six'
   | 'carre'
+  | 'carte_identite'
   | 'ticket_souche'
   | 'ticket_compact'
   | 'statut_vertical';
@@ -109,6 +110,19 @@ export type MotifType =
   | 'stage-spotlight'
   | 'velvet-marquee';
 
+export type LuxuryStyleId =
+  | 'none'
+  | 'embossed_rose'
+  | 'satin_bow_pearl'
+  | 'wax_seal_ribbon'
+  | 'bronze_split_rings'
+  | 'floral_vintage_ticket'
+  | 'royal_cathedral'
+  | 'art_deco_gatsby'
+  | 'botanical_olive_arch'
+  | 'velvet_ribbon_pass'
+  | 'imperial_medallion';
+
 export interface DesignPalette {
   id: string;
   name: string;
@@ -124,6 +138,7 @@ export interface DesignPalette {
   stubColor?: string;
   borderStyle: BorderStyleType;
   motif?: MotifType;
+  luxuryStyle?: LuxuryStyleId;
   metallicFoil?: MetallicFoilId;
   gradient?: GradientSpec;
   tier: 'standard' | 'pro';
@@ -160,6 +175,8 @@ export interface PhotoRetouchSettings {
 
 export type FontFamilyName =
   | 'Playfair Display'
+  | 'Great Vibes'
+  | 'Cormorant Garamond'
   | 'Bricolage Grotesque'
   | 'Plus Jakarta Sans'
   | 'Amiri'
@@ -233,6 +250,7 @@ export interface StudioBrief {
   message: string;
   contact: string;
   ambiance: StudioAmbianceId;
+  luxuryStyle?: LuxuryStyleId;
   colorPreference: 'auto' | 'palette' | 'custom';
   preferredPaletteId?: string;
   preferredHex?: string;

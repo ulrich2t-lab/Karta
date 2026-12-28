@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type {
   DesignPalette,
+  LuxuryStyleId,
   MeasureUnit,
   OccasionType,
   TemplateItem,
@@ -20,6 +21,7 @@ import type {
 import { t } from '../data/i18n.ts';
 import { OCCASION_META, formatDimensionLabel, FORMAT_SPECS } from '../data/formats.ts';
 import { COLOR_PREFERENCE_SHORTCUTS, EVENT_STYLING_PROFILES } from '../data/eventStyling.ts';
+import { HAUTE_SHOWCASE_ITEMS } from '../data/luxuryStyles.ts';
 import { getPaletteById } from '../data/palettes.ts';
 import { buildEventPack } from '../utils/studioComposer.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
@@ -29,7 +31,11 @@ interface HomeViewProps {
   unit: MeasureUnit;
   templates: TemplateItem[];
   onOpenCatalog: (occasion?: OccasionType, docType?: 'all' | 'invitation' | 'ticket' | 'remerciement') => void;
-  onOpenStudio: (occasion?: OccasionType, scope?: 'invitation_seule' | 'ticket_seul' | 'pack_evenement') => void;
+  onOpenStudio: (
+    occasion?: OccasionType,
+    scope?: 'invitation_seule' | 'ticket_seul' | 'pack_evenement',
+    luxuryStyle?: LuxuryStyleId
+  ) => void;
   onOpenPricing: () => void;
   onUseTemplate: (tpl: TemplateItem) => void;
 }
@@ -57,7 +63,7 @@ const SHOWCASE_PALETTES: Array<{
 }> = [
   {
     id: 'emeraude_creme',
-    label: 'Émeraude & Crème',
+    label: 'Cathédrale Émeraude',
     occasion: 'mariage',
     names: 'Amina & Thomas',
     venue: 'Domaine des Oliviers',
@@ -65,146 +71,164 @@ const SHOWCASE_PALETTES: Array<{
     dressCode: 'Tenue de cérémonie élégante',
     palette: {
       id: 'home_sc_emeraude',
-      name: 'Émeraude & Crème',
+      name: 'Émeraude & Or',
       family: 'verts',
       moods: ['royal', 'luxe'],
-      background: '#113A2E',
-      accent: '#E2BE68',
-      textPrimary: '#FAF6EE',
-      textSecondary: '#C8D8D1',
-      borderColor: '#E2BE68',
-      ornamentColor: '#E2BE68',
-      stubColor: '#E2BE68',
+      background: '#0A3125',
+      accent: '#E9C46A',
+      textPrimary: '#FCF7EC',
+      textSecondary: '#CFE0D7',
+      borderColor: '#E4BD63',
+      ornamentColor: '#E9C46A',
+      stubColor: '#E4BD63',
       borderStyle: 'double-gold',
+      luxuryStyle: 'royal_cathedral',
       metallicFoil: 'gold',
+      gradient: { enabled: true, colors: ['#062119', '#0E3F30', '#07281E'], angleDeg: 145 },
       tier: 'standard',
     },
   },
   {
     id: 'bordeaux_champagne',
-    label: 'Bordeaux & Champagne',
-    occasion: 'gala',
-    names: 'Gala de Prestige',
+    label: 'Sceau Bordeaux',
+    occasion: 'mariage',
+    names: 'Élise & David',
     venue: 'Grand Salon Étoile',
     date: 'Vendredi 18 sept. · 20h00',
-    dressCode: 'Tenue de gala / Black Tie',
+    dressCode: 'Bordeaux & Ivoire',
     palette: {
       id: 'home_sc_bordeaux',
-      name: 'Bordeaux & Champagne',
+      name: 'Ivoire & Sceau Bordeaux',
       family: 'rouges_bordeaux',
       moods: ['luxe', 'royal'],
-      background: '#48131E',
-      accent: '#E6C67E',
-      textPrimary: '#FDF7EE',
-      textSecondary: '#E3CFD1',
-      borderColor: '#E6C67E',
-      ornamentColor: '#E6C67E',
-      stubColor: '#E6C67E',
-      borderStyle: 'double-gold',
-      metallicFoil: 'champagne',
+      background: '#FBF9F4',
+      accent: '#6F1426',
+      textPrimary: '#4E111E',
+      textSecondary: '#7A4750',
+      borderColor: '#CBB8A0',
+      ornamentColor: '#6F1426',
+      stubColor: '#6F1426',
+      borderStyle: 'minimal-hairline',
+      luxuryStyle: 'wax_seal_ribbon',
+      metallicFoil: 'none',
       tier: 'standard',
     },
   },
   {
     id: 'bleu_roi_blanc',
-    label: 'Bleu roi & Blanc',
-    occasion: 'anniversaire',
-    names: 'Nadia · 30 ans',
+    label: 'Gatsby Nuit & Or',
+    occasion: 'fin_annee',
+    names: 'Réveillon 2027',
     venue: 'Terrasse Azur',
-    date: 'Samedi 10 oct. · 19h30',
+    date: 'Jeudi 31 déc. · 20h30',
     dressCode: 'Chic cocktail & touche dorée',
     palette: {
       id: 'home_sc_bleu',
-      name: 'Bleu roi & Blanc',
+      name: 'Nuit Gatsby & Champagne',
       family: 'turquoises_bleus',
       moods: ['festif', 'royal'],
-      background: '#173B7A',
-      accent: '#F0C76B',
-      textPrimary: '#FFFFFF',
-      textSecondary: '#D2DDF0',
-      borderColor: '#F0C76B',
-      ornamentColor: '#F0C76B',
-      stubColor: '#F0C76B',
-      borderStyle: 'double-gold',
-      metallicFoil: 'gold',
+      background: '#0F1A2E',
+      accent: '#E8C574',
+      textPrimary: '#FCF7EA',
+      textSecondary: '#C4CEE0',
+      borderColor: '#DFB85C',
+      ornamentColor: '#E8C574',
+      stubColor: '#DFB85C',
+      borderStyle: 'geometric-motif',
+      luxuryStyle: 'art_deco_gatsby',
+      metallicFoil: 'champagne',
+      gradient: { enabled: true, colors: ['#0A1221', '#162642', '#0B1526'], angleDeg: 150 },
       tier: 'standard',
     },
   },
   {
-    id: 'terracotta_lin',
-    label: 'Terracotta & Lin',
-    occasion: 'fiancailles',
-    names: 'Clara & Mehdi',
-    venue: 'Jardin de la Cour',
-    date: 'Dimanche 6 sept. · 16h00',
-    dressCode: 'Tons lin, sable & terracotta',
+    id: 'olive_lin',
+    label: 'Couronne Olivier',
+    occasion: 'bapteme',
+    names: 'Baptême de Maya',
+    venue: 'Maison des Cèdres',
+    date: 'Dimanche 6 sept. · 12h00',
+    dressCode: 'Tons lin, sauge & naturel',
     palette: {
-      id: 'home_sc_terracotta',
-      name: 'Terracotta & Lin',
-      family: 'oranges_terracotta',
+      id: 'home_sc_olive',
+      name: 'Lin Sauge & Olivier',
+      family: 'verts',
       moods: ['romantique', 'nature'],
-      background: '#F6EFE6',
-      accent: '#B4583A',
-      textPrimary: '#2F1D15',
-      textSecondary: '#6B5246',
-      borderColor: '#B4583A',
-      ornamentColor: '#B4583A',
-      stubColor: '#B4583A',
-      borderStyle: 'geometric-motif',
-      metallicFoil: 'copper',
+      background: '#F8F5EE',
+      accent: '#4F6950',
+      textPrimary: '#243025',
+      textSecondary: '#5D6E5E',
+      borderColor: '#C2A66B',
+      ornamentColor: '#5B7658',
+      stubColor: '#C2A66B',
+      borderStyle: 'festive-arch',
+      luxuryStyle: 'botanical_olive_arch',
+      metallicFoil: 'champagne',
       tier: 'standard',
     },
   },
   {
     id: 'rose_sauge',
-    label: 'Rose poudré & Sauge',
-    occasion: 'bapteme',
-    names: 'Baptême de Léa',
-    venue: 'Maison Blanche',
-    date: 'Dimanche 20 sept. · 12h30',
-    dressCode: 'Tenue claire & pastel',
+    label: 'Nœud Satin & Perle',
+    occasion: 'fiancailles',
+    names: 'Clara & Mehdi',
+    venue: 'Conservatoire du Jardin',
+    date: 'Dimanche 20 sept. · 16h00',
+    dressCode: 'Tenue claire & champagne',
     palette: {
       id: 'home_sc_rose',
-      name: 'Rose poudré & Sauge',
+      name: 'Perle & Satin Champagne',
       family: 'pastels',
-      moods: ['romantique', 'enfantin'],
-      background: '#FBF4F2',
-      accent: '#5C7762',
-      textPrimary: '#2B2221',
-      textSecondary: '#6B5A58',
-      borderColor: '#C99B97',
-      ornamentColor: '#5C7762',
-      stubColor: '#5C7762',
-      borderStyle: 'festive-arch',
-      metallicFoil: 'rose_gold',
+      moods: ['romantique', 'luxe'],
+      background: '#FDF4EC',
+      accent: '#A78447',
+      textPrimary: '#47251D',
+      textSecondary: '#735046',
+      borderColor: '#C9A461',
+      ornamentColor: '#E5CFA8',
+      stubColor: '#B89457',
+      borderStyle: 'double-gold',
+      luxuryStyle: 'satin_bow_pearl',
+      metallicFoil: 'champagne',
       tier: 'standard',
     },
   },
   {
-    id: 'violet_argent',
-    label: 'Prune & Argent',
-    occasion: 'soiree',
-    names: 'Soirée Éclipse',
-    venue: 'Pavillon Lumière',
-    date: 'Samedi 14 nov. · 21h00',
-    dressCode: 'Chic nocturne & reflets argent',
+    id: 'saphir_imperial',
+    label: 'Médaillon Saphir',
+    occasion: 'gala',
+    names: 'Gala de Prestige',
+    venue: 'Palais des Congrès',
+    date: 'Samedi 14 nov. · 19h30',
+    dressCode: 'Black Tie & reflets or',
     palette: {
-      id: 'home_sc_prune',
-      name: 'Prune & Argent',
-      family: 'violets_lavande',
-      moods: ['luxe', 'festif'],
-      background: '#381B38',
-      accent: '#D2D6E2',
-      textPrimary: '#FCF5FA',
-      textSecondary: '#DEC8DC',
-      borderColor: '#D2D6E2',
-      ornamentColor: '#D2D6E2',
-      stubColor: '#D2D6E2',
+      id: 'home_sc_saphir',
+      name: 'Saphir Impérial & Or',
+      family: 'turquoises_bleus',
+      moods: ['luxe', 'royal'],
+      background: '#112548',
+      accent: '#ECC872',
+      textPrimary: '#FAF7F0',
+      textSecondary: '#C8D4E8',
+      borderColor: '#DFB85C',
+      ornamentColor: '#ECC872',
+      stubColor: '#DFB85C',
       borderStyle: 'double-gold',
-      metallicFoil: 'silver',
+      luxuryStyle: 'imperial_medallion',
+      metallicFoil: 'gold',
+      gradient: { enabled: true, colors: ['#0B1A33', '#193566', '#0D1E3A'], angleDeg: 145 },
       tier: 'standard',
     },
   },
+];
+
+const HERO_STYLES: Array<{ id: LuxuryStyleId; label: string }> = [
+  { id: 'royal_cathedral', label: 'Cathédrale' },
+  { id: 'art_deco_gatsby', label: 'Art Déco' },
+  { id: 'imperial_medallion', label: 'Médaillon' },
+  { id: 'botanical_olive_arch', label: 'Olivier' },
+  { id: 'embossed_rose', label: 'Gaufrage' },
+  { id: 'wax_seal_ribbon', label: 'Sceau' },
 ];
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -218,6 +242,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const copy = t(lang);
   const [demoPaletteId, setDemoPaletteId] = useState(DEMO_PALETTE_IDS[0]);
+  const [heroStyleId, setHeroStyleId] = useState<LuxuryStyleId>('royal_cathedral');
   const [showcaseId, setShowcaseId] = useState(SHOWCASE_PALETTES[0].id);
   const demoPalette = getPaletteById(demoPaletteId);
   const featured = templates.filter((tpl) => tpl.type !== 'ticket').slice(0, 4);
@@ -311,7 +336,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="mx-auto w-full max-w-[300px] space-y-4">
             <DesignPreviewCard
               title="Claire & Karim"
-              palette={demoPalette}
+              palette={{ ...demoPalette, luxuryStyle: heroStyleId }}
               widthCm={14.8}
               heightCm={21}
               type="invitation"
@@ -324,11 +349,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   label: 'Eyebrow',
                   role: 'accent',
                   text: lang === 'ar' ? 'دعوة زفاف' : lang === 'en' ? 'Official Invitation' : 'Invitation officielle',
-                  xPct: 10,
+                  xPct: 12,
                   yPct: 18,
-                  widthPct: 80,
-                  fontSizePt: 9,
-                  fontFamily: lang === 'ar' ? 'Noto Sans Arabic' : 'Plus Jakarta Sans',
+                  widthPct: 76,
+                  fontSizePt: 8.5,
+                  fontFamily: lang === 'ar' ? 'Noto Sans Arabic' : 'Cormorant Garamond',
                   color: demoPalette.accent,
                   align: 'center',
                   fontWeight: '600',
@@ -341,14 +366,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   label: 'Names',
                   role: 'title',
                   text: lang === 'ar' ? 'ليلى وكريم' : 'Claire & Karim',
-                  xPct: 8,
-                  yPct: 34,
-                  widthPct: 84,
-                  fontSizePt: 26,
-                  fontFamily: lang === 'ar' ? 'Amiri' : 'Playfair Display',
+                  xPct: 10,
+                  yPct: 33,
+                  widthPct: 80,
+                  fontSizePt: 30,
+                  fontFamily: lang === 'ar' ? 'Amiri' : 'Great Vibes',
                   color: demoPalette.textPrimary,
                   align: 'center',
-                  fontWeight: '700',
+                  fontWeight: '400',
                 },
                 {
                   id: 'h3',
@@ -361,11 +386,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       : lang === 'en'
                         ? 'Join us for an evening of joy, music, and celebration.'
                         : 'Nous avons la joie de vous convier à notre célébration.',
-                  xPct: 12,
+                  xPct: 16,
                   yPct: 55,
-                  widthPct: 76,
+                  widthPct: 68,
                   fontSizePt: 10.5,
-                  fontFamily: lang === 'ar' ? 'Noto Sans Arabic' : 'Plus Jakarta Sans',
+                  fontFamily: lang === 'ar' ? 'Noto Sans Arabic' : 'Cormorant Garamond',
                   color: demoPalette.textSecondary,
                   align: 'center',
                   fontWeight: '400',
@@ -376,11 +401,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   label: 'Date',
                   role: 'date',
                   text: '24 · 08 · 2026 · 19:00',
-                  xPct: 10,
-                  yPct: 75,
-                  widthPct: 80,
-                  fontSizePt: 11,
-                  fontFamily: 'Plus Jakarta Sans',
+                  xPct: 14,
+                  yPct: 73,
+                  widthPct: 72,
+                  fontSizePt: 10.5,
+                  fontFamily: 'Cormorant Garamond',
                   color: demoPalette.accent,
                   align: 'center',
                   fontWeight: '700',
@@ -418,9 +443,436 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   );
                 })}
               </div>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {HERO_STYLES.map((st) => {
+                  const active = st.id === heroStyleId;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setHeroStyleId(st.id)}
+                      className={`rounded-md px-2 py-1 text-[10px] font-semibold transition whitespace-nowrap ${
+                        active
+                          ? 'bg-[#D9A441] text-[#0F0E12]'
+                          : 'bg-white/10 text-stone-300 hover:bg-white/20'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Collection Haute Papeterie — Matching & Surpassing Luxury Prototypes */}
+      <section className="space-y-6 rounded-2xl border border-stone-200 bg-[#F6F1E9] p-5 shadow-xs sm:p-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl space-y-1.5">
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-900">
+              {lang === 'en'
+                ? 'Haute Stationery Collection'
+                : lang === 'ar'
+                  ? 'مجموعة القرطاسية الفاخرة'
+                  : 'Collection Haute Papeterie'}
+            </div>
+            <h2 className="font-serif text-2xl font-bold text-[#1A1612] sm:text-3xl">
+              {lang === 'en'
+                ? 'Wax seals, satin bows, embossed roses & vintage floral tickets'
+                : lang === 'ar'
+                  ? 'أختام شمع، شرائط ساتان، ورد بارز وتذاكر زهور'
+                  : 'Sceaux de cire, rubans satin, relief floral & billets d’exception'}
+            </h2>
+            <p className="text-sm text-stone-600">
+              {lang === 'en'
+                ? 'Each finish adapts to your colors, your names/monogram and exports crisp at 300 DPI.'
+                : lang === 'ar'
+                  ? 'كل تصميم يتكيف تلقائياً مع ألوانكم وأسمائكم ويُطبع بدقة 300 DPI.'
+                  : 'Chaque finition s’adapte automatiquement à vos couleurs, à vos initiales sur le sceau de cire, et s’imprime en 300 DPI.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenStudio('mariage', 'pack_evenement', 'royal_cathedral')}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800 whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="h-4 w-4" />
+            {lang === 'en' ? 'Open Couture Studio' : lang === 'ar' ? 'فتح الاستوديو الفاخر' : 'Créer dans le Studio'}
+          </button>
+        </div>
+
+        {(() => {
+          const portraitItems = HAUTE_SHOWCASE_ITEMS.filter(
+            (i) => i.type !== 'ticket' && i.formatKey !== 'carte_identite'
+          );
+          const wideItems = HAUTE_SHOWCASE_ITEMS.filter(
+            (i) => i.type === 'ticket' || i.formatKey === 'carte_identite'
+          );
+          const renderHauteCard = (item: (typeof HAUTE_SHOWCASE_ITEMS)[number]) => {
+            const spec = FORMAT_SPECS[item.formatKey];
+            const isTicket = item.type === 'ticket';
+            const isIdCard = item.formatKey === 'carte_identite';
+            const isBronze = item.styleId === 'bronze_split_rings';
+            const isFloralTk = item.styleId === 'floral_vintage_ticket';
+            const isVelvetTk = item.styleId === 'velvet_ribbon_pass';
+            const isWide = isTicket || isIdCard;
+
+            const previewEls = isBronze
+              ? [
+                  {
+                    id: `${item.id}_k`,
+                    kind: 'text' as const,
+                    label: 'Titre',
+                    role: 'accent' as const,
+                    text: item.kicker,
+                    xPct: 4,
+                    yPct: 10,
+                    widthPct: 58,
+                    fontSizePt: 15,
+                    fontFamily: 'Great Vibes' as const,
+                    color: item.palette.accent,
+                    align: 'center' as const,
+                    fontWeight: '400' as const,
+                  },
+                  {
+                    id: `${item.id}_n`,
+                    kind: 'text' as const,
+                    label: 'Noms',
+                    role: 'title' as const,
+                    text: item.names,
+                    xPct: 4,
+                    yPct: 31,
+                    widthPct: 58,
+                    fontSizePt: 15.5,
+                    fontFamily: 'Great Vibes' as const,
+                    color: item.palette.accent,
+                    align: 'center' as const,
+                    fontWeight: '400' as const,
+                  },
+                  {
+                    id: `${item.id}_d`,
+                    kind: 'text' as const,
+                    label: 'Date',
+                    role: 'date' as const,
+                    text: item.date,
+                    xPct: 4,
+                    yPct: 57,
+                    widthPct: 58,
+                    fontSizePt: 8.2,
+                    fontFamily: 'Plus Jakarta Sans' as const,
+                    color: item.palette.textPrimary,
+                    align: 'center' as const,
+                    fontWeight: '700' as const,
+                  },
+                  {
+                    id: `${item.id}_v`,
+                    kind: 'text' as const,
+                    label: 'Lieu',
+                    role: 'venue' as const,
+                    text: item.venue,
+                    xPct: 5,
+                    yPct: 72,
+                    widthPct: 56,
+                    fontSizePt: 7,
+                    fontFamily: 'Plus Jakarta Sans' as const,
+                    color: item.palette.textSecondary,
+                    align: 'center' as const,
+                    fontWeight: '400' as const,
+                  },
+                ]
+              : isFloralTk
+                ? [
+                    {
+                      id: `${item.id}_k`,
+                      kind: 'text' as const,
+                      label: 'En-tête',
+                      role: 'accent' as const,
+                      text: item.kicker,
+                      xPct: 18,
+                      yPct: 16,
+                      widthPct: 48,
+                      fontSizePt: 7.5,
+                      fontFamily: 'Cormorant Garamond' as const,
+                      color: item.palette.textSecondary,
+                      align: 'center' as const,
+                      fontWeight: '700' as const,
+                      uppercase: true,
+                      letterSpacingEm: 0.14,
+                    },
+                    {
+                      id: `${item.id}_n`,
+                      kind: 'text' as const,
+                      label: 'Noms',
+                      role: 'title' as const,
+                      text: item.names,
+                      xPct: 16,
+                      yPct: 30,
+                      widthPct: 52,
+                      fontSizePt: 22,
+                      fontFamily: 'Great Vibes' as const,
+                      color: item.palette.textPrimary,
+                      align: 'center' as const,
+                      fontWeight: '400' as const,
+                    },
+                    {
+                      id: `${item.id}_d`,
+                      kind: 'text' as const,
+                      label: 'Date',
+                      role: 'date' as const,
+                      text: item.date,
+                      xPct: 18,
+                      yPct: 60,
+                      widthPct: 48,
+                      fontSizePt: 9,
+                      fontFamily: 'Cormorant Garamond' as const,
+                      color: item.palette.accent,
+                      align: 'center' as const,
+                      fontWeight: '700' as const,
+                    },
+                    {
+                      id: `${item.id}_v`,
+                      kind: 'text' as const,
+                      label: 'Lieu',
+                      role: 'venue' as const,
+                      text: item.venue,
+                      xPct: 18,
+                      yPct: 74,
+                      widthPct: 48,
+                      fontSizePt: 8.2,
+                      fontFamily: 'Cormorant Garamond' as const,
+                      color: item.palette.textSecondary,
+                      align: 'center' as const,
+                      fontWeight: '600' as const,
+                    },
+                  ]
+                : isVelvetTk
+                  ? [
+                      {
+                        id: `${item.id}_k`,
+                        kind: 'text' as const,
+                        label: 'En-tête',
+                        role: 'accent' as const,
+                        text: item.kicker,
+                        xPct: 7,
+                        yPct: 16,
+                        widthPct: 58,
+                        fontSizePt: 7.5,
+                        fontFamily: 'Plus Jakarta Sans' as const,
+                        color: item.palette.accent,
+                        align: 'left' as const,
+                        fontWeight: '700' as const,
+                        uppercase: true,
+                        letterSpacingEm: 0.14,
+                      },
+                      {
+                        id: `${item.id}_n`,
+                        kind: 'text' as const,
+                        label: 'Titre',
+                        role: 'title' as const,
+                        text: item.names,
+                        xPct: 7,
+                        yPct: 30,
+                        widthPct: 58,
+                        fontSizePt: 18,
+                        fontFamily: 'Bricolage Grotesque' as const,
+                        color: item.palette.textPrimary,
+                        align: 'left' as const,
+                        fontWeight: '700' as const,
+                      },
+                      {
+                        id: `${item.id}_d`,
+                        kind: 'text' as const,
+                        label: 'Date',
+                        role: 'date' as const,
+                        text: item.date,
+                        xPct: 7,
+                        yPct: 59,
+                        widthPct: 58,
+                        fontSizePt: 8.5,
+                        fontFamily: 'Plus Jakarta Sans' as const,
+                        color: item.palette.accent,
+                        align: 'left' as const,
+                        fontWeight: '700' as const,
+                      },
+                      {
+                        id: `${item.id}_v`,
+                        kind: 'text' as const,
+                        label: 'Lieu',
+                        role: 'venue' as const,
+                        text: item.venue,
+                        xPct: 7,
+                        yPct: 74,
+                        widthPct: 58,
+                        fontSizePt: 7.8,
+                        fontFamily: 'Plus Jakarta Sans' as const,
+                        color: item.palette.textSecondary,
+                        align: 'left' as const,
+                        fontWeight: '400' as const,
+                      },
+                    ]
+                : [
+                    {
+                      id: `${item.id}_k`,
+                      kind: 'text' as const,
+                      label: 'En-tête',
+                      role: 'accent' as const,
+                      text: item.kicker,
+                      xPct: 12,
+                      yPct:
+                        item.styleId === 'satin_bow_pearl' ||
+                        item.styleId === 'imperial_medallion'
+                          ? 26
+                          : item.styleId === 'botanical_olive_arch'
+                            ? 24
+                            : item.styleId === 'royal_cathedral' ||
+                                item.styleId === 'art_deco_gatsby'
+                              ? 21
+                              : 22,
+                      widthPct: 76,
+                      fontSizePt: 8.5,
+                      fontFamily: 'Cormorant Garamond' as const,
+                      color: item.palette.textSecondary,
+                      align: 'center' as const,
+                      fontWeight: '600' as const,
+                      italic: item.styleId === 'wax_seal_ribbon',
+                    },
+                    {
+                      id: `${item.id}_n`,
+                      kind: 'text' as const,
+                      label: 'Noms',
+                      role: 'title' as const,
+                      text: item.names,
+                      xPct: 10,
+                      yPct:
+                        item.styleId === 'satin_bow_pearl' ||
+                        item.styleId === 'imperial_medallion'
+                          ? 37
+                          : item.styleId === 'botanical_olive_arch'
+                            ? 35
+                            : 33,
+                      widthPct: 80,
+                      fontSizePt:
+                        item.styleId === 'wax_seal_ribbon' ||
+                        item.styleId === 'satin_bow_pearl' ||
+                        item.styleId === 'art_deco_gatsby' ||
+                        item.styleId === 'imperial_medallion'
+                          ? 23
+                          : 29,
+                      fontFamily:
+                        item.styleId === 'wax_seal_ribbon' ||
+                        item.styleId === 'satin_bow_pearl' ||
+                        item.styleId === 'art_deco_gatsby' ||
+                        item.styleId === 'imperial_medallion'
+                          ? ('Cormorant Garamond' as const)
+                          : ('Great Vibes' as const),
+                      color:
+                        item.styleId === 'royal_cathedral' ||
+                        item.styleId === 'art_deco_gatsby' ||
+                        item.styleId === 'imperial_medallion'
+                          ? item.palette.accent
+                          : item.palette.textPrimary,
+                      align: 'center' as const,
+                      fontWeight:
+                        item.styleId === 'wax_seal_ribbon' ||
+                        item.styleId === 'satin_bow_pearl' ||
+                        item.styleId === 'art_deco_gatsby' ||
+                        item.styleId === 'imperial_medallion'
+                          ? ('700' as const)
+                          : ('400' as const),
+                    },
+                    {
+                      id: `${item.id}_d`,
+                      kind: 'text' as const,
+                      label: 'Date',
+                      role: 'date' as const,
+                      text: item.date,
+                      xPct: 14,
+                      yPct: item.styleId === 'wax_seal_ribbon' ? 58 : 61,
+                      widthPct: 72,
+                      fontSizePt: 9.5,
+                      fontFamily: 'Cormorant Garamond' as const,
+                      color: item.palette.accent,
+                      align: 'center' as const,
+                      fontWeight: '700' as const,
+                    },
+                    {
+                      id: `${item.id}_v`,
+                      kind: 'text' as const,
+                      label: 'Lieu',
+                      role: 'venue' as const,
+                      text: item.venue,
+                      xPct: 14,
+                      yPct: item.styleId === 'wax_seal_ribbon' ? 67 : 72,
+                      widthPct: 72,
+                      fontSizePt: 8.5,
+                      fontFamily: 'Cormorant Garamond' as const,
+                      color: item.palette.textSecondary,
+                      align: 'center' as const,
+                      fontWeight: '400' as const,
+                    },
+                  ];
+
+            return (
+              <div
+                key={item.id}
+                className="flex flex-col justify-between rounded-xl border border-stone-200/90 bg-white p-3 transition hover:border-amber-500"
+              >
+                <div
+                  className={`flex items-center justify-center rounded-lg bg-[#EBE3D7]/65 p-4 ${
+                    isWide ? 'min-h-[185px]' : 'min-h-[245px]'
+                  }`}
+                >
+                  <div className={isWide ? 'w-[96%]' : 'w-[80%]'}>
+                    <DesignPreviewCard
+                      title={item.names}
+                      eventNames={item.names}
+                      palette={item.palette}
+                      elements={previewEls}
+                      widthCm={spec.widthCm}
+                      heightCm={spec.heightCm}
+                      type={item.type}
+                      language={lang}
+                      metallicFoil={item.palette.metallicFoil}
+                      compact
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-[#1A1612]">{item.title}</div>
+                    <div className="truncate text-[11px] text-stone-500">{item.subtitle}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenStudio(
+                        item.occasion,
+                        isTicket ? 'ticket_seul' : 'pack_evenement',
+                        item.styleId
+                      )
+                    }
+                    className="shrink-0 whitespace-nowrap rounded-lg bg-[#0F0E12] px-3 py-1.5 text-[11px] font-bold text-[#F2CE7A] transition hover:bg-stone-800"
+                  >
+                    Créer
+                  </button>
+                </div>
+              </div>
+            );
+          };
+
+          return (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {portraitItems.map(renderHauteCard)}
+              </div>
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                {wideItems.map(renderHauteCard)}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       {/* Complete Suite Overview: Custom Colors + 6-Piece Pack + Square 1:1 + Photo Elegance */}
@@ -437,10 +889,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
             <h2 className="font-serif text-2xl font-bold text-[#0F0E12] sm:text-3xl">
               {lang === 'en'
-                ? 'Your colors, 6 matching pieces, square 1:1 & photo styling'
+                ? 'Your colors, 7 matching pieces, square 1:1 & ID pocket card'
                 : lang === 'ar'
-                  ? 'ألوانك المفضلة، باقة من 6 قطع، مقاس مربع وتنسيق صور'
-                  : 'Vos propres couleurs, 6 pièces assorties, carré 1:1 & retouche élégance'}
+                  ? 'ألوانك المفضلة، 7 قطع متناسقة، مربع وبطاقة جيب'
+                  : 'Vos couleurs, 7 pièces assorties, carré 1:1 & carte format ID'}
             </h2>
             <p className="text-sm text-stone-600">
               {lang === 'en'
@@ -500,6 +952,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             const label = piece.title.split(' · ').slice(1).join(' · ') || piece.title;
             const spec = FORMAT_SPECS[piece.formatKey];
             const isSquare = piece.formatKey === 'carre';
+            const isIdCard = piece.formatKey === 'carte_identite';
             const isVertical = piece.formatKey === 'statut_vertical';
             const isTicket = piece.type === 'ticket';
             return (
@@ -510,8 +963,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div className="flex min-h-[195px] items-center justify-center rounded-lg bg-stone-200/70 p-3">
                   <div
                     className={
-                      isTicket
-                        ? 'w-full'
+                      isTicket || isIdCard
+                        ? 'w-[94%]'
                         : isVertical
                           ? 'w-[52%]'
                           : isSquare
@@ -572,10 +1025,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="space-y-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] p-4">
             <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F0E12]">
               <Square className="h-4 w-4 text-amber-700" />
-              Format carré 1:1 &amp; pack 6 pièces
+              Carré 1:1 &amp; carte poche format ID
             </div>
             <p className="text-xs leading-relaxed text-stone-600">
-              Invitations carrées 14 × 14 cm prêtes pour WhatsApp, Instagram et l’impression, livrées avec ticket, statut 9:16, remerciement et programme/menu.
+              Invitations carrées 14 × 14 cm et petites cartes format identité (8,6 × 5,4 cm, 10 par feuille A4), livrées avec ticket, statut 9:16, remerciement et menu.
             </p>
           </div>
           <div className="space-y-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] p-4">
@@ -677,7 +1130,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
-                <span>Pack complet 6 pièces (invitation, carré 1:1, ticket QR, 9:16, remerciement &amp; menu)</span>
+                <span>Pack complet 7 pièces (invitation, carré 1:1, carte ID/poche, ticket QR, 9:16, remerciement &amp; menu)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#E6BE68]" />
@@ -804,7 +1257,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {ticketTemplates.map((tpl) => {
               const spec = FORMAT_SPECS[tpl.formatKey];
               return (

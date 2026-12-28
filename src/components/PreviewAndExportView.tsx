@@ -653,7 +653,13 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
           </div>
 
           <div className="flex min-h-[340px] items-center justify-center py-4">
-            <div className={project.type === 'ticket' ? 'w-full max-w-[520px]' : 'w-full max-w-[330px]'}>
+            <div
+              className={
+                project.type === 'ticket' || project.formatKey === 'carte_identite'
+                  ? 'w-full max-w-[500px]'
+                  : 'w-full max-w-[330px]'
+              }
+            >
               <DesignPreviewCard
                 title={project.title}
                 palette={project.palette}
@@ -858,7 +864,7 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               Pack Événement complet ({packItems.length} pièces assorties)
             </h2>
             <p className="mt-0.5 text-xs text-stone-600">
-              Invitation, carré 1:1, ticket, statut WhatsApp 9:16, carte de remerciement et programme/menu — cliquez sur une pièce pour la prévisualiser ou la télécharger.
+              Invitation, carré 1:1, carte poche (format ID), ticket, statut WhatsApp 9:16, carte de remerciement et programme/menu — cliquez sur une pièce pour la prévisualiser ou la télécharger.
             </p>
           </div>
           <button
@@ -882,8 +888,8 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
                 <div className="flex min-h-[185px] items-center justify-center rounded-lg bg-stone-200/70 p-2.5">
                   <div
                     className={
-                      piece.type === 'ticket'
-                        ? 'w-full'
+                      piece.type === 'ticket' || piece.formatKey === 'carte_identite'
+                        ? 'w-[94%]'
                         : piece.formatKey === 'statut_vertical'
                           ? 'w-[52%]'
                           : piece.formatKey === 'carre'

@@ -18,6 +18,7 @@ import {
   type StudioComposition,
 } from '../data/compositions.ts';
 import { EVENT_STYLING_PROFILES } from '../data/eventStyling.ts';
+import { LUXURY_STYLE_MAP } from '../data/luxuryStyles.ts';
 import { getPaletteById } from '../data/palettes.ts';
 import {
   contrastRatio,
@@ -93,7 +94,21 @@ function buildPaletteVariations(brief: StudioBrief): DesignPalette[] {
     }));
   }
 
-  return [ambiance.primaryPalette, ...ambiance.variantPalettes];
+  const rawPool = [ambiance.primaryPalette, ...ambiance.variantPalettes];
+  if (brief.luxuryStyle && brief.luxuryStyle !== 'none') {
+    const lux = LUXURY_STYLE_MAP[brief.luxuryStyle];
+    if (lux) {
+      return [
+        lux.signaturePalette,
+        ...rawPool.map((p) => ({
+          ...p,
+          luxuryStyle: brief.luxuryStyle,
+          ornamentColor: p.ornamentColor || p.accent,
+        })),
+      ];
+    }
+  }
+  return rawPool;
 }
 
 function buildElementsForComposition(params: {
@@ -104,7 +119,14 @@ function buildElementsForComposition(params: {
   bodyFont: DesignElement['fontFamily'];
   formatKey: FormatKey;
   docType: 'invitation' | 'ticket' | 'remerciement';
-  pieceRole?: 'invitation' | 'carre' | 'statut' | 'ticket' | 'remerciement' | 'programme';
+  pieceRole?:
+    | 'invitation'
+    | 'carre'
+    | 'carte_identite'
+    | 'statut'
+    | 'ticket'
+    | 'remerciement'
+    | 'programme';
 }): DesignElement[] {
   const { brief, composition, palette, titleFont, bodyFont, formatKey, docType, pieceRole } = params;
   const occasionMeta = OCCASION_META.find((o) => o.id === brief.occasion);
@@ -112,6 +134,7 @@ function buildElementsForComposition(params: {
   const isTicket =
     docType === 'ticket' || formatKey === 'ticket_souche' || formatKey === 'ticket_compact';
   const isSquare = formatKey === 'carre';
+  const isIdCard = formatKey === 'carte_identite' || pieceRole === 'carte_identite';
   const isVertical = formatKey === 'statut_vertical';
   const isProgramme = pieceRole === 'programme';
   const isRtl = brief.language === 'ar';
@@ -176,8 +199,19 @@ function buildElementsForComposition(params: {
 
   const dateLine = [brief.date, brief.time].filter(Boolean).join(' · ') || 'Date à confirmer';
   const venueLine = [brief.venue.trim(), brief.contact.trim()].filter(Boolean).join(' · ');
+  const activeLux = palette.luxuryStyle || brief.luxuryStyle || 'none';
+  const effectiveTitleFont: DesignElement['fontFamily'] =
+    activeLux !== 'none' && !isRtl
+      ? LUXURY_STYLE_MAP[activeLux]?.recommendedTitleFont || titleFont
+      : titleFont;
+  const effectiveBodyFont: DesignElement['fontFamily'] =
+    activeLux !== 'none' && !isRtl
+      ? LUXURY_STYLE_MAP[activeLux]?.recommendedBodyFont || bodyFont
+      : bodyFont;
 
   if (isTicket) {
+    const isFloralTk = activeLux === 'floral_vintage_ticket';
+    const isVelvetTk = activeLux === 'velvet_ribbon_pass';
     return [
       {
         id: `el_tk_k_${composition.id}`,
@@ -185,13 +219,13 @@ function buildElementsForComposition(params: {
         label: 'Catégorie',
         role: 'accent',
         text: kickerText,
-        xPct: 6,
-        yPct: 16,
-        widthPct: 60,
-        fontSizePt: 8.5,
-        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        xPct: isFloralTk ? 20 : isVelvetTk ? 7 : 6,
+        yPct: isFloralTk ? 16 : 16,
+        widthPct: isFloralTk ? 46 : isVelvetTk ? 58 : 60,
+        fontSizePt: isFloralTk ? 7.5 : 8.5,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : effectiveBodyFont,
         color: accentColor,
-        align: 'left',
+        align: isFloralTk ? 'center' : 'left',
         fontWeight: '700',
         uppercase: !isRtl,
         letterSpacingEm: isRtl ? 0 : 0.14,
@@ -202,14 +236,14 @@ function buildElementsForComposition(params: {
         label: 'Titre',
         role: 'title',
         text: mainTitle,
-        xPct: 6,
-        yPct: 33,
-        widthPct: 60,
-        fontSizePt: formatKey === 'ticket_compact' ? 16 : 20,
-        fontFamily: isRtl ? 'Amiri' : titleFont,
+        xPct: isFloralTk ? 18 : 6,
+        yPct: isFloralTk ? 30 : 33,
+        widthPct: isFloralTk ? 48 : 60,
+        fontSizePt: isFloralTk ? 22 : formatKey === 'ticket_compact' ? 16 : 20,
+        fontFamily: isRtl ? 'Amiri' : effectiveTitleFont,
         color: primaryColor,
-        align: 'left',
-        fontWeight: '700',
+        align: isFloralTk ? 'center' : 'left',
+        fontWeight: effectiveTitleFont === 'Great Vibes' ? '400' : '700',
       },
       {
         id: `el_tk_d_${composition.id}`,
@@ -217,13 +251,13 @@ function buildElementsForComposition(params: {
         label: 'Date & Heure',
         role: 'date',
         text: dateLine,
-        xPct: 6,
-        yPct: 60,
-        widthPct: 60,
-        fontSizePt: 10,
-        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        xPct: isFloralTk ? 18 : 6,
+        yPct: isFloralTk ? 60 : 60,
+        widthPct: isFloralTk ? 48 : 60,
+        fontSizePt: isFloralTk ? 9.5 : 10,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : effectiveBodyFont,
         color: accentColor,
-        align: 'left',
+        align: isFloralTk ? 'center' : 'left',
         fontWeight: '600',
       },
       {
@@ -232,13 +266,13 @@ function buildElementsForComposition(params: {
         label: 'Lieu',
         role: 'venue',
         text: venueLine || 'Sur invitation',
-        xPct: 6,
-        yPct: 75,
-        widthPct: 60,
-        fontSizePt: 9,
-        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        xPct: isFloralTk ? 18 : 6,
+        yPct: isFloralTk ? 74 : 75,
+        widthPct: isFloralTk ? 48 : 60,
+        fontSizePt: isFloralTk ? 8.5 : 9,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : effectiveBodyFont,
         color: secondaryColor,
-        align: 'left',
+        align: isFloralTk ? 'center' : 'left',
         fontWeight: '400',
       },
       {
@@ -257,6 +291,221 @@ function buildElementsForComposition(params: {
         fontWeight: '700',
       },
     ];
+  }
+
+  if (isIdCard) {
+    if (activeLux === 'bronze_split_rings') {
+      return [
+        {
+          id: `el_br_k_${composition.id}`,
+          kind: 'text',
+          label: 'En-tête',
+          role: 'accent',
+          text: brief.language === 'en' ? 'Invitation' : brief.language === 'ar' ? 'دعوة' : 'Invitation',
+          xPct: 4,
+          yPct: 10,
+          widthPct: 58,
+          fontSizePt: 15,
+          fontFamily: isRtl ? 'Amiri' : 'Great Vibes',
+          color: accentColor,
+          align: 'center',
+          fontWeight: '400',
+        },
+        {
+          id: `el_br_t_${composition.id}`,
+          kind: 'text',
+          label: 'Noms / Titulaire',
+          role: 'title',
+          text: mainTitle,
+          xPct: 4,
+          yPct: 31,
+          widthPct: 58,
+          fontSizePt: 15.5,
+          fontFamily: isRtl ? 'Amiri' : 'Great Vibes',
+          color: accentColor,
+          align: 'center',
+          fontWeight: '400',
+        },
+        {
+          id: `el_br_d_${composition.id}`,
+          kind: 'text',
+          label: 'Date & Heure',
+          role: 'date',
+          text: dateLine,
+          xPct: 4,
+          yPct: 57,
+          widthPct: 58,
+          fontSizePt: 8.2,
+          fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+          color: primaryColor,
+          align: 'center',
+          fontWeight: '700',
+        },
+        {
+          id: `el_br_v_${composition.id}`,
+          kind: 'text',
+          label: 'Lieu de réception',
+          role: 'venue',
+          text: venueLine || 'Sur présentation de cette carte',
+          xPct: 5,
+          yPct: 72,
+          widthPct: 56,
+          fontSizePt: 7,
+          fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+          color: secondaryColor,
+          align: 'center',
+          fontWeight: '400',
+        },
+      ];
+    }
+    const idElements: DesignElement[] = [
+      {
+        id: `el_id_k_${composition.id}`,
+        kind: 'text',
+        label: 'Catégorie',
+        role: 'accent',
+        text: kickerText,
+        xPct: 6,
+        yPct: 8,
+        widthPct: 58,
+        fontSizePt: 7,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        color: accentColor,
+        align: 'left',
+        fontWeight: '700',
+        uppercase: !isRtl,
+        letterSpacingEm: isRtl ? 0 : 0.14,
+      },
+      {
+        id: `el_id_badge_${composition.id}`,
+        kind: 'text',
+        label: 'Code / Pass',
+        role: 'accent',
+        text: brief.language === 'en' ? 'INVITE PASS' : brief.language === 'ar' ? 'بطاقة دعوة' : 'PASS INVITÉ',
+        xPct: 66,
+        yPct: 8,
+        widthPct: 28,
+        fontSizePt: 6.5,
+        fontFamily: 'JetBrains Mono',
+        color: accentColor,
+        align: 'right',
+        fontWeight: '700',
+        uppercase: !isRtl,
+        letterSpacingEm: isRtl ? 0 : 0.1,
+      },
+    ];
+
+    if (brief.photoDataUrl) {
+      const resolvedPhotoSettings: PhotoRetouchSettings = brief.photoSettings
+        ? { ...brief.photoSettings, frame: brief.photoSettings.frame === 'arch' ? 'rounded' : brief.photoSettings.frame }
+        : {
+            ...eventStyle.settings,
+            frame: 'rounded',
+            frameBorder: true,
+          };
+      idElements.push({
+        id: `el_id_photo_${composition.id}`,
+        kind: 'image',
+        label: 'Photo portrait',
+        role: 'photo',
+        imageUrl: brief.photoDataUrl,
+        imageWidthPx: brief.photoWidthPx,
+        imageHeightPx: brief.photoHeightPx,
+        photoSettings: resolvedPhotoSettings,
+        xPct: 6,
+        yPct: 27,
+        widthPct: 22,
+        fontSizePt: 10,
+        fontFamily: bodyFont,
+        color: primaryColor,
+        align: 'center',
+        fontWeight: '400',
+      });
+    }
+
+    const textX = brief.photoDataUrl ? 33 : 6;
+    const textW = brief.photoDataUrl ? 61 : 88;
+
+    idElements.push(
+      {
+        id: `el_id_t_${composition.id}`,
+        kind: 'text',
+        label: 'Noms / Titulaire',
+        role: 'title',
+        text: mainTitle,
+        xPct: textX,
+        yPct: 28,
+        widthPct: textW,
+        fontSizePt: 14.5,
+        fontFamily: isRtl ? 'Amiri' : titleFont,
+        color: primaryColor,
+        align: isRtl ? 'right' : 'left',
+        fontWeight: '700',
+      },
+      {
+        id: `el_id_d_${composition.id}`,
+        kind: 'text',
+        label: 'Date & Heure',
+        role: 'date',
+        text: dateLine,
+        xPct: textX,
+        yPct: 51,
+        widthPct: textW,
+        fontSizePt: 8.5,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        color: accentColor,
+        align: isRtl ? 'right' : 'left',
+        fontWeight: '700',
+      },
+      {
+        id: `el_id_v_${composition.id}`,
+        kind: 'text',
+        label: 'Lieu & Contact',
+        role: 'venue',
+        text: venueLine || 'Sur présentation de cette carte',
+        xPct: textX,
+        yPct: 65,
+        widthPct: textW,
+        fontSizePt: 7.5,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        color: secondaryColor,
+        align: isRtl ? 'right' : 'left',
+        fontWeight: '400',
+      },
+      {
+        id: `el_id_foot_${composition.id}`,
+        kind: 'text',
+        label: 'Tenue / Référence',
+        role: 'accent',
+        text: brief.dressCode?.trim() || eventStyle.dressCodeLine,
+        xPct: 6,
+        yPct: 84,
+        widthPct: 64,
+        fontSizePt: 6.5,
+        fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+        color: secondaryColor,
+        align: 'left',
+        fontWeight: '600',
+        italic: !isRtl,
+      },
+      {
+        id: `el_id_num_${composition.id}`,
+        kind: 'text',
+        label: 'N° Carte',
+        role: 'accent',
+        text: 'ID · 0001',
+        xPct: 72,
+        yPct: 84,
+        widthPct: 22,
+        fontSizePt: 6.5,
+        fontFamily: 'JetBrains Mono',
+        color: accentColor,
+        align: 'right',
+        fontWeight: '700',
+      }
+    );
+
+    return idElements;
   }
 
   if (isProgramme) {
@@ -398,7 +647,33 @@ function buildElementsForComposition(params: {
   }
 
   const hasPhoto = Boolean(brief.photoDataUrl && docType !== 'remerciement');
-  let y = brief.logoDataUrl ? (isSquare ? 17 : 19) : isSquare ? 10 : isVertical ? 14 : 13;
+  const isBow = activeLux === 'satin_bow_pearl';
+  const isWax = activeLux === 'wax_seal_ribbon';
+  const isEmbossed = activeLux === 'embossed_rose';
+  const isCathedral = activeLux === 'royal_cathedral';
+  const isDeco = activeLux === 'art_deco_gatsby';
+  const isOlive = activeLux === 'botanical_olive_arch';
+  const isMedallion = activeLux === 'imperial_medallion';
+
+  let y = brief.logoDataUrl
+    ? isSquare
+      ? 17
+      : 19
+    : isBow || isMedallion
+      ? 23
+      : isOlive
+        ? 21
+        : isCathedral || isDeco
+          ? 19
+          : isEmbossed
+            ? 20
+            : isWax
+              ? 17
+              : isSquare
+                ? 10
+                : isVertical
+                  ? 14
+                  : 13;
 
   if (hasPhoto) {
     const resolvedPhotoSettings: PhotoRetouchSettings = brief.photoSettings
@@ -427,7 +702,7 @@ function buildElementsForComposition(params: {
       yPct: y,
       widthPct: photoWidth,
       fontSizePt: 10,
-      fontFamily: bodyFont,
+      fontFamily: effectiveBodyFont,
       color: primaryColor,
       align: 'center',
       fontWeight: '400',
@@ -438,20 +713,40 @@ function buildElementsForComposition(params: {
   const titleSize = isSquare
     ? hasPhoto
       ? 19
-      : 24
+      : activeLux === 'royal_cathedral'
+        ? 27
+        : 24
     : isVertical
       ? 24
-      : formatKey === 'a6'
-        ? 21
-        : 26;
+      : effectiveTitleFont === 'Great Vibes'
+        ? 30
+        : formatKey === 'a6'
+          ? 21
+          : 26;
   const msgSize = isSquare ? 9.5 : isVertical ? 11 : 10.5;
   const dressCodeNote = brief.dressCode?.trim();
 
   const kickerY = y;
-  const titleY = Math.min(isSquare ? 49 : 48, y + (isSquare ? 6 : 8));
-  const msgY = Math.min(isSquare ? 63 : 62, y + (isSquare ? 18 : 23));
-  const dateY = isSquare ? 77 : isVertical ? 76 : 75;
-  const venueY = isSquare ? 85 : isVertical ? 82 : 83;
+  const titleY = Math.min(isSquare ? 49 : 46, y + (isSquare ? 6 : 7));
+  const msgY = Math.min(isSquare ? 63 : 59, y + (isSquare ? 18 : 21));
+  const dateY = isWax
+    ? 66
+    : isCathedral || isDeco || isMedallion
+      ? 72
+      : isSquare
+        ? 77
+        : isVertical
+          ? 76
+          : 73;
+  const venueY = isWax
+    ? 73
+    : isCathedral || isDeco || isMedallion
+      ? 79
+      : isSquare
+        ? 85
+        : isVertical
+          ? 82
+          : 81;
 
   elements.push(
     {
@@ -464,12 +759,12 @@ function buildElementsForComposition(params: {
       yPct: kickerY,
       widthPct: 82,
       fontSizePt: isSquare ? 8 : 9,
-      fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+      fontFamily: isRtl ? 'Noto Sans Arabic' : effectiveBodyFont,
       color: accentColor,
       align,
       fontWeight: '600',
-      uppercase: !isRtl,
-      letterSpacingEm: isRtl ? 0 : 0.16,
+      uppercase: !isRtl && !isEmbossed && !isWax,
+      letterSpacingEm: isRtl ? 0 : 0.14,
     },
     {
       id: `el_title_${composition.id}`,
@@ -481,10 +776,10 @@ function buildElementsForComposition(params: {
       yPct: titleY,
       widthPct: 84,
       fontSizePt: titleSize,
-      fontFamily: isRtl ? 'Amiri' : titleFont,
+      fontFamily: isRtl ? 'Amiri' : effectiveTitleFont,
       color: primaryColor,
       align,
-      fontWeight: '700',
+      fontWeight: effectiveTitleFont === 'Great Vibes' ? '400' : '700',
     },
     {
       id: `el_msg_${composition.id}`,
@@ -492,11 +787,11 @@ function buildElementsForComposition(params: {
       label: 'Message',
       role: 'body',
       text: messageText,
-      xPct: align === 'center' ? 12 : 9,
+      xPct: align === 'center' ? 14 : 9,
       yPct: msgY,
-      widthPct: align === 'center' ? 76 : 82,
+      widthPct: align === 'center' ? 72 : 82,
       fontSizePt: msgSize,
-      fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+      fontFamily: isRtl ? 'Noto Sans Arabic' : effectiveBodyFont,
       color: secondaryColor,
       align,
       fontWeight: '400',
@@ -511,7 +806,7 @@ function buildElementsForComposition(params: {
       yPct: dateY,
       widthPct: 82,
       fontSizePt: isSquare ? 10 : 11.5,
-      fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+      fontFamily: isRtl ? 'Noto Sans Arabic' : effectiveBodyFont,
       color: primaryColor,
       align,
       fontWeight: '700',
@@ -526,7 +821,7 @@ function buildElementsForComposition(params: {
       yPct: venueY,
       widthPct: 82,
       fontSizePt: isSquare ? 8.5 : 9.5,
-      fontFamily: isRtl ? 'Noto Sans Arabic' : bodyFont,
+      fontFamily: isRtl ? 'Noto Sans Arabic' : effectiveBodyFont,
       color: accentColor,
       align,
       fontWeight: '600',
@@ -590,6 +885,7 @@ export function generateStudioPropositions(
     const palette: DesignPalette = {
       ...basePal,
       motif: comp.motif,
+      luxuryStyle: brief.luxuryStyle ?? basePal.luxuryStyle ?? 'none',
     };
 
     const elements = buildElementsForComposition({
@@ -663,6 +959,7 @@ export function buildEventPack(
     message: baseProject.eventMessage || brief?.message || '',
     contact: baseProject.eventContact || brief?.contact || '',
     ambiance: baseProject.ambianceId || brief?.ambiance || 'elegance_doree',
+    luxuryStyle: brief?.luxuryStyle ?? baseProject.palette.luxuryStyle ?? 'none',
     colorPreference: brief?.colorPreference || 'palette',
     preferredPaletteId: baseProject.palette.id,
     dressCode: brief?.dressCode || existingDress,
@@ -685,30 +982,46 @@ export function buildEventPack(
     STUDIO_COMPOSITIONS[0];
 
   const isBaseSquare = baseProject.formatKey === 'carre';
+  const isBaseIdCard = baseProject.formatKey === 'carte_identite';
   const mainFormat: FormatKey =
-    baseProject.type === 'ticket'
+    baseProject.type === 'ticket' || baseProject.formatKey === 'statut_vertical'
       ? 'a5'
-      : baseProject.formatKey === 'statut_vertical'
-        ? 'a5'
-        : baseProject.formatKey;
+      : baseProject.formatKey;
 
   const targets: Array<{
     formatKey: FormatKey;
     type: DesignProject['type'];
     suffix: string;
-    pieceRole: 'invitation' | 'carre' | 'statut' | 'ticket' | 'remerciement' | 'programme';
+    pieceRole:
+      | 'invitation'
+      | 'carre'
+      | 'carte_identite'
+      | 'statut'
+      | 'ticket'
+      | 'remerciement'
+      | 'programme';
   }> = [
     {
       formatKey: mainFormat,
       type: 'invitation',
-      suffix: isBaseSquare ? 'Invitation Carrée (1:1)' : 'Invitation Principale',
-      pieceRole: isBaseSquare ? 'carre' : 'invitation',
+      suffix: isBaseSquare
+        ? 'Invitation Carrée (1:1)'
+        : isBaseIdCard
+          ? 'Carte Poche (format ID)'
+          : 'Invitation Principale',
+      pieceRole: isBaseSquare ? 'carre' : isBaseIdCard ? 'carte_identite' : 'invitation',
     },
     {
       formatKey: isBaseSquare ? 'a5' : 'carre',
       type: 'invitation',
       suffix: isBaseSquare ? 'Invitation A5 Imprimable' : 'Invitation Carrée (1:1)',
       pieceRole: isBaseSquare ? 'invitation' : 'carre',
+    },
+    {
+      formatKey: isBaseIdCard ? 'a5' : 'carte_identite',
+      type: 'invitation',
+      suffix: isBaseIdCard ? 'Invitation A5 Imprimable' : 'Carte Poche (format ID)',
+      pieceRole: isBaseIdCard ? 'invitation' : 'carte_identite',
     },
     {
       formatKey: 'ticket_souche',
@@ -740,6 +1053,27 @@ export function buildEventPack(
   return targets.map((t, idx) => {
     const spec = FORMAT_SPECS[t.formatKey];
     const baseCleanTitle = baseProject.title.split(' · ')[0] || baseProject.title;
+    const baseLux = baseProject.palette.luxuryStyle || 'none';
+    const isLightBase =
+      baseLux === 'embossed_rose' ||
+      baseLux === 'satin_bow_pearl' ||
+      baseLux === 'wax_seal_ribbon' ||
+      baseLux === 'botanical_olive_arch';
+    const piecePalette: DesignPalette =
+      t.pieceRole === 'ticket'
+        ? {
+            ...baseProject.palette,
+            luxuryStyle:
+              baseLux === 'floral_vintage_ticket' || baseLux === 'velvet_ribbon_pass'
+                ? baseLux
+                : isLightBase
+                  ? 'floral_vintage_ticket'
+                  : 'velvet_ribbon_pass',
+          }
+        : t.pieceRole === 'carte_identite' && baseLux === 'wax_seal_ribbon'
+          ? { ...baseProject.palette, luxuryStyle: 'none' }
+          : baseProject.palette;
+
     return {
       ...baseProject,
       id: `${baseProject.id}_pack_${idx}_${t.pieceRole}`,
@@ -748,13 +1082,14 @@ export function buildEventPack(
       formatKey: t.formatKey,
       widthCm: spec.widthCm,
       heightCm: spec.heightCm,
+      palette: piecePalette,
       elements:
         idx === 0 && baseProject.type === 'invitation' && baseProject.formatKey === t.formatKey
           ? baseProject.elements
           : buildElementsForComposition({
-              brief: effectiveBrief,
+              brief: { ...effectiveBrief, luxuryStyle: piecePalette.luxuryStyle },
               composition: comp,
-              palette: baseProject.palette,
+              palette: piecePalette,
               titleFont: ambiance.titleFont,
               bodyFont: ambiance.bodyFont,
               formatKey: t.formatKey,

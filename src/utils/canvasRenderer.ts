@@ -11,6 +11,11 @@ import type {
   QualityCertificate,
 } from '../types/karta.ts';
 import { FORMAT_SPECS } from '../data/formats.ts';
+import {
+  extractEventMonogram,
+  isLightHex,
+  shiftHexBrightness,
+} from '../data/luxuryStyles.ts';
 import { getMetallicFoilSpec } from '../data/palettes.ts';
 import { contrastRatio } from './colorUtils.ts';
 import { buildTicketQrPayload, generateQrDataUrl } from './qrUtils.ts';
@@ -300,6 +305,497 @@ function drawMotifsAndBorders(
   ctx.restore();
 }
 
+function drawCanvasRose(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  primary: string,
+  hi: string,
+  deep: string,
+  stroke: string
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.fillStyle = i % 2 === 0 ? primary : hi;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(0.8, r * 0.045);
+    ctx.arc(Math.cos(a) * r * 0.42, Math.sin(a) * r * 0.42, r * 0.56, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.fillStyle = deep;
+  ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.strokeStyle = hi;
+  ctx.lineWidth = Math.max(1, r * 0.08);
+  ctx.arc(0, 0, r * 0.2, 0.2, Math.PI * 1.65);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCanvasLeaf(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  len: number,
+  angleDeg: number,
+  fill: string,
+  stroke: string
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate((angleDeg * Math.PI) / 180);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(len * 0.45, -len * 0.32, len, 0);
+  ctx.quadraticCurveTo(len * 0.45, len * 0.32, 0, 0);
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = Math.max(0.7, len * 0.04);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawLuxuryCanvasOverlays(
+  ctx: CanvasRenderingContext2D,
+  project: DesignProject,
+  trimX: number,
+  trimY: number,
+  trimW: number,
+  trimH: number,
+  isTicket: boolean,
+  isIdCard: boolean
+): void {
+  const styleId = project.palette.luxuryStyle || 'none';
+  if (styleId === 'none') return;
+
+  const monogram = extractEventMonogram(
+    project.eventNames ||
+      project.elements.find((e) => e.kind === 'text' && e.role === 'title')?.text ||
+      project.title
+  );
+  const lightBg = isLightHex(project.palette.background);
+
+  ctx.save();
+
+  if (styleId === 'embossed_rose') {
+    const paper = project.palette.background;
+    const hi = lightBg ? shiftHexBrightness(paper, 16) : shiftHexBrightness(paper, 28);
+    const mid = lightBg ? shiftHexBrightness(paper, -4) : shiftHexBrightness(paper, 14);
+    const deep = lightBg ? shiftHexBrightness(paper, -20) : shiftHexBrightness(paper, -14);
+    const line = lightBg ? shiftHexBrightness(paper, -38) : project.palette.accent;
+    const pad = Math.min(trimW, trimH) * 0.048;
+
+    ctx.shadowColor = deep;
+    ctx.shadowBlur = Math.max(4, trimW * 0.015);
+    ctx.shadowOffsetX = Math.max(1.5, trimW * 0.004);
+    ctx.shadowOffsetY = Math.max(2, trimW * 0.005);
+    ctx.strokeStyle = lightBg ? shiftHexBrightness(paper, -24) : project.palette.accent;
+    ctx.lineWidth = Math.max(2, trimW * 0.007);
+    ctx.strokeRect(trimX + pad, trimY + pad, trimW - pad * 2, trimH - pad * 2);
+    ctx.lineWidth = Math.max(1, trimW * 0.003);
+    ctx.strokeStyle = hi;
+    ctx.strokeRect(trimX + pad * 1.4, trimY + pad * 1.4, trimW - pad * 2.8, trimH - pad * 2.8);
+
+    const r = Math.min(trimW, trimH) * 0.095;
+    // Top-left & bottom-right embossed rose bouquets
+    drawCanvasLeaf(ctx, trimX + pad * 1.1, trimY + pad * 3.8, r * 1.05, -45, mid, line);
+    drawCanvasLeaf(ctx, trimX + pad * 2.8, trimY + pad * 1.4, r * 1.05, 16, mid, line);
+    drawCanvasRose(ctx, trimX + pad * 2.4, trimY + pad * 2.1, r, mid, hi, deep, line);
+    drawCanvasRose(ctx, trimX + pad * 1.35, trimY + pad * 3.6, r * 0.55, mid, hi, deep, line);
+
+    drawCanvasLeaf(ctx, trimX + trimW - pad * 1.1, trimY + trimH - pad * 3.8, r * 1.05, 135, mid, line);
+    drawCanvasLeaf(ctx, trimX + trimW - pad * 2.8, trimY + trimH - pad * 1.4, r * 1.05, 196, mid, line);
+    drawCanvasRose(ctx, trimX + trimW - pad * 2.4, trimY + trimH - pad * 2.1, r, mid, hi, deep, line);
+    drawCanvasRose(ctx, trimX + trimW - pad * 1.35, trimY + trimH - pad * 3.6, r * 0.55, mid, hi, deep, line);
+  } else if (styleId === 'satin_bow_pearl' && !isTicket) {
+    const gold = project.palette.borderColor || '#C9A461';
+    const goldHi = shiftHexBrightness(gold, 42);
+    const goldDk = shiftHexBrightness(gold, -32);
+    const ribBase = lightBg ? '#E8CFA6' : project.palette.accent;
+    const ribDk = shiftHexBrightness(ribBase, -38);
+    const pad = Math.min(trimW, trimH) * 0.048;
+
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(2, trimW * 0.005);
+    ctx.strokeRect(trimX + pad, trimY + pad, trimW - pad * 2, trimH - pad * 2);
+    ctx.lineWidth = Math.max(1, trimW * 0.0025);
+    ctx.strokeRect(trimX + pad * 1.35, trimY + pad * 1.35, trimW - pad * 2.7, trimH - pad * 2.7);
+
+    // Top satin bow + pearl brooch
+    const cx = trimX + trimW / 2;
+    const cy = trimY + trimH * 0.092;
+    const s = Math.min(trimW, trimH) * 0.16;
+    const grad = ctx.createLinearGradient(cx - s, cy - s * 0.3, cx + s, cy + s * 0.3);
+    grad.addColorStop(0, '#FFF5DF');
+    grad.addColorStop(0.5, ribBase);
+    grad.addColorStop(1, ribDk);
+
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = ribDk;
+    ctx.lineWidth = Math.max(0.8, s * 0.02);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.bezierCurveTo(cx - s * 0.5, cy - s * 0.45, cx - s * 1.05, cy - s * 0.35, cx - s * 1.05, cy);
+    ctx.bezierCurveTo(cx - s * 1.05, cy + s * 0.32, cx - s * 0.45, cy + s * 0.3, cx, cy + s * 0.1);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.bezierCurveTo(cx + s * 0.5, cy - s * 0.45, cx + s * 1.05, cy - s * 0.35, cx + s * 1.05, cy);
+    ctx.bezierCurveTo(cx + s * 1.05, cy + s * 0.32, cx + s * 0.45, cy + s * 0.3, cx, cy + s * 0.1);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pearl brooch
+    ctx.beginPath();
+    ctx.fillStyle = goldHi;
+    ctx.strokeStyle = goldDk;
+    ctx.ellipse(cx, cy, s * 0.21, s * 0.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const pGrad = ctx.createRadialGradient(cx - s * 0.05, cy - s * 0.06, 1, cx, cy, s * 0.18);
+    pGrad.addColorStop(0, '#FFFFFF');
+    pGrad.addColorStop(0.7, '#EFE4D6');
+    pGrad.addColorStop(1, '#BAA58E');
+    ctx.beginPath();
+    ctx.fillStyle = pGrad;
+    ctx.ellipse(cx, cy, s * 0.14, s * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bottom-right blush rose cluster
+    const rr = Math.min(trimW, trimH) * 0.072;
+    drawCanvasLeaf(ctx, trimX + trimW - rr * 2.1, trimY + trimH - rr * 1.4, rr * 1.15, -145, '#8FA068', '#5C6B3D');
+    drawCanvasRose(ctx, trimX + trimW - rr * 1.45, trimY + trimH - rr * 1.55, rr, '#F6E1CE', '#FFF9F2', '#DFB997', '#BE9775');
+  } else if (styleId === 'wax_seal_ribbon' && !isIdCard) {
+    const ribColor = project.palette.ornamentColor || project.palette.accent || '#6F1426';
+    const isIvorySeal = isLightHex(ribColor);
+    const ribHi = isIvorySeal ? shiftHexBrightness(ribColor, 18) : shiftHexBrightness(ribColor, 42);
+    const ribDk = shiftHexBrightness(ribColor, -34);
+    const sealHi = isIvorySeal ? '#FFFDF8' : shiftHexBrightness(ribColor, 54);
+    const sealDk = shiftHexBrightness(ribColor, -42);
+    const monoCol = isIvorySeal ? shiftHexBrightness(ribColor, -56) : '#FCEFE3';
+
+    const ribY = trimY + trimH * 0.824;
+    const ribH = trimH * 0.048;
+    const rGrad = ctx.createLinearGradient(0, ribY, 0, ribY + ribH);
+    rGrad.addColorStop(0, ribDk);
+    rGrad.addColorStop(0.28, ribHi);
+    rGrad.addColorStop(0.55, ribColor);
+    rGrad.addColorStop(0.8, ribHi);
+    rGrad.addColorStop(1, ribDk);
+
+    ctx.fillStyle = rGrad;
+    ctx.fillRect(trimX, ribY, trimW, ribH);
+
+    // Crossed ribbon tails
+    const cx = trimX + trimW / 2;
+    const cy = ribY + ribH / 2;
+    const sealR = Math.min(trimW, trimH) * 0.095;
+    ctx.beginPath();
+    ctx.moveTo(cx - sealR * 0.22, cy + sealR * 0.3);
+    ctx.lineTo(cx - sealR * 0.9, cy + sealR * 1.72);
+    ctx.lineTo(cx - sealR * 0.28, cy + sealR * 1.8);
+    ctx.lineTo(cx + sealR * 0.08, cy + sealR * 0.35);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + sealR * 0.22, cy + sealR * 0.3);
+    ctx.lineTo(cx + sealR * 0.9, cy + sealR * 1.72);
+    ctx.lineTo(cx + sealR * 0.28, cy + sealR * 1.8);
+    ctx.lineTo(cx - sealR * 0.08, cy + sealR * 0.35);
+    ctx.fill();
+
+    // 3D stamped wax seal
+    const wGrad = ctx.createRadialGradient(cx - sealR * 0.3, cy - sealR * 0.3, sealR * 0.1, cx, cy, sealR);
+    wGrad.addColorStop(0, sealHi);
+    wGrad.addColorStop(0.45, ribColor);
+    wGrad.addColorStop(1, sealDk);
+
+    ctx.shadowColor = 'rgba(20, 8, 12, 0.32)';
+    ctx.shadowBlur = Math.max(6, sealR * 0.22);
+    ctx.beginPath();
+    ctx.fillStyle = wGrad;
+    ctx.arc(cx, cy, sealR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+
+    ctx.strokeStyle = sealDk;
+    ctx.lineWidth = Math.max(1.5, sealR * 0.06);
+    ctx.beginPath();
+    ctx.arc(cx, cy, sealR * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = monoCol;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 ${Math.round(sealR * 0.56)}px "Cormorant Garamond", "Playfair Display", serif`;
+    ctx.fillText(monogram, cx, cy + sealR * 0.04);
+  } else if (styleId === 'bronze_split_rings') {
+    const splitX = trimX + trimW * 0.667;
+    const gold = '#E6C265';
+    const goldHi = '#FFF3BD';
+    const goldDk = '#946B1E';
+
+    // Right ivory guest panel
+    ctx.fillStyle = '#FAF6EE';
+    ctx.fillRect(splitX, trimY, trimW - (splitX - trimX), trimH);
+
+    // Guest lines
+    ctx.strokeStyle = '#B89B72';
+    ctx.lineWidth = Math.max(1, trimW * 0.0022);
+    for (const fy of [0.16, 0.255, 0.36]) {
+      ctx.beginPath();
+      ctx.moveTo(splitX + trimW * 0.055, trimY + trimH * fy);
+      ctx.lineTo(trimX + trimW * 0.96, trimY + trimH * fy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#7E5B26';
+    ctx.font = `400 ${Math.round(trimH * 0.072)}px "Great Vibes", "Playfair Display", serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('Table N° ____', splitX + trimW * 0.055, trimY + trimH * 0.4);
+
+    // Gold wedding rings
+    const rcx = trimX + trimW * 0.84;
+    const rcy = trimY + trimH * 0.75;
+    const rr = Math.min(trimW * 0.06, trimH * 0.1);
+    const rg = ctx.createLinearGradient(rcx - rr * 2, rcy - rr, rcx + rr * 2, rcy + rr);
+    rg.addColorStop(0, goldHi);
+    rg.addColorStop(0.5, gold);
+    rg.addColorStop(1, goldDk);
+    ctx.strokeStyle = rg;
+    ctx.lineWidth = Math.max(3, rr * 0.28);
+    ctx.beginPath();
+    ctx.ellipse(rcx - rr * 0.42, rcy, rr, rr * 1.05, -0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(rcx + rr * 0.42, rcy + rr * 0.28, rr, rr * 0.88, 0.35, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Vertical satin ribbon
+    const ribW = trimW * 0.06;
+    const vGrad = ctx.createLinearGradient(splitX - ribW / 2, 0, splitX + ribW / 2, 0);
+    vGrad.addColorStop(0, goldDk);
+    vGrad.addColorStop(0.24, goldHi);
+    vGrad.addColorStop(0.5, '#DFBA66');
+    vGrad.addColorStop(0.76, goldHi);
+    vGrad.addColorStop(1, goldDk);
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(splitX - ribW / 2, trimY, ribW, trimH);
+
+    // Ribbon bow center
+    const by = trimY + trimH * 0.49;
+    ctx.beginPath();
+    ctx.ellipse(splitX - ribW * 0.9, by, ribW * 0.9, ribW * 0.52, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(splitX + ribW * 0.9, by, ribW * 0.9, ribW * 0.52, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = goldDk;
+    ctx.lineWidth = Math.max(0.8, ribW * 0.05);
+    ctx.stroke();
+  } else if (styleId === 'floral_vintage_ticket' || (isTicket && styleId === 'satin_bow_pearl')) {
+    const gold = project.palette.borderColor || '#C99D4A';
+    const rose = project.palette.ornamentColor || '#8B152B';
+    const rDark = shiftHexBrightness(rose, -34);
+    const pad = Math.min(trimW, trimH) * 0.05;
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(2, trimH * 0.012);
+    ctx.strokeRect(trimX + pad, trimY + pad, trimW - pad * 2, trimH - pad * 2);
+    ctx.lineWidth = Math.max(1, trimH * 0.005);
+    ctx.strokeRect(trimX + pad * 1.45, trimY + pad * 1.45, trimW - pad * 2.9, trimH - pad * 2.9);
+
+    const r = trimH * 0.095;
+    drawCanvasLeaf(ctx, trimX + pad * 1.6, trimY + pad * 3.1, r * 1.15, 130, '#7C863B', '#4D5522');
+    drawCanvasLeaf(ctx, trimX + pad * 3.1, trimY + pad * 1.6, r * 1.1, -20, '#7C863B', '#4D5522');
+    drawCanvasRose(ctx, trimX + pad * 3.6, trimY + pad * 2.0, r, rose, shiftHexBrightness(rose, 32), rDark, rDark);
+    drawCanvasRose(ctx, trimX + pad * 2.2, trimY + pad * 2.7, r * 0.85, '#F4CFD2', '#FFF5F6', '#D99DA4', '#B57B82');
+
+    drawCanvasRose(ctx, trimX + trimW * 0.65, trimY + trimH - pad * 2.0, r * 0.88, rose, shiftHexBrightness(rose, 32), rDark, rDark);
+    drawCanvasRose(ctx, trimX + trimW * 0.59, trimY + trimH - pad * 2.5, r * 0.66, '#F4CFD2', '#FFF5F6', '#D99DA4', '#B57B82');
+  } else if (styleId === 'royal_cathedral') {
+    const gold = project.palette.borderColor || project.palette.accent || '#E9C46A';
+    const goldHi = shiftHexBrightness(gold, 42);
+    const pad = Math.min(trimW, trimH) * 0.04;
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(2, trimW * 0.005);
+    ctx.strokeRect(trimX + pad, trimY + pad, trimW - pad * 2, trimH - pad * 2);
+
+    ctx.beginPath();
+    ctx.moveTo(trimX + trimW * 0.11, trimY + trimH * 0.92);
+    ctx.lineTo(trimX + trimW * 0.11, trimY + trimH * 0.3);
+    ctx.quadraticCurveTo(trimX + trimW * 0.11, trimY + trimH * 0.1, trimX + trimW * 0.5, trimY + trimH * 0.07);
+    ctx.quadraticCurveTo(trimX + trimW * 0.89, trimY + trimH * 0.1, trimX + trimW * 0.89, trimY + trimH * 0.3);
+    ctx.lineTo(trimX + trimW * 0.89, trimY + trimH * 0.92);
+    ctx.closePath();
+    ctx.lineWidth = Math.max(1.8, trimW * 0.0045);
+    ctx.stroke();
+
+    // Bottom monogram medallion seal
+    const mcx = trimX + trimW / 2;
+    const mcy = trimY + trimH * 0.916;
+    const mr = Math.min(trimW, trimH) * 0.052;
+    ctx.fillStyle = project.palette.background;
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(1.6, mr * 0.1);
+    ctx.beginPath();
+    ctx.arc(mcx, mcy, mr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = goldHi;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.round(mr * 0.62)}px "Cormorant Garamond", "Playfair Display", serif`;
+    ctx.fillText(monogram, mcx, mcy + mr * 0.04);
+  } else if (styleId === 'art_deco_gatsby') {
+    const gold = project.palette.borderColor || project.palette.accent || '#E8C574';
+    const goldHi = shiftHexBrightness(gold, 42);
+    const pad = Math.min(trimW, trimH) * 0.042;
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(2, trimW * 0.006);
+    ctx.strokeRect(trimX + pad, trimY + pad, trimW - pad * 2, trimH - pad * 2);
+    ctx.lineWidth = Math.max(1, trimW * 0.0025);
+    ctx.strokeRect(trimX + pad * 1.45, trimY + pad * 1.45, trimW - pad * 2.9, trimH - pad * 2.9);
+
+    // Sunburst rays at top
+    const cx = trimX + trimW / 2;
+    const cy = trimY + pad * 1.25;
+    for (let i = 0; i < 11; i++) {
+      const a = ((-70 + i * 14) * Math.PI) / 180;
+      ctx.beginPath();
+      ctx.globalAlpha = i % 2 === 0 ? 0.72 : 0.38;
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.sin(a) * trimW * 0.38, cy + Math.cos(a) * trimH * 0.11);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // Bottom diamond monogram
+    const mcy = trimY + trimH * 0.914;
+    const mr = Math.min(trimW, trimH) * 0.056;
+    ctx.fillStyle = project.palette.background;
+    ctx.beginPath();
+    ctx.moveTo(cx, mcy - mr);
+    ctx.lineTo(cx + mr * 1.15, mcy);
+    ctx.lineTo(cx, mcy + mr);
+    ctx.lineTo(cx - mr * 1.15, mcy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = goldHi;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.round(mr * 0.56)}px "Cormorant Garamond", "Playfair Display", serif`;
+    ctx.fillText(monogram, cx, mcy + mr * 0.04);
+  } else if (styleId === 'botanical_olive_arch') {
+    const gold = project.palette.borderColor || '#C2A66B';
+    const leaf = project.palette.ornamentColor || '#5B7658';
+    const leafDk = shiftHexBrightness(leaf, -30);
+    const pad = Math.min(trimW, trimH) * 0.095;
+    const r = (trimW - pad * 2) / 2;
+    const archTopY = trimY + trimH * 0.085 + r;
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(2, trimW * 0.005);
+    ctx.beginPath();
+    ctx.moveTo(trimX + pad, trimY + trimH * 0.915);
+    ctx.lineTo(trimX + pad, archTopY);
+    ctx.arc(trimX + trimW / 2, archTopY, r, Math.PI, 0, false);
+    ctx.lineTo(trimX + trimW - pad, trimY + trimH * 0.915);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Olive sprigs along upper arch
+    const lLen = Math.min(trimW, trimH) * 0.068;
+    for (let i = 0; i < 4; i++) {
+      const aL = Math.PI + 0.35 + i * 0.25;
+      drawCanvasLeaf(
+        ctx,
+        trimX + trimW / 2 + Math.cos(aL) * r,
+        archTopY + Math.sin(aL) * r,
+        lLen,
+        (aL * 180) / Math.PI - 60,
+        leaf,
+        leafDk
+      );
+      const aR = -0.35 - i * 0.25;
+      drawCanvasLeaf(
+        ctx,
+        trimX + trimW / 2 + Math.cos(aR) * r,
+        archTopY + Math.sin(aR) * r,
+        lLen,
+        (aR * 180) / Math.PI + 60,
+        leaf,
+        leafDk
+      );
+    }
+  } else if (styleId === 'velvet_ribbon_pass') {
+    const gold = project.palette.borderColor || project.palette.accent || '#E9C46A';
+    const goldHi = shiftHexBrightness(gold, 42);
+    const pad = Math.min(trimW, trimH) * 0.05;
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(2, trimH * 0.012);
+    ctx.strokeRect(trimX + pad, trimY + pad, trimW - pad * 2, trimH - pad * 2);
+    ctx.lineWidth = Math.max(1, trimH * 0.0045);
+    ctx.strokeRect(trimX + pad * 1.45, trimY + pad * 1.45, trimW - pad * 2.9, trimH - pad * 2.9);
+
+    // Brass corner rivets
+    const rr = Math.max(3, trimH * 0.022);
+    ctx.fillStyle = goldHi;
+    for (const [rx, ry] of [
+      [trimX + pad * 1.7, trimY + pad * 1.7],
+      [trimX + trimW - pad * 1.7, trimY + pad * 1.7],
+      [trimX + pad * 1.7, trimY + trimH - pad * 1.7],
+      [trimX + trimW - pad * 1.7, trimY + trimH - pad * 1.7],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (styleId === 'imperial_medallion') {
+    const gold = project.palette.borderColor || project.palette.accent || '#ECC872';
+    const goldHi = shiftHexBrightness(gold, 42);
+    const pad = Math.min(trimW, trimH) * 0.04;
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(2, trimW * 0.0055);
+    ctx.strokeRect(trimX + pad, trimY + pad, trimW - pad * 2, trimH - pad * 2);
+    ctx.lineWidth = Math.max(1, trimW * 0.0022);
+    ctx.strokeRect(trimX + pad * 1.9, trimY + pad * 1.9, trimW - pad * 3.8, trimH - pad * 3.8);
+
+    // Top sunburst monogram medallion
+    const mcx = trimX + trimW / 2;
+    const mcy = trimY + trimH * 0.115;
+    const mr = Math.min(trimW, trimH) * 0.05;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(mcx + Math.cos(a) * mr * 0.95, mcy + Math.sin(a) * mr * 0.95);
+      ctx.lineTo(
+        mcx + Math.cos(a) * mr * (i % 2 === 0 ? 1.65 : 1.32),
+        mcy + Math.sin(a) * mr * (i % 2 === 0 ? 1.65 : 1.32)
+      );
+      ctx.stroke();
+    }
+    ctx.fillStyle = project.palette.background;
+    ctx.beginPath();
+    ctx.arc(mcx, mcy, mr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = goldHi;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.round(mr * 0.58)}px "Cormorant Garamond", "Playfair Display", serif`;
+    ctx.fillText(monogram, mcx, mcy + mr * 0.04);
+  }
+
+  ctx.restore();
+}
+
 export async function renderProjectToCanvas(
   project: DesignProject,
   options?: {
@@ -372,20 +868,61 @@ export async function renderProjectToCanvas(
     project.formatKey === 'ticket_souche' ||
     project.formatKey === 'ticket_compact';
 
+  const isIdCard = project.formatKey === 'carte_identite';
   const foil: MetallicFoilId =
     project.metallicFoil || project.palette.metallicFoil || (project.goldFoil ? 'gold' : 'none');
 
-  drawMotifsAndBorders(
-    ctx,
-    project.palette,
-    bleedPx,
-    bleedPx,
-    trimW,
-    trimH,
-    isTicket,
-    foil,
-    options?.groupColorOverride
-  );
+  const activeLuxuryStyle = project.palette.luxuryStyle || 'none';
+  if (isIdCard && activeLuxuryStyle !== 'bronze_split_rings') {
+    const idAccent = options?.groupColorOverride || project.palette.borderColor || project.palette.accent;
+    ctx.save();
+    ctx.globalAlpha = 0.14;
+    ctx.fillStyle = idAccent;
+    ctx.fillRect(bleedPx, bleedPx, trimW, trimH * 0.19);
+    ctx.globalAlpha = 0.4;
+    ctx.fillRect(bleedPx + trimW * 0.05, bleedPx + trimH * 0.19, trimW * 0.9, Math.max(1.5, dpi / 140));
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(bleedPx + trimW * 0.05, bleedPx + trimH * 0.8, trimW * 0.9, Math.max(1, dpi / 180));
+    ctx.restore();
+  }
+
+  if (activeLuxuryStyle === 'none') {
+    drawMotifsAndBorders(
+      ctx,
+      project.palette,
+      bleedPx,
+      bleedPx,
+      trimW,
+      trimH,
+      isTicket,
+      foil,
+      options?.groupColorOverride
+    );
+  } else {
+    drawLuxuryCanvasOverlays(
+      ctx,
+      project,
+      bleedPx,
+      bleedPx,
+      trimW,
+      trimH,
+      isTicket,
+      isIdCard
+    );
+    if (isTicket) {
+      drawMotifsAndBorders(
+        ctx,
+        { ...project.palette, borderStyle: 'ticket-perforated', motif: 'minimal-frame' },
+        bleedPx,
+        bleedPx,
+        trimW,
+        trimH,
+        true,
+        foil,
+        options?.groupColorOverride
+      );
+    }
+  }
 
   if (side === 'verso') {
     ctx.save();
@@ -605,11 +1142,25 @@ export async function renderProjectToCanvas(
         qrPayloadOverride: options?.qrPayloadOverride,
       });
 
-      const qrUrl = await generateQrDataUrl(payload, Math.max(240, Math.round(qrBoxSize * 1.4)));
+      const qrDark =
+        activeLuxuryStyle === 'floral_vintage_ticket' || isLightHex(project.palette.background)
+          ? !isLightHex(project.palette.textPrimary)
+            ? project.palette.textPrimary
+            : '#18141A'
+          : '#000000';
+      const qrLight =
+        activeLuxuryStyle === 'floral_vintage_ticket' && isLightHex(project.palette.background)
+          ? project.palette.background
+          : '#FFFFFF';
+
+      const qrUrl = await generateQrDataUrl(payload, Math.max(240, Math.round(qrBoxSize * 1.4)), {
+        dark: qrDark,
+        light: qrLight,
+      });
       const qrImg = await loadImage(qrUrl);
 
       ctx.save();
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = qrLight;
       ctx.beginPath();
       ctx.roundRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, Math.max(4, Math.round(qrBoxSize * 0.04)));
       ctx.fill();
@@ -654,8 +1205,9 @@ export async function renderProjectToCanvas(
 
       ctx.save();
       ctx.fillStyle = el.color || project.palette.textPrimary;
-      const styleStr = el.italic ? 'italic ' : '';
-      ctx.font = `${styleStr}${el.fontWeight} ${fontSizePx}px "${el.fontFamily}", "Noto Sans Arabic", sans-serif`;
+      const styleStr = el.italic && el.fontFamily !== 'Great Vibes' ? 'italic ' : '';
+      const weightStr = el.fontFamily === 'Great Vibes' ? '400' : el.fontWeight;
+      ctx.font = `${styleStr}${weightStr} ${fontSizePx}px "${el.fontFamily}", "Noto Sans Arabic", sans-serif`;
       ctx.textBaseline = 'top';
       const hasArabic = /[\u0600-\u06FF]/.test(content);
       ctx.direction = hasArabic || project.language === 'ar' ? 'rtl' : 'ltr';
@@ -1009,7 +1561,11 @@ export async function exportPackAsZip(
     zip.file(`${folderName}/${pdfRes.filename}`, pdfRes.blob);
     step++;
 
-    if (item.formatKey === 'statut_vertical' || item.formatKey === 'carre') {
+    if (
+      item.formatKey === 'statut_vertical' ||
+      item.formatKey === 'carre' ||
+      item.formatKey === 'carte_identite'
+    ) {
       const waRes = await exportProjectBlob(item, { format: 'whatsapp_jpg', watermark: false });
       zip.file(`${folderName}/${waRes.filename}`, waRes.blob);
     }

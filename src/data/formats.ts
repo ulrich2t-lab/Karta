@@ -68,6 +68,18 @@ export const FORMAT_SPECS: Record<FormatKey, FormatSpec> = {
       ar: 'مقاس مربع مثالي للطباعة ومنصات التواصل',
     },
   },
+  carte_identite: {
+    key: 'carte_identite',
+    product: 'Invitation',
+    widthCm: 8.6,
+    heightCm: 5.4,
+    label: { fr: 'Format ID / Poche', en: 'ID / Pocket Card', ar: 'بطاقة جيب (هوية)' },
+    description: {
+      fr: 'Petite carte format carte d’identité (8,6 × 5,4 cm), 10 par feuille A4',
+      en: 'Pocket ID-1 card format (8.6 × 5.4 cm), fits 10 per A4 sheet',
+      ar: 'بطاقة صغيرة بمقاس الهوية (8.6 × 5.4 سم)، 10 بطاقات في ورقة A4',
+    },
+  },
   ticket_souche: {
     key: 'ticket_souche',
     product: 'Ticket',
@@ -127,6 +139,7 @@ export const PRINTABLE_FORMATS: FormatSpec[] = [
   FORMAT_SPECS.five_by_seven,
   FORMAT_SPECS.four_by_six,
   FORMAT_SPECS.carre,
+  FORMAT_SPECS.carte_identite,
   FORMAT_SPECS.ticket_souche,
   FORMAT_SPECS.ticket_compact,
 ];

@@ -16,12 +16,14 @@ import type {
   DesignProject,
   FontFamilyName,
   FormatKey,
+  LuxuryStyleId,
   MeasureUnit,
   PhotoFrameShape,
   PhotoRetouchSettings,
   UiLanguage,
 } from '../types/karta.ts';
 import { formatDimensionLabel } from '../data/formats.ts';
+import { LUXURY_STYLES } from '../data/luxuryStyles.ts';
 import {
   EVENT_STYLING_PROFILES,
   PHOTO_RETOUCH_PRESET_LABELS,
@@ -52,6 +54,8 @@ interface EditorViewProps {
 
 const FONTS: FontFamilyName[] = [
   'Playfair Display',
+  'Great Vibes',
+  'Cormorant Garamond',
   'Bricolage Grotesque',
   'Plus Jakarta Sans',
   'Amiri',
@@ -69,6 +73,7 @@ const FRAME_OPTIONS: Array<{ id: PhotoFrameShape; label: string }> = [
 
 const QUICK_FORMATS: Array<{ key: FormatKey; label: string }> = [
   { key: 'carre', label: 'Carré 1:1' },
+  { key: 'carte_identite', label: 'Format ID' },
   { key: 'a5', label: 'A5' },
   { key: 'a6', label: 'A6' },
   { key: 'five_by_seven', label: '5×7' },
@@ -417,7 +422,11 @@ export const EditorView: React.FC<EditorViewProps> = ({
             ref={containerRef}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            className={project.type === 'ticket' ? 'w-full max-w-[560px]' : 'w-full max-w-[380px]'}
+            className={
+              project.type === 'ticket' || project.formatKey === 'carte_identite'
+                ? 'w-full max-w-[520px]'
+                : 'w-full max-w-[380px]'
+            }
           >
             <DesignPreviewCard
               title={project.title}
@@ -492,6 +501,43 @@ export const EditorView: React.FC<EditorViewProps> = ({
                       {fmt.label}
                     </button>
                   ))}
+                </div>
+              </div>
+
+              {/* Haute Papeterie Finish Switcher */}
+              <div className="space-y-1.5 border-b border-stone-100 pb-3">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                  Finition Haute Papeterie
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {LUXURY_STYLES.map((lux) => {
+                    const active = (project.palette.luxuryStyle || 'none') === lux.id;
+                    return (
+                      <button
+                        key={lux.id}
+                        type="button"
+                        onClick={() => {
+                          const nextPalette: DesignPalette = {
+                            ...project.palette,
+                            luxuryStyle: lux.id as LuxuryStyleId,
+                            ornamentColor:
+                              lux.id === 'wax_seal_ribbon' &&
+                              project.palette.luxuryStyle !== 'wax_seal_ribbon'
+                                ? lux.signaturePalette.ornamentColor
+                                : project.palette.ornamentColor || project.palette.accent,
+                          };
+                          commit({ ...project, palette: nextPalette });
+                        }}
+                        className={`min-h-[30px] rounded-md border px-2 text-[11px] font-semibold transition ${
+                          active
+                            ? 'border-[#0F0E12] bg-[#0F0E12] text-[#F2CE7A]'
+                            : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-amber-400'
+                        }`}
+                      >
+                        {lux.label[lang]}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

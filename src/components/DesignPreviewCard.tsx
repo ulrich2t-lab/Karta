@@ -1,8 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { DesignElement, DesignPalette, MetallicFoilId, PaperFinish } from '../types/karta.ts';
+import type {
+  DesignElement,
+  DesignPalette,
+  LuxuryStyleId,
+  MetallicFoilId,
+  PaperFinish,
+} from '../types/karta.ts';
+import { isLightHex } from '../data/luxuryStyles.ts';
 import { buildPhotoFilterCss } from '../utils/canvasRenderer.ts';
 import { buildBackgroundCss, buildMetallicGradientCss } from '../utils/colorUtils.ts';
 import { buildTicketQrPayload, generateQrDataUrl } from '../utils/qrUtils.ts';
+import { LuxuryOrnaments } from './LuxuryOrnaments.tsx';
 
 interface DesignPreviewCardProps {
   title: string;
@@ -69,6 +77,7 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
 }) => {
   const aspectRatio = `${widthCm} / ${heightCm}`;
   const isTicket = type === 'ticket' || widthCm / heightCm > 2;
+  const isIdCard = !isTicket && widthCm / heightCm >= 1.45 && widthCm <= 10.5;
   const showTicketQr = isTicket && showQr && side === 'recto' && !qrLocked;
   const showLockedQr = isTicket && showQr && side === 'recto' && qrLocked;
   const activeFoil: MetallicFoilId =
@@ -78,6 +87,25 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
   const ornamentColor = palette.ornamentColor || palette.accent;
   const stubColor = palette.stubColor || palette.accent;
   const bgCss = buildBackgroundCss(palette);
+
+  const activeLuxuryStyle: LuxuryStyleId = palette.luxuryStyle || 'none';
+  const hasBespokeFrame =
+    activeLuxuryStyle !== 'none' &&
+    !(activeLuxuryStyle === 'wax_seal_ribbon' && isIdCard);
+  const monogramSource =
+    eventNames ||
+    elements.find((el) => el.kind === 'text' && el.role === 'title')?.text ||
+    title;
+  const qrDarkColor =
+    isTicket && (activeLuxuryStyle === 'floral_vintage_ticket' || isLightHex(palette.background))
+      ? !isLightHex(palette.textPrimary)
+        ? palette.textPrimary
+        : '#18141A'
+      : '#000000';
+  const qrLightColor =
+    activeLuxuryStyle === 'floral_vintage_ticket' && isLightHex(palette.background)
+      ? palette.background
+      : '#FFFFFF';
 
   const resolvedQrPayload = useMemo(() => {
     if (!showTicketQr) return '';
@@ -96,13 +124,16 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
       return;
     }
     let cancelled = false;
-    void generateQrDataUrl(resolvedQrPayload, compact ? 180 : 280).then((url) => {
+    void generateQrDataUrl(resolvedQrPayload, compact ? 180 : 280, {
+      dark: qrDarkColor,
+      light: qrLightColor,
+    }).then((url) => {
       if (!cancelled) setQrDataUrl(url);
     });
     return () => {
       cancelled = true;
     };
-  }, [resolvedQrPayload, compact]);
+  }, [resolvedQrPayload, compact, qrDarkColor, qrLightColor]);
 
   // Compute exact square QR width relative to the 28% ticket stub
   const stubW = Math.max(1, widthCm * 0.28);
@@ -117,7 +148,7 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden select-none rounded-lg transition-all duration-300 ${
+      className={`relative overflow-hidden select-none ${isIdCard ? 'rounded-xl' : 'rounded-lg'} transition-all duration-300 ${
         paperFinish === 'brillant'
           ? 'shadow-[0_18px_38px_-12px_rgba(15,14,18,0.28)]'
           : 'shadow-[0_14px_30px_-10px_rgba(15,14,18,0.22)]'
@@ -157,8 +188,20 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
         />
       )}
 
-      {/* Borders & decorative motifs */}
-      {palette.borderStyle === 'double-gold' && (
+      {/* Haute Papeterie bespoke SVG ornaments (embossed roses, satin bow & pearl, wax seal, bronze rings, vintage floral ticket, cathedral crest) */}
+      {hasBespokeFrame && (
+        <LuxuryOrnaments
+          styleId={activeLuxuryStyle}
+          palette={palette}
+          monogramSource={monogramSource}
+          isTicket={isTicket}
+          isIdCard={isIdCard}
+          compact={compact}
+        />
+      )}
+
+      {/* Borders & decorative motifs (when no bespoke couture frame replaces them) */}
+      {!hasBespokeFrame && palette.borderStyle === 'double-gold' && (
         <>
           <div
             className="pointer-events-none absolute inset-[4.5%] border"
@@ -171,7 +214,7 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
         </>
       )}
 
-      {palette.borderStyle === 'geometric-motif' && (
+      {!hasBespokeFrame && palette.borderStyle === 'geometric-motif' && (
         <>
           <div
             className="pointer-events-none absolute inset-[4.5%] border"
@@ -192,14 +235,14 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
         </>
       )}
 
-      {palette.borderStyle === 'festive-arch' && (
+      {!hasBespokeFrame && palette.borderStyle === 'festive-arch' && (
         <div
           className="pointer-events-none absolute inset-[4.5%] rounded-t-[45%] border"
           style={{ borderColor, opacity: 0.7 }}
         />
       )}
 
-      {palette.borderStyle === 'minimal-hairline' && (
+      {!hasBespokeFrame && palette.borderStyle === 'minimal-hairline' && (
         <div
           className="pointer-events-none absolute inset-[4.5%] border"
           style={{ borderColor, opacity: 0.35 }}
@@ -207,14 +250,14 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
       )}
 
       {/* Subtle motif accent */}
-      {(palette.motif === 'crest' || palette.motif === 'filigree') && !isTicket && (
+      {!hasBespokeFrame && (palette.motif === 'crest' || palette.motif === 'filigree') && !isTicket && (
         <div
           className="pointer-events-none absolute top-[7.5%] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 opacity-60"
           style={{ backgroundColor: ornamentColor }}
         />
       )}
 
-      {(palette.motif === 'stage-spotlight' || palette.motif === 'festival-burst') && (
+      {!hasBespokeFrame && (palette.motif === 'stage-spotlight' || palette.motif === 'festival-burst') && (
         <div
           className="pointer-events-none absolute inset-0 opacity-20"
           style={{
@@ -223,7 +266,7 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
         />
       )}
 
-      {palette.motif === 'botanical-arch' && !isTicket && (
+      {!hasBespokeFrame && palette.motif === 'botanical-arch' && !isTicket && (
         <>
           <div
             className="pointer-events-none absolute -top-4 -left-4 h-16 w-16 rounded-full opacity-20"
@@ -232,6 +275,24 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
           <div
             className="pointer-events-none absolute -right-4 -bottom-4 h-20 w-20 rounded-full opacity-20"
             style={{ backgroundColor: ornamentColor }}
+          />
+        </>
+      )}
+
+      {/* Subtle pocket ID-card header/footer chrome */}
+      {isIdCard && activeLuxuryStyle !== 'bronze_split_rings' && (
+        <>
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-[19%] opacity-[0.14]"
+            style={{ backgroundColor: borderColor }}
+          />
+          <div
+            className="pointer-events-none absolute inset-x-[5%] top-[19%] h-px opacity-40"
+            style={{ backgroundColor: borderColor }}
+          />
+          <div
+            className="pointer-events-none absolute inset-x-[5%] bottom-[20%] h-px opacity-25"
+            style={{ backgroundColor: borderColor }}
           />
         </>
       )}
@@ -250,20 +311,27 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
           <div className="pointer-events-none absolute -top-2 left-[72%] h-4 w-4 -translate-x-1/2 rounded-full bg-neutral-100" />
           <div className="pointer-events-none absolute -bottom-2 left-[72%] h-4 w-4 -translate-x-1/2 rounded-full bg-neutral-100" />
           {showTicketQr && (
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex w-[28%] flex-col items-center justify-start pt-[7%]">
-              {qrLabel && !compact && (
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex w-[28%] flex-col items-center justify-center">
+              {(qrLabel ||
+                activeLuxuryStyle === 'floral_vintage_ticket' ||
+                activeLuxuryStyle === 'velvet_ribbon_pass') && (
                 <div
-                  className="mb-1 max-w-[90%] truncate text-[8px] font-bold tracking-[0.14em] uppercase"
-                  style={{ color: palette.accent }}
+                  className={
+                    compact
+                      ? 'mb-0.5 max-w-[90%] truncate text-[5.5px] font-bold tracking-[0.14em] uppercase'
+                      : 'mb-1 max-w-[90%] truncate text-[8.5px] font-bold tracking-[0.14em] uppercase'
+                  }
+                  style={{ color: qrDarkColor !== '#000000' ? qrDarkColor : palette.accent }}
                 >
-                  {qrLabel}
+                  {qrLabel ||
+                    (activeLuxuryStyle === 'velvet_ribbon_pass' ? 'Pass VIP' : 'Admit One')}
                 </div>
               )}
               <div
-                className={`flex aspect-square items-center justify-center rounded-[4px] bg-white shadow-sm ${
+                className={`flex aspect-square items-center justify-center rounded-[4px] shadow-sm ${
                   compact ? 'p-[2px]' : 'p-[4px]'
                 }`}
-                style={{ width: `${qrWidthPctOfStub}%` }}
+                style={{ width: `${qrWidthPctOfStub}%`, backgroundColor: qrLightColor }}
                 aria-label="QR code scannable du billet"
               >
                 {qrDataUrl ? (
@@ -422,8 +490,17 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
 
           const hasArabic = /[\u0600-\u06FF]/.test(el.text || '');
           const isRtl = hasArabic || language === 'ar';
-          const fontScale = compact ? 0.52 : 0.72;
-          const computedPx = Math.max(compact ? 6.5 : 8, Math.round(el.fontSizePt * fontScale * 1.45));
+          const fontScale = isIdCard
+            ? compact
+              ? 0.56
+              : 0.78
+            : compact
+              ? 0.52
+              : 0.72;
+          const computedPx = Math.max(
+            isIdCard ? (compact ? 6 : 7.5) : compact ? 6.5 : 8,
+            Math.round(el.fontSizePt * fontScale * 1.45)
+          );
           const useFoilOnTitle = Boolean(foilCss && el.role === 'title');
 
           const isSerialEl = el.role === 'serial' || /N°\s*KS-/i.test(el.text || '');
@@ -455,13 +532,18 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
                 top: `${effectiveTop}%`,
                 width: `${effectiveWidth}%`,
                 textAlign: effectiveAlign,
-                fontFamily: `"${el.fontFamily}", "Noto Sans Arabic", sans-serif`,
+                fontFamily:
+                  el.fontFamily === 'Great Vibes'
+                    ? '"Great Vibes", "Playfair Display", cursive'
+                    : el.fontFamily === 'Cormorant Garamond'
+                      ? '"Cormorant Garamond", "Playfair Display", Georgia, serif'
+                      : `"${el.fontFamily}", "Noto Sans Arabic", sans-serif`,
                 fontSize: `${computedPx}px`,
-                fontWeight: el.fontWeight,
-                fontStyle: el.italic ? 'italic' : 'normal',
+                fontWeight: el.fontFamily === 'Great Vibes' ? '400' : el.fontWeight,
+                fontStyle: el.fontFamily === 'Great Vibes' ? 'normal' : el.italic ? 'italic' : 'normal',
                 letterSpacing: el.letterSpacingEm ? `${el.letterSpacingEm}em` : undefined,
                 textTransform: el.uppercase ? 'uppercase' : 'none',
-                ...(useFoilOnTitle
+                ...(useFoilOnTitle && activeLuxuryStyle !== 'wax_seal_ribbon'
                   ? {
                       backgroundImage: foilCss!,
                       WebkitBackgroundClip: 'text',

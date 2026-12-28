@@ -48,10 +48,13 @@ export function buildTicketQrPayload(params: {
 
 export async function generateQrDataUrl(
   payload: string,
-  pixelSize = 260
+  pixelSize = 260,
+  colors?: { dark?: string; light?: string }
 ): Promise<string> {
   const size = Math.max(120, Math.min(800, Math.round(pixelSize)));
-  const cacheKey = `${size}:${payload}`;
+  const dark = colors?.dark || '#000000';
+  const light = colors?.light || '#FFFFFF';
+  const cacheKey = `${size}:${dark}:${light}:${payload}`;
   const cached = qrCache.get(cacheKey);
   if (cached) return cached;
 
@@ -60,8 +63,8 @@ export async function generateQrDataUrl(
     margin: 1,
     width: size,
     color: {
-      dark: '#000000',
-      light: '#FFFFFF',
+      dark,
+      light,
     },
   });
 

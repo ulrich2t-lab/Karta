@@ -16,12 +16,14 @@ import type {
   DesignPalette,
   DesignProject,
   FormatKey,
+  LuxuryStyleId,
   OccasionType,
   StudioAmbianceId,
   StudioBrief,
   UiLanguage,
 } from '../types/karta.ts';
 import { OCCASION_META, FORMAT_SPECS } from '../data/formats.ts';
+import { LUXURY_STYLES } from '../data/luxuryStyles.ts';
 import { STUDIO_AMBIANCES } from '../data/compositions.ts';
 import {
   COLOR_PREFERENCE_SHORTCUTS,
@@ -45,6 +47,7 @@ interface ProStudioViewProps {
   isPro: boolean;
   initialOccasion?: OccasionType;
   initialScope?: StudioBrief['contentScope'];
+  initialLuxuryStyle?: LuxuryStyleId;
   favoritePaletteIds: string[];
   recentPaletteIds: string[];
   onToggleFavoritePalette: (id: string) => void;
@@ -58,6 +61,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
   isPro,
   initialOccasion = 'mariage',
   initialScope = 'pack_evenement',
+  initialLuxuryStyle,
   favoritePaletteIds,
   recentPaletteIds,
   onToggleFavoritePalette,
@@ -76,12 +80,18 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
     message: '',
     contact: '',
     ambiance: 'elegance_doree',
+    luxuryStyle: initialLuxuryStyle || 'wax_seal_ribbon',
     colorPreference: 'auto',
     preferredPaletteId: 'noir_or_studio',
     preferredHex: '#C99A3A',
     language: lang === 'ar' ? 'ar' : lang === 'en' ? 'en' : 'fr',
     contentScope: initialScope,
-    formatKey: initialScope === 'ticket_seul' ? 'ticket_souche' : 'a5',
+    formatKey:
+      initialLuxuryStyle === 'floral_vintage_ticket' || initialScope === 'ticket_seul'
+        ? 'ticket_souche'
+        : initialLuxuryStyle === 'bronze_split_rings'
+          ? 'carte_identite'
+          : 'a5',
   });
 
   const [copyLoading, setCopyLoading] = useState(false);
@@ -714,6 +724,57 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                   </button>
                 ))}
               </div>
+
+              {/* Haute Papeterie Couture Finish Selector */}
+              <div className="space-y-2.5 border-t border-white/10 pt-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-lg font-bold text-[#F6DA91]">
+                    Finition Haute Papeterie
+                  </h3>
+                  <span className="text-[11px] text-stone-400">
+                    Sceaux, rubans, gaufrage &amp; fleurs
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {LUXURY_STYLES.map((lux) => {
+                    const active = (brief.luxuryStyle || 'none') === lux.id;
+                    return (
+                      <button
+                        key={lux.id}
+                        type="button"
+                        onClick={() =>
+                          setBrief((prev) => ({
+                            ...prev,
+                            luxuryStyle: lux.id,
+                            formatKey:
+                              lux.id === 'floral_vintage_ticket' ||
+                              lux.id === 'velvet_ribbon_pass'
+                                ? 'ticket_souche'
+                                : lux.id === 'bronze_split_rings'
+                                  ? 'carte_identite'
+                                  : prev.formatKey,
+                          }))
+                        }
+                        className={`flex flex-col items-start rounded-xl border p-3 text-left transition ${
+                          active
+                            ? 'border-[#D9A441] bg-[#D9A441]/18 text-[#FAF6EE]'
+                            : 'border-white/15 bg-white/5 text-stone-200 hover:border-white/35'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#F6DA91]">
+                            {lux.label[lang]}
+                          </span>
+                          <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/30" style={{ backgroundColor: lux.signaturePalette.background }} />
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-stone-400">
+                          {lux.subtitle[lang]}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 
@@ -730,9 +791,9 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                   {(
                     [
                       ['carre', 'Carré 1:1', '14 × 14 cm · Très tendance'],
+                      ['carte_identite', 'Format ID / Poche', '8,6 × 5,4 cm · Style carte d’identité'],
                       ['a5', 'A5 Prestige', '14,8 × 21 cm · Mariage & Gala'],
                       ['a6', 'A6 Compact', '10,5 × 14,8 cm · 4 / feuille A4'],
-                      ['five_by_seven', '5 × 7 po', '12,7 × 17,8 cm · Standard'],
                       ['statut_vertical', 'Statut 9:16', 'WhatsApp & Stories'],
                       ['ticket_souche', 'Ticket + souche', 'Billet événement détachable'],
                     ] as const
@@ -807,7 +868,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                   [
                     ['invitation_seule', 'Invitation seule', 'Votre format principal prêt à imprimer & partager'],
                     ['ticket_seul', 'Ticket seul', 'Billets avec souche (numéros en gratuit, QR en Pro)'],
-                    ['pack_evenement', 'Pack événement complet (6 pièces)', 'Invitation + Carré 1:1 + Ticket + Statut 9:16 + Remerciement + Programme/Menu'],
+                    ['pack_evenement', 'Pack événement complet (7 pièces)', 'Invitation + Carré 1:1 + Carte ID/Poche + Ticket + Statut 9:16 + Remerciement + Programme/Menu'],
                   ] as const
                 ).map(([scope, title, desc]) => (
                   <button
@@ -1029,8 +1090,8 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                         <div className="flex min-h-[190px] items-center justify-center rounded-lg bg-black/35 p-2.5">
                           <div
                             className={
-                              piece.type === 'ticket'
-                                ? 'w-full'
+                              piece.type === 'ticket' || piece.formatKey === 'carte_identite'
+                                ? 'w-[94%]'
                                 : piece.formatKey === 'statut_vertical'
                                   ? 'w-[54%]'
                                   : piece.formatKey === 'carre'

@@ -13,6 +13,7 @@ import {
 import type {
   CurrencyCode,
   DesignProject,
+  LuxuryStyleId,
   MeasureUnit,
   OccasionType,
   PaymentReceipt,
@@ -119,6 +120,7 @@ export function App() {
   const [initialOccasion, setInitialOccasion] = useState<OccasionType | undefined>();
   const [initialDocType, setInitialDocType] = useState<'all' | 'invitation' | 'ticket' | 'remerciement'>('all');
   const [initialStudioScope, setInitialStudioScope] = useState<StudioBrief['contentScope']>('pack_evenement');
+  const [initialLuxuryStyle, setInitialLuxuryStyle] = useState<LuxuryStyleId | undefined>();
   const [publicInviteId, setPublicInviteId] = useState<string | null>(null);
   const [scannerManifest, setScannerManifest] = useState<OfflineTicketManifest | null>(null);
   const [guestFavs, setGuestFavs] = useState<string[]>([]);
@@ -773,9 +775,10 @@ export function App() {
               setInitialDocType(docType ?? 'all');
               navigateTo('catalog');
             }}
-            onOpenStudio={(occ, scope) => {
+            onOpenStudio={(occ, scope, luxuryStyle) => {
               setInitialOccasion(occ);
               setInitialStudioScope(scope ?? 'pack_evenement');
+              setInitialLuxuryStyle(luxuryStyle);
               navigateTo('studio');
             }}
             onOpenPricing={() => navigateTo('pricing')}
@@ -829,11 +832,12 @@ export function App() {
 
         {route === 'studio' && (
           <ProStudioView
-            key={`${initialOccasion || 'mariage'}_${initialStudioScope}`}
+            key={`${initialOccasion || 'mariage'}_${initialStudioScope}_${initialLuxuryStyle || 'none'}`}
             lang={lang}
             isPro={isPro}
             initialOccasion={initialOccasion || 'mariage'}
             initialScope={initialStudioScope}
+            initialLuxuryStyle={initialLuxuryStyle}
             favoritePaletteIds={favoritePaletteIds}
             recentPaletteIds={recentPaletteIds}
             onToggleFavoritePalette={toggleFavoritePalette}
