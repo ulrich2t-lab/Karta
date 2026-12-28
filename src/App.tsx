@@ -108,6 +108,7 @@ export function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authReason, setAuthReason] = useState<string | undefined>();
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signup');
+  const [authAdminOnly, setAuthAdminOnly] = useState(false);
   const [pricingNotice, setPricingNotice] = useState<string | null>(null);
 
   const [templates] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
@@ -174,6 +175,7 @@ export function App() {
   const goBack = () => {
     if (authModalOpenRef.current) {
       setAuthModalOpen(false);
+      setAuthAdminOnly(false);
       return;
     }
     const stack = routeStackRef.current;
@@ -211,8 +213,9 @@ export function App() {
         navigateTo('admin');
       } else {
         pendingAdminOpenRef.current = true;
+        setAuthAdminOnly(true);
         setAuthInitialMode('signin');
-        setAuthReason('Connexion administrateur — e-mail et mot de passe.');
+        setAuthReason('Connexion administrateur unique.');
         setAuthModalOpen(true);
       }
       return;
@@ -276,6 +279,7 @@ export function App() {
     const onPopState = (ev: PopStateEvent) => {
       if (authModalOpenRef.current) {
         setAuthModalOpen(false);
+        setAuthAdminOnly(false);
         try {
           window.history.pushState({ kartaRoute: routeRef.current }, '', window.location.href);
         } catch {
@@ -462,6 +466,8 @@ export function App() {
 
   const requireAuth = (reason: string): boolean => {
     if (user) return true;
+    setAuthAdminOnly(false);
+    setAuthInitialMode('signup');
     setAuthReason(reason);
     setAuthModalOpen(true);
     return false;
@@ -743,6 +749,8 @@ export function App() {
                 type="button"
                 disabled={!authReady}
                 onClick={() => {
+                  setAuthAdminOnly(false);
+                  setAuthInitialMode('signup');
                   setAuthReason(undefined);
                   setAuthModalOpen(true);
                 }}
@@ -960,6 +968,7 @@ export function App() {
             pricing={pricing}
             templates={templates}
             onPricingUpdated={setPricing}
+            onOpenCatalog={() => navigateTo('catalog')}
           />
         )}
       </main>
@@ -1012,6 +1021,7 @@ export function App() {
         open={authModalOpen}
         onClose={() => {
           setAuthModalOpen(false);
+          setAuthAdminOnly(false);
           setAuthInitialMode('signup');
         }}
         onAuthenticated={(p) => {
@@ -1022,6 +1032,7 @@ export function App() {
         unit={unit}
         reasonMessage={authReason}
         initialMode={authInitialMode}
+        adminOnly={authAdminOnly}
       />
       </div>
     );
