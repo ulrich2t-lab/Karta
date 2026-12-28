@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Mail, Lock, User, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { CurrencyCode, MeasureUnit, UiLanguage, UserProfile } from '../types/karta.ts';
 import { t } from '../data/i18n.ts';
@@ -12,6 +12,7 @@ interface AuthModalProps {
   currency: CurrencyCode;
   unit: MeasureUnit;
   reasonMessage?: string;
+  initialMode?: 'signin' | 'signup' | 'reset';
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -22,9 +23,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   currency,
   unit,
   reasonMessage,
+  initialMode = 'signup',
 }) => {
   const copy = t(lang);
-  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signup');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>(initialMode);
   const [firstName, setFirstName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -33,12 +35,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setError(null);
+      setNotice(null);
+    }
+  }, [open, initialMode]);
+
   if (!open) return null;
 
   const mapAuthError = (err: unknown): string => {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('auth/operation-not-allowed')) {
-      return 'La connexion par e-mail doit être activée dans la console Firebase (Authentication > Sign-in method > Email/Password). Utilisez Google en attendant.';
+      return 'Cette méthode de connexion n’est pas encore activée dans la console Firebase (Authentication > Sign-in method). Utilisez le bouton Google.';
+    }
+    if (msg.includes('auth/unauthorized-domain')) {
+      return `Ce domaine (${window.location.hostname}) n’est pas encore autorisé dans la console Firebase (Authentication > Settings > Domaines autorisés).`;
+    }
+    if (msg.includes('auth/popup-blocked')) {
+      return 'La fenêtre de connexion Google a été bloquée par le navigateur. Autorisez les pop-ups pour ce site puis réessayez.';
+    }
+    if (msg.includes('auth/cancelled-popup-request')) {
+      return 'Une autre fenêtre de connexion est déjà en cours. Veuillez patienter.';
+    }
+    if (msg.includes('auth/popup-closed-by-user')) {
+      return 'Fenêtre de connexion Google fermée avant validation.';
+    }
+    if (msg.includes('auth/account-exists-with-different-credential')) {
+      return 'Un compte existe déjà avec cette adresse Gmail via mot de passe. Connectez-vous d’abord par e-mail.';
+    }
+    if (msg.includes('auth/network-request-failed')) {
+      return 'Connexion internet interrompue. Vérifiez votre réseau puis réessayez.';
     }
     if (msg.includes('auth/invalid-credential') || msg.includes('auth/wrong-password')) {
       return 'E-mail ou mot de passe incorrect.';
@@ -48,9 +76,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
     if (msg.includes('auth/weak-password')) {
       return 'Le mot de passe doit contenir au moins 6 caractères.';
-    }
-    if (msg.includes('auth/popup-closed-by-user')) {
-      return 'Fenêtre de connexion fermée avant validation.';
     }
     return 'Connexion impossible pour le moment. Vérifiez vos informations.';
   };
@@ -140,11 +165,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           type="button"
           disabled={loading}
           onClick={handleGoogle}
-          className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-900 transition hover:bg-stone-50 disabled:opacity-60"
+          className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-900 shadow-xs transition hover:border-stone-400 hover:bg-stone-50 disabled:opacity-60"
         >
-          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0F0E12] text-[11px] font-bold text-amber-300">
-            G
-          </span>
+          <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.83Z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3c-1.08.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.11-6.7-4.94H1.29v3.1A12 12 0 0 0 12 24Z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.29a12 12 0 0 0 0 10.8l4.01-3.1Z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44A11.97 11.97 0 0 0 12 0 12 12 0 0 0 1.29 6.6l4.01 3.1c.94-2.83 3.58-4.94 6.7-4.94Z"
+            />
+          </svg>
           {copy.authGoogle}
         </button>
 

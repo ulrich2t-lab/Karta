@@ -539,6 +539,93 @@ export const EditorView: React.FC<EditorViewProps> = ({
                     );
                   })}
                 </div>
+
+                {(project.palette.luxuryStyle || 'none') !== 'none' && (
+                  <div className="pt-2 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-stone-600">
+                      <span>Couleur du sceau / ruban / ornements</span>
+                      <span className="font-mono text-[10px] uppercase text-stone-500">
+                        {project.palette.ornamentColor || project.palette.accent}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { label: 'Bordeaux', hex: '#6F1426' },
+                        { label: 'Or impérial', hex: '#C9A461' },
+                        { label: 'Ivoire', hex: '#EAE1D2' },
+                        { label: 'Émeraude', hex: '#0F4C3A' },
+                        { label: 'Terracotta', hex: '#A9492C' },
+                        { label: 'Bleu nuit', hex: '#1A2B4C' },
+                        { label: 'Prune', hex: '#51234E' },
+                        { label: 'Noir encre', hex: '#1E2430' },
+                      ].map((sw) => {
+                        const currentHex = (
+                          project.palette.ornamentColor ||
+                          project.palette.accent ||
+                          ''
+                        ).toLowerCase();
+                        const isSelected = currentHex === sw.hex.toLowerCase();
+                        return (
+                          <button
+                            key={sw.hex}
+                            type="button"
+                            title={sw.label}
+                            aria-label={sw.label}
+                            onClick={() =>
+                              commit({
+                                ...project,
+                                palette: {
+                                  ...project.palette,
+                                  ornamentColor: sw.hex,
+                                  borderColor:
+                                    project.palette.luxuryStyle === 'wax_seal_ribbon'
+                                      ? project.palette.borderColor
+                                      : sw.hex,
+                                },
+                              })
+                            }
+                            className={`h-6 w-6 rounded-full border transition ${
+                              isSelected
+                                ? 'scale-110 border-[#0F0E12] ring-2 ring-amber-400/70'
+                                : 'border-stone-300 hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: sw.hex }}
+                          />
+                        );
+                      })}
+                      <label
+                        title="Couleur personnalisée"
+                        className="ml-1 inline-flex h-7 items-center gap-1 rounded-md border border-stone-300 bg-white px-2 text-[10px] font-semibold text-stone-700 cursor-pointer hover:border-stone-500"
+                      >
+                        <input
+                          type="color"
+                          value={
+                            /^#[0-9a-fA-F]{6}$/.test(
+                              project.palette.ornamentColor || project.palette.accent || ''
+                            )
+                              ? project.palette.ornamentColor || project.palette.accent
+                              : '#6F1426'
+                          }
+                          onChange={(e) =>
+                            commit({
+                              ...project,
+                              palette: {
+                                ...project.palette,
+                                ornamentColor: e.target.value,
+                                borderColor:
+                                  project.palette.luxuryStyle === 'wax_seal_ribbon'
+                                    ? project.palette.borderColor
+                                    : e.target.value,
+                              },
+                            })
+                          }
+                          className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                        />
+                        Libre
+                      </label>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-1.5">

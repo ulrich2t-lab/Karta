@@ -54,16 +54,23 @@ function loadDb(): ServerDatabase {
     }
     const raw = fs.readFileSync(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Partial<ServerDatabase>;
-    return {
+    const hasCoutureTemplates =
+      Array.isArray(parsed.templates) &&
+      parsed.templates.length >= initial.templates.length &&
+      parsed.templates.some(
+        (tpl) => Boolean(tpl?.palette?.luxuryStyle && tpl.palette.luxuryStyle !== 'none')
+      );
+    const nextDb: ServerDatabase = {
       pricing: parsed.pricing ?? initial.pricing,
-      templates:
-        Array.isArray(parsed.templates) && parsed.templates.length >= 12
-          ? parsed.templates
-          : initial.templates,
+      templates: hasCoutureTemplates ? parsed.templates! : initial.templates,
       publicInvitations: Array.isArray(parsed.publicInvitations)
         ? parsed.publicInvitations
         : [],
     };
+    if (!hasCoutureTemplates) {
+      saveDb(nextDb);
+    }
+    return nextDb;
   } catch {
     return initial;
   }

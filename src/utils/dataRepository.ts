@@ -792,6 +792,10 @@ export const dataRepository = {
 
     const ref = doc(db, 'publicInvitations', invId);
     try {
+      const existingSnap = await getDoc(ref);
+      const createdAtVal = existingSnap.exists()
+        ? existingSnap.data().createdAt || serverTimestamp()
+        : serverTimestamp();
       await setDoc(ref, {
         id: invId,
         ownerId: uid,
@@ -799,7 +803,7 @@ export const dataRepository = {
         musicEnabled,
         envelopeColor: project.palette.background.slice(0, 20),
         projectSnapshot: snapshot,
-        createdAt: serverTimestamp(),
+        createdAt: createdAtVal,
       });
       return invId;
     } catch (error) {
@@ -853,6 +857,50 @@ export const dataRepository = {
       await setDoc(doc(db, 'publicInvitations', invId, 'rsvps', rsvpId), data);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `publicInvitations/${invId}/rsvps/${rsvpId}`);
+    }
+  },
+
+  async listPublicRsvps(invitationId: string): Promise<
+    Array<{
+      id: string;
+      name: string;
+      phone?: string;
+      attending: boolean;
+      message?: string;
+      createdAt: string;
+    }>
+  > {
+    const invId = sanitizeId(invitationId);
+    try {
+      const q = query(
+        collection(db, 'publicInvitations', invId, 'rsvps'),
+        orderBy('createdAt', 'desc'),
+        limit(200)
+      );
+      const snap = await getDocs(q);
+      return snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: String(d.id || docSnap.id),
+          name: String(d.name || ''),
+          phone: d.phone ? String(d.phone) : undefined,
+          attending: Boolean(d.attending),
+          message: d.message ? String(d.message) : undefined,
+          createdAt: toIsoString(d.createdAt),
+        };
+      });
+    } catch {
+      return [];
+    }
+  },
+
+  async deletePublicRsvp(invitationId: string, rsvpId: string): Promise<void> {
+    const invId = sanitizeId(invitationId);
+    const cleanRsvpId = sanitizeId(rsvpId);
+    try {
+      await deleteDoc(doc(db, 'publicInvitations', invId, 'rsvps', cleanRsvpId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `publicInvitations/${invId}/rsvps/${cleanRsvpId}`);
     }
   },
 

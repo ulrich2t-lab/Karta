@@ -28,6 +28,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
   const [attending, setAttending] = useState(true);
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [rsvpError, setRsvpError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -70,6 +71,7 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
       promo?.enabled && chosenTier
         ? `[${chosenTier.label} - ${formatMoney(chosenTier.price, promo.currency, 'fr')}] ${message}`.trim()
         : message;
+    setRsvpError(null);
     try {
       await dataRepository.submitRsvp(invitationId, {
         name,
@@ -80,14 +82,15 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
       setSubmitted(true);
     } catch {
       try {
-        await fetch(`/api/public/invitation/${invitationId}/rsvp`, {
+        const res = await fetch(`/api/public/invitation/${invitationId}/rsvp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name, phone, attending, message: composedMessage }),
         });
+        if (!res.ok) throw new Error('RSVP failed');
         setSubmitted(true);
       } catch {
-        // ignore
+        setRsvpError('Impossible d’envoyer votre réponse pour le moment. Vérifiez votre connexion.');
       }
     }
   };
@@ -268,6 +271,11 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
                 onChange={(e) => setMessage(e.target.value)}
                 className="w-full rounded-lg border border-stone-300 p-2.5 text-sm"
               />
+              {rsvpError && (
+                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  {rsvpError}
+                </p>
+              )}
               <button
                 type="submit"
                 className="min-h-[44px] w-full rounded-lg bg-[#0F0E12] text-xs font-bold text-[#F2CE7A]"
@@ -396,6 +404,11 @@ export const PublicPagesView: React.FC<PublicPagesViewProps> = ({ invitationId, 
                   onChange={(e) => setMessage(e.target.value)}
                   className="w-full rounded-lg border border-stone-300 p-2.5 text-sm"
                 />
+                {rsvpError && (
+                  <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                    {rsvpError}
+                  </p>
+                )}
                 <button
                   type="submit"
                   className="min-h-[44px] w-full rounded-lg bg-[#0F0E12] text-xs font-bold text-[#F2CE7A]"

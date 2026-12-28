@@ -289,8 +289,12 @@ const SatinBowPearlLayer: React.FC<{ palette: DesignPalette }> = ({ palette }) =
   const gold = palette.borderColor || '#C9A461';
   const goldHi = shiftHexBrightness(gold, 42);
   const goldDk = shiftHexBrightness(gold, -32);
-  const ribbonBase = lightBg ? '#E8CFA6' : shiftHexBrightness(palette.accent, 8);
-  const ribbonHi = '#FFF5DF';
+  const ribbonBase = palette.ornamentColor
+    ? palette.ornamentColor
+    : lightBg
+      ? '#E8CFA6'
+      : shiftHexBrightness(palette.accent, 8);
+  const ribbonHi = isLightHex(ribbonBase) ? '#FFF5DF' : shiftHexBrightness(ribbonBase, 42);
   const ribbonDk = shiftHexBrightness(ribbonBase, -38);
   const leafFill = lightBg ? '#8FA068' : shiftHexBrightness(palette.accent, -24);
   const leafStroke = lightBg ? '#5C6B3D' : '#3E4B28';
@@ -593,11 +597,11 @@ const WaxSealRibbonLayer: React.FC<{
 const BronzeSplitRingsLayer: React.FC<{ palette: DesignPalette }> = ({ palette }) => {
   const uid = useId().replace(/:/g, '');
   const splitX = 200; // 66.7%
-  const gold = '#E6C265';
-  const goldHi = '#FFF3BD';
-  const goldDk = '#946B1E';
+  const ribbonBase = palette.ornamentColor || '#DFBA66';
+  const gold = palette.borderColor || '#E6C265';
+  const goldHi = shiftHexBrightness(ribbonBase, 42);
+  const goldDk = shiftHexBrightness(ribbonBase, -44);
   const rightPaper = '#FAF6EE';
-  const ribbonBase = '#DFBA66';
 
   return (
     <svg
@@ -878,7 +882,7 @@ const RoyalCathedralLayer: React.FC<{
   monogram: string;
 }> = ({ palette, monogram }) => {
   const uid = useId().replace(/:/g, '');
-  const gold = palette.borderColor || palette.accent || '#E9C46A';
+  const gold = palette.ornamentColor || palette.borderColor || palette.accent || '#E9C46A';
   const goldHi = shiftHexBrightness(gold, 42);
   const goldDk = shiftHexBrightness(gold, -38);
 
@@ -976,7 +980,7 @@ const ArtDecoGatsbyLayer: React.FC<{
   monogram: string;
 }> = ({ palette, monogram }) => {
   const uid = useId().replace(/:/g, '');
-  const gold = palette.borderColor || palette.accent || '#E8C574';
+  const gold = palette.ornamentColor || palette.borderColor || palette.accent || '#E8C574';
   const goldHi = shiftHexBrightness(gold, 42);
   const goldDk = shiftHexBrightness(gold, -38);
   const lightBg = isLightHex(palette.background);
@@ -1200,7 +1204,7 @@ const BotanicalOliveArchLayer: React.FC<{ palette: DesignPalette }> = ({ palette
  */
 const VelvetRibbonPassLayer: React.FC<{ palette: DesignPalette }> = ({ palette }) => {
   const uid = useId().replace(/:/g, '');
-  const gold = palette.borderColor || palette.accent || '#E9C46A';
+  const gold = palette.ornamentColor || palette.borderColor || palette.accent || '#E9C46A';
   const goldHi = shiftHexBrightness(gold, 42);
   const goldDk = shiftHexBrightness(gold, -38);
 
@@ -1282,7 +1286,7 @@ const ImperialMedallionLayer: React.FC<{
   monogram: string;
 }> = ({ palette, monogram }) => {
   const uid = useId().replace(/:/g, '');
-  const gold = palette.borderColor || palette.accent || '#ECC872';
+  const gold = palette.ornamentColor || palette.borderColor || palette.accent || '#ECC872';
   const goldHi = shiftHexBrightness(gold, 42);
   const goldDk = shiftHexBrightness(gold, -38);
   const lightBg = isLightHex(palette.background);

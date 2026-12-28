@@ -52,6 +52,7 @@ function createPersistentAuth(): Auth {
 
 export const auth = createPersistentAuth();
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const authPersistenceReady: Promise<void> = (async () => {
   try {

@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Camera,
   Check,
+  ChevronDown,
   Palette,
   Printer,
   Sparkles,
@@ -244,6 +245,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [demoPaletteId, setDemoPaletteId] = useState(DEMO_PALETTE_IDS[0]);
   const [heroStyleId, setHeroStyleId] = useState<LuxuryStyleId>('royal_cathedral');
   const [showcaseId, setShowcaseId] = useState(SHOWCASE_PALETTES[0].id);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
   const demoPalette = getPaletteById(demoPaletteId);
   const featured = templates.filter((tpl) => tpl.type !== 'ticket').slice(0, 4);
   const ticketTemplates = templates.filter((tpl) => tpl.published && tpl.type === 'ticket');
@@ -1301,6 +1303,158 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Visual A4 Ready-to-Cut Sheet Preview */}
+      <section className="space-y-6 rounded-2xl border border-stone-200 bg-[#F7F3EC] p-5 sm:p-8">
+        <div className="grid items-center gap-8 lg:grid-cols-[0.95fr_1.05fr]">
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-amber-900">
+              <Printer className="h-3.5 w-3.5" />
+              Impression maison A4 / US Letter
+            </div>
+            <h2 className="font-serif text-2xl font-bold text-[#1A1612] sm:text-3xl">
+              Prêt à imprimer et à découper, sans perte de papier
+            </h2>
+            <p className="text-sm leading-relaxed text-stone-600">
+              Chaque PDF multi-cartes aligne automatiquement vos créations sur une feuille A4 ou US Letter avec de fins repères de coupe — jusqu’à 10 cartes format ID (8,6 × 5,4 cm) ou 4 tickets QR par page en qualité 300 DPI.
+            </p>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-1 text-xs font-medium text-stone-700">
+              <span>• Échelle réelle 100 %</span>
+              <span>• Papier conseillé 250–300 g</span>
+              <span>• Fond perdu 3 mm (Pro)</span>
+            </div>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => onOpenStudio('mariage', 'pack_evenement', 'bronze_split_rings')}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#0F0E12] px-4 text-xs font-bold text-[#F2CE7A] transition hover:bg-stone-800"
+              >
+                Tester une planche A4
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            {/* Sheet 1: 10-up Pocket ID Cards */}
+            <div className="space-y-2">
+              <div className="aspect-[210/297] rounded-lg border border-stone-300 bg-white p-3 shadow-sm">
+                <div className="grid h-full grid-cols-2 grid-rows-5 gap-1.5">
+                  {Array.from({ length: 10 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="relative flex overflow-hidden rounded-[2px] border border-dashed border-stone-300"
+                    >
+                      <div className="w-2/3 bg-[#7D5726]" />
+                      <div className="w-[3px] bg-[#E6C265]" />
+                      <div className="flex-1 bg-[#FAF6EE]" />
+                      <span className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 text-[6px] font-semibold tracking-wider text-[#FFF2C2] opacity-85">
+                        A&amp;T
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="text-center text-[11px] font-semibold text-stone-600 tabular-nums">
+                10 cartes poche (ID) · A4
+              </div>
+            </div>
+
+            {/* Sheet 2: 4-up Scannable QR Tickets */}
+            <div className="space-y-2">
+              <div className="aspect-[210/297] rounded-lg border border-stone-300 bg-white p-3 shadow-sm">
+                <div className="grid h-full grid-rows-4 gap-2">
+                  {Array.from({ length: 4 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-stretch overflow-hidden rounded-[3px] border border-dashed border-stone-300 bg-[#15121B]"
+                    >
+                      <div className="flex flex-1 flex-col justify-center px-2">
+                        <span className="text-[6px] font-bold uppercase tracking-widest text-[#E6BE68]">
+                          Pass VIP
+                        </span>
+                        <span className="mt-0.5 text-[7px] font-semibold text-[#FAF6EE] tabular-nums">
+                          N° KS-000{idx + 1}
+                        </span>
+                      </div>
+                      <div className="w-[1px] border-l border-dashed border-[#E6BE68]/70" />
+                      <div className="flex w-[32%] items-center justify-center bg-white/95 p-1">
+                        <div className="grid h-5 w-5 grid-cols-3 grid-rows-3 gap-[1px]">
+                          {[1, 0, 1, 0, 1, 1, 1, 0, 1].map((on, j) => (
+                            <span
+                              key={j}
+                              className={on ? 'bg-[#0F0E12]' : 'bg-transparent'}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="text-center text-[11px] font-semibold text-stone-600 tabular-nums">
+                4 tickets QR uniques · A4
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ Section */}
+      <section className="space-y-5">
+        <div className="max-w-2xl space-y-1">
+          <div className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-800">
+            Questions fréquentes
+          </div>
+          <h2 className="font-serif text-2xl font-bold text-[#0F0E12] sm:text-3xl">
+            Tout savoir avant de créer
+          </h2>
+        </div>
+        <div className="divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white">
+          {[
+            {
+              q: 'Puis-je imprimer mes cartes chez moi sur une imprimante classique ?',
+              a: 'Oui. Karta Services génère des planches PDF prêtes à imprimer au format A4 ou US Letter avec repères de coupe, en qualité 300 DPI. Imprimez à « échelle 100 % / taille réelle » sur du papier cartonné 250–300 g pour un rendu d’imprimerie.',
+            },
+            {
+              q: 'Comment fonctionne le paiement sécurisé ?',
+              a: 'Votre activation Pro se règle en quelques secondes par paiement sécurisé (Mobile Money ou carte bancaire selon votre devise). Votre compte passe immédiatement en Pro sans filigrane et avec reçu horodaté.',
+            },
+            {
+              q: 'Le scanner de tickets QR fonctionne-t-il sans internet le jour J ?',
+              a: 'Oui. Avec l’offre Pro, chaque ticket possède un QR code unique signé. Vous pouvez ouvrir le scanner intégré dans l’application ou télécharger un fichier scanner autonome (.html) qui contrôle les entrées hors connexion sur n’importe quel téléphone.',
+            },
+            {
+              q: 'Quelle est la différence entre l’essai gratuit et l’offre Pro ?',
+              a: 'L’essai gratuit vous permet de tester jusqu’à 2 créations avec filigrane et des billets numérotés sans QR code. L’offre Pro débloque les exports HD 300 DPI sans filigrane, le pack 7 pièces, les réponses RSVP reliées aux tickets QR scannables et le scanner hors connexion.',
+            },
+          ].map((item, idx) => {
+            const isOpen = openFaq === idx;
+            return (
+              <div key={item.q} className="px-5 py-4">
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(isOpen ? null : idx)}
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center justify-between gap-4 text-left text-sm font-bold text-[#0F0E12]"
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-stone-500 transition-transform ${
+                      isOpen ? 'rotate-180 text-amber-800' : ''
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <p className="mt-2.5 max-w-3xl text-sm leading-relaxed text-stone-600">
+                    {item.a}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 };

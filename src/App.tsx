@@ -107,6 +107,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authReason, setAuthReason] = useState<string | undefined>();
+  const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signup');
   const [pricingNotice, setPricingNotice] = useState<string | null>(null);
 
   const [templates] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
@@ -194,6 +195,10 @@ export function App() {
   };
 
   const handleBrandClick = () => {
+    navigateTo('home');
+  };
+
+  const handleKataClick = () => {
     brandClickCountRef.current += 1;
     if (brandClickTimerRef.current) {
       window.clearTimeout(brandClickTimerRef.current);
@@ -204,19 +209,19 @@ export function App() {
       brandClickTimerRef.current = null;
       if (isAdmin) {
         navigateTo('admin');
-      } else if (!user) {
+      } else {
         pendingAdminOpenRef.current = true;
-        setAuthReason(undefined);
+        setAuthInitialMode('signin');
+        setAuthReason('Connexion administrateur — e-mail et mot de passe.');
         setAuthModalOpen(true);
       }
       return;
     }
 
-    navigateTo('home');
     brandClickTimerRef.current = window.setTimeout(() => {
       brandClickCountRef.current = 0;
       brandClickTimerRef.current = null;
-    }, 700);
+    }, 900);
   };
 
   useEffect(() => {
@@ -646,7 +651,7 @@ export function App() {
       {/* Clean 3-Zone Top Header */}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-[#FAF8F5]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
-          {/* Zone 1: Brand (triple-click for discreet admin entry) */}
+          {/* Zone 1: Brand */}
           <button
             type="button"
             onClick={handleBrandClick}
@@ -989,9 +994,26 @@ export function App() {
         </button>
       </nav>
 
+      {/* Minimal Footer with discreet 'kata' triple-click admin entry */}
+      <footer className="border-t border-stone-200/80 bg-[#FAF8F5] px-4 pt-6 pb-24 text-xs text-stone-500 md:pb-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <span>© {new Date().getFullYear()} {copy.brand}</span>
+          <button
+            type="button"
+            onClick={handleKataClick}
+            className="select-none rounded px-2 py-1 text-[11px] font-medium tracking-wider text-stone-400 transition hover:text-stone-600 focus:outline-none"
+          >
+            kata
+          </button>
+        </div>
+      </footer>
+
       <AuthModal
         open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthInitialMode('signup');
+        }}
         onAuthenticated={(p) => {
           void handleAuthenticated(p);
         }}
@@ -999,6 +1021,7 @@ export function App() {
         currency={currency}
         unit={unit}
         reasonMessage={authReason}
+        initialMode={authInitialMode}
       />
       </div>
     );

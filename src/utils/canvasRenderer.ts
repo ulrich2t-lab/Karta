@@ -18,6 +18,7 @@ import {
 } from '../data/luxuryStyles.ts';
 import { getMetallicFoilSpec } from '../data/palettes.ts';
 import { contrastRatio } from './colorUtils.ts';
+import { buildLuxuryOverlaySvgDataUrl } from './luxurySvgExport.ts';
 import { buildTicketQrPayload, generateQrDataUrl } from './qrUtils.ts';
 
 const CM_TO_INCH = 1 / 2.54;
@@ -363,7 +364,7 @@ function drawCanvasLeaf(
   ctx.restore();
 }
 
-function drawLuxuryCanvasOverlays(
+async function drawLuxuryCanvasOverlays(
   ctx: CanvasRenderingContext2D,
   project: DesignProject,
   trimX: number,
@@ -372,15 +373,37 @@ function drawLuxuryCanvasOverlays(
   trimH: number,
   isTicket: boolean,
   isIdCard: boolean
-): void {
+): Promise<void> {
   const styleId = project.palette.luxuryStyle || 'none';
   if (styleId === 'none') return;
 
-  const monogram = extractEventMonogram(
+  const monogramSource =
     project.eventNames ||
-      project.elements.find((e) => e.kind === 'text' && e.role === 'title')?.text ||
-      project.title
+    project.elements.find((e) => e.kind === 'text' && e.role === 'title')?.text ||
+    project.title;
+
+  // Primary path: rasterize the exact standalone vector SVG at target 300 DPI dimensions
+  const svgDataUrl = buildLuxuryOverlaySvgDataUrl(
+    styleId,
+    project.palette,
+    monogramSource,
+    trimW,
+    trimH,
+    isTicket,
+    isIdCard
   );
+  if (svgDataUrl) {
+    const svgImg = await loadImage(svgDataUrl);
+    if (svgImg) {
+      ctx.save();
+      ctx.drawImage(svgImg, trimX, trimY, trimW, trimH);
+      ctx.restore();
+      return;
+    }
+  }
+
+  // Fallback: simplified procedural Canvas rendering
+  const monogram = extractEventMonogram(monogramSource);
   const lightBg = isLightHex(project.palette.background);
 
   ctx.save();
@@ -899,7 +922,7 @@ export async function renderProjectToCanvas(
       options?.groupColorOverride
     );
   } else {
-    drawLuxuryCanvasOverlays(
+    await drawLuxuryCanvasOverlays(
       ctx,
       project,
       bleedPx,

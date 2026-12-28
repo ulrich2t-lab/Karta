@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
   Plus,
   Printer,
   QrCode,
+  RefreshCw,
   ScanLine,
   Share2,
   Ticket,
@@ -114,6 +115,19 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   const [guests, setGuests] = useState<GuestBatchEntry[]>(project.savedGuests || []);
   const [useGroupColors, setUseGroupColors] = useState(true);
 
+  // Live Cloud RSVPs
+  const [rsvps, setRsvps] = useState<
+    Array<{
+      id: string;
+      name: string;
+      phone?: string;
+      attending: boolean;
+      message?: string;
+      createdAt: string;
+    }>
+  >([]);
+  const [rsvpsLoading, setRsvpsLoading] = useState(false);
+
   // Clone for new date
   const [redateOpen, setRedateOpen] = useState(false);
   const [newDate, setNewDate] = useState(project.eventDate || '');
@@ -167,6 +181,113 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
   const notify = (msg: string) => {
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg(null), 4000);
+  };
+
+  const refreshRsvps = useCallback(async () => {
+    if (!user) {
+      setRsvps([]);
+      return;
+    }
+    setRsvpsLoading(true);
+    try {
+      const list = await dataRepository.listPublicRsvps(project.id);
+      setRsvps(list);
+    } finally {
+      setRsvpsLoading(false);
+    }
+  }, [project.id, user]);
+
+  useEffect(() => {
+    void refreshRsvps();
+  }, [refreshRsvps]);
+
+  const attendingRsvps = useMemo(() => rsvps.filter((r) => r.attending), [rsvps]);
+  const decliningCount = rsvps.length - attendingRsvps.length;
+
+  const handleExportRsvpsCsv = () => {
+    if (rsvps.length === 0) return;
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const rows = [
+      ['Nom', 'Statut', 'Telephone', 'Message', 'Date'].join(','),
+      ...rsvps.map((r) =>
+        [
+          esc(r.name),
+          esc(r.attending ? 'Present' : 'Absent'),
+          esc(r.phone || ''),
+          esc(r.message || ''),
+          esc(r.createdAt ? r.createdAt.slice(0, 10) : ''),
+        ].join(',')
+      ),
+    ];
+    const blob = new Blob([`\uFEFF${rows.join('\n')}`], {
+      type: 'text/csv;charset=utf-8',
+    });
+    downloadBlob(blob, `rsvp-${project.id}.csv`);
+    notify(`${rsvps.length} réponse(s) RSVP exportée(s) en CSV.`);
+  };
+
+  const handleImportRsvpsToBatch = async () => {
+    if (!isPro) {
+      onOpenPricing(
+        'L’import direct des présents RSVP vers la série personnalisée et les tickets QR est réservé à l’offre Pro.'
+      );
+      return;
+    }
+    if (attendingRsvps.length === 0) {
+      notify('Aucun invité confirmé présent pour le moment.');
+      return;
+    }
+    const imported: GuestBatchEntry[] = attendingRsvps.map((r, idx) => ({
+      id: `rsvp_${r.id}`,
+      name: r.name,
+      phone: r.phone || '',
+      tableName: '',
+      group: '',
+      serialNumber: `N° KS-${String(idx + 1).padStart(4, '0')}`,
+    }));
+    setGuests(imported);
+    if (project.type === 'ticket') {
+      setQrBatches([{ id: 'qb_rsvp', category: 'Confirmés RSVP', count: imported.length }]);
+      setBusy(true);
+      setProgressText('Génération des tickets QR pour les présents RSVP...');
+      try {
+        const { manifest, tickets } = await generateQrTicketBatch({
+          eventName: project.title,
+          eventDate: project.eventDate,
+          eventVenue: project.eventVenue,
+          batches: [{ category: 'Confirmés RSVP', count: imported.length }],
+        });
+        saveProjectQrBatch(project.id, manifest, tickets);
+        setQrManifest(manifest);
+        setQrTickets(tickets);
+        notify(`${tickets.length} ticket(s) QR généré(s) depuis les présents RSVP !`);
+      } finally {
+        setBusy(false);
+        setProgressText(null);
+      }
+    } else {
+      if (user) {
+        await onSaveGuestList({
+          id: `gl_rsvp_${project.id}`,
+          ownerId: user.uid,
+          name: `RSVP · ${project.title}`,
+          guests: imported,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      notify(`${imported.length} invité(s) présent(s) transféré(s) dans votre série personnalisée.`);
+    }
+  };
+
+  const handleDeleteRsvp = async (rsvpId: string) => {
+    try {
+      await dataRepository.deletePublicRsvp(project.id, rsvpId);
+      setRsvps((prev) => prev.filter((r) => r.id !== rsvpId));
+      notify('Réponse supprimée.');
+    } catch {
+      notify('Suppression impossible pour le moment.');
+    }
   };
 
   const playChime = () => {
@@ -1429,6 +1550,100 @@ export const PreviewAndExportView: React.FC<PreviewAndExportViewProps> = ({
               <p className="text-[11px] text-stone-400">
                 Chaque billet scanné passe au VERT une seule fois (DÉJÀ UTILISÉ en ROUGE au second scan). Envoyez le fichier HTML à vos contrôleurs par WhatsApp, câble ou e-mail : il fonctionne sans internet ni compte.
               </p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Live Cloud RSVPs Panel */}
+      {user && (
+        <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-serif text-xl font-bold text-[#0F0E12]">
+                Réponses RSVP reçues
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-600 tabular-nums">
+                {rsvps.length} réponse(s) · {attendingRsvps.length} présent(s) · {decliningCount} absent(s)
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void refreshRsvps()}
+                disabled={rsvpsLoading}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 bg-stone-50 px-3 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${rsvpsLoading ? 'animate-spin' : ''}`} />
+                Actualiser
+              </button>
+              {rsvps.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportRsvpsCsv}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Exporter CSV
+                </button>
+              )}
+              {attendingRsvps.length > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleImportRsvpsToBatch()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#0F0E12] px-3 text-xs font-bold text-[#F2CE7A] hover:bg-stone-800 disabled:opacity-60"
+                >
+                  {isPro ? <QrCode className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                  {project.type === 'ticket'
+                    ? `Générer ${attendingRsvps.length} tickets QR`
+                    : `Importer les présents (${attendingRsvps.length})`}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {rsvps.length === 0 ? (
+            <p className="rounded-lg bg-stone-50 p-3.5 text-xs text-stone-600">
+              Aucune réponse RSVP reçue pour le moment. Publiez votre lien d’invitation en ligne ci-dessus et partagez-le sur WhatsApp pour collecter les confirmations automatiquement.
+            </p>
+          ) : (
+            <div className="max-h-[220px] overflow-y-auto rounded-lg border border-stone-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 text-stone-500">
+                  <tr>
+                    <th className="px-3 py-2">Invité</th>
+                    <th className="px-3 py-2">Réponse</th>
+                    <th className="px-3 py-2">Téléphone</th>
+                    <th className="px-3 py-2">Message</th>
+                    <th className="px-3 py-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {rsvps.map((r) => (
+                    <tr key={r.id}>
+                      <td className="px-3 py-2 font-medium text-[#0F0E12]">{r.name}</td>
+                      <td className="px-3 py-2 font-semibold">
+                        <span className={r.attending ? 'text-emerald-700' : 'text-rose-700'}>
+                          {r.attending ? 'Présent(e)' : 'Absent(e)'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-stone-600 tabular-nums">{r.phone || '—'}</td>
+                      <td className="px-3 py-2 text-stone-600 max-w-[200px] truncate">{r.message || '—'}</td>
+                      <td className="px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          aria-label={`Supprimer ${r.name}`}
+                          onClick={() => void handleDeleteRsvp(r.id)}
+                          className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
