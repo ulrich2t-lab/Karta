@@ -33,6 +33,12 @@ import {
   reflowProjectToFormat,
   requestPhotoStylingAssistant,
 } from '../utils/studioComposer.ts';
+import {
+  MEDIA_LAYOUT_OPTIONS,
+  applySmartMediaLayout,
+  smartInsertMediaElement,
+  type MediaLayoutPreset,
+} from '../utils/smartMediaLayout.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
 import { ColorStudioPanel } from './ColorStudioPanel.tsx';
 
@@ -112,8 +118,10 @@ export const EditorView: React.FC<EditorViewProps> = ({
     retouchSummary: string;
     attireAdvice: string;
     dressCodeLine: string;
+    recommendedLayout?: MediaLayoutPreset;
     matchedPalette: DesignPalette | null;
   } | null>(null);
+  const [activeMediaLayout, setActiveMediaLayout] = useState<MediaLayoutPreset>('auto');
   const containerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     id: string;
@@ -228,41 +236,24 @@ export const EditorView: React.FC<EditorViewProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const { dataUrl, widthPx, heightPx } = await compressImageFor300Dpi(file);
-    const newEl: DesignElement = {
-      id: `img_${role}_${Date.now()}`,
-      kind: 'image',
-      label: role === 'logo' ? 'Logo' : 'Photo',
+    const { project: laidOut, insertedId } = smartInsertMediaElement(project, {
       role,
       imageUrl: dataUrl,
-      imageWidthPx: widthPx,
-      imageHeightPx: heightPx,
-      photoSettings:
-        role === 'logo'
-          ? {
-              preset: 'original',
-              brightness: 100,
-              contrast: 100,
-              saturation: 100,
-              warmth: 0,
-              vignette: 0,
-              softGlow: 0,
-              frame: 'rounded',
-              frameBorder: false,
-            }
-          : { ...eventProfile.settings },
-      xPct: role === 'logo' ? 42 : 35,
-      yPct: role === 'logo' ? 7 : 14,
-      widthPct: role === 'logo' ? 16 : 30,
-      fontSizePt: 10,
-      fontFamily: 'Plus Jakarta Sans',
-      color: project.palette.textPrimary,
-      align: 'center',
-      fontWeight: '400',
-    };
-    commit({ ...project, elements: [...project.elements, newEl] });
-    setSelectedId(newEl.id);
+      widthPx,
+      heightPx,
+      defaultPhotoSettings: { ...eventProfile.settings },
+    });
+    commit(laidOut);
+    setActiveMediaLayout('auto');
+    setSelectedId(insertedId);
     setActiveTab('media');
     e.target.value = '';
+  };
+
+  const handleApplyMediaLayout = (preset: MediaLayoutPreset) => {
+    setActiveMediaLayout(preset);
+    const next = applySmartMediaLayout(project, preset);
+    commit(next);
   };
 
   const upsertDressCodeElement = (text: string) => {
@@ -317,15 +308,28 @@ export const EditorView: React.FC<EditorViewProps> = ({
       retouchSummary: res.retouchSummary,
       attireAdvice: res.attireAdvice,
       dressCodeLine: res.dressCodeLine,
+      recommendedLayout: res.recommendedLayout,
       matchedPalette: res.matchedPalette,
     });
     if (targetImg) {
-      updateElement(targetImg.id, {
-        photoSettings: {
-          ...res.settings,
-          zoom: targetImg.photoSettings?.zoom ?? 1,
-        },
-      });
+      const updatedElements = project.elements.map((el) =>
+        el.id === targetImg.id
+          ? {
+              ...el,
+              photoSettings: {
+                ...res.settings,
+                zoom: targetImg.photoSettings?.zoom ?? 1,
+              },
+            }
+          : el
+      );
+      const nextProject = applySmartMediaLayout(
+        { ...project, elements: updatedElements },
+        res.recommendedLayout || 'auto'
+      );
+      if (res.recommendedLayout) setActiveMediaLayout(res.recommendedLayout);
+      commit(nextProject);
+      setSelectedId(targetImg.id);
     }
   };
 
@@ -757,6 +761,41 @@ export const EditorView: React.FC<EditorViewProps> = ({
                 </label>
               </div>
 
+              {/* Automatic gorgeous photo & logo placement */}
+              {project.elements.some((el) => el.kind === 'image' && el.imageUrl) && (
+                <div className="space-y-2 rounded-xl border border-stone-200 bg-[#FAF8F5] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-bold text-[#0F0E12]">
+                      Placement automatique photo &amp; logo
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyMediaLayout('auto')}
+                      className="text-[10px] font-bold text-amber-800 underline underline-offset-2 hover:text-amber-950"
+                    >
+                      Rééquilibrer
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {MEDIA_LAYOUT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.description}
+                        onClick={() => handleApplyMediaLayout(opt.id)}
+                        className={`min-h-[34px] rounded-lg border px-2 text-[11px] font-semibold transition ${
+                          activeMediaLayout === opt.id
+                            ? 'border-[#0F0E12] bg-[#0F0E12] text-[#F2CE7A]'
+                            : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Event Elegance & Attire Assistant */}
               <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -817,6 +856,15 @@ export const EditorView: React.FC<EditorViewProps> = ({
                             style={{ backgroundColor: stylingAdvice.matchedPalette.background }}
                           />
                           Assortir la carte à la tenue
+                        </button>
+                      )}
+                      {stylingAdvice.recommendedLayout && (
+                        <button
+                          type="button"
+                          onClick={() => handleApplyMediaLayout(stylingAdvice.recommendedLayout!)}
+                          className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-950"
+                        >
+                          Appliquer le placement conseillé
                         </button>
                       )}
                     </div>

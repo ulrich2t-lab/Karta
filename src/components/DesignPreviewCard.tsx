@@ -413,7 +413,44 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
           const interactive = Boolean(onSelectElement || onPointerDownElement);
           if (el.kind === 'image') {
             if (!el.imageUrl) return null;
+            if (el.role === 'logo') {
+              return (
+                <div
+                  key={el.id}
+                  onClick={(e) => {
+                    if (onSelectElement) {
+                      e.stopPropagation();
+                      onSelectElement(el.id);
+                    }
+                  }}
+                  onPointerDown={(e) => onPointerDownElement?.(e, el.id)}
+                  className={`absolute flex items-center justify-center ${interactive ? 'cursor-move touch-none' : ''} ${
+                    isSelected ? 'ring-2 ring-amber-400 ring-offset-1 rounded' : ''
+                  }`}
+                  style={{
+                    left: `${el.xPct}%`,
+                    top: `${el.yPct}%`,
+                    width: `${el.widthPct}%`,
+                    border:
+                      el.photoSettings?.frameBorder === true
+                        ? `1px solid ${borderColor}`
+                        : undefined,
+                    padding: el.photoSettings?.frameBorder === true ? '2px' : undefined,
+                  }}
+                >
+                  <img
+                    src={el.imageUrl}
+                    alt={el.label}
+                    className="block max-h-[84px] w-full object-contain"
+                    style={{
+                      filter: buildPhotoFilterCss(el.photoSettings),
+                    }}
+                  />
+                </div>
+              );
+            }
             const frame = el.photoSettings?.frame ?? 'rounded';
+            const isPolaroid = frame === 'polaroid';
             const radiusClass =
               frame === 'circle'
                 ? 'rounded-full aspect-square object-cover'
@@ -434,6 +471,8 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
             const posY = Math.max(0, Math.min(100, el.photoSettings?.objectPositionY ?? 22));
             const vignettePct = Math.max(0, Math.min(45, el.photoSettings?.vignette ?? 0)) / 100;
             const glowPct = Math.max(0, Math.min(30, el.photoSettings?.softGlow ?? 0)) / 100;
+            const showBorder = el.photoSettings?.frameBorder !== false && !isPolaroid;
+            const hasDoubleRing = showBorder && (frame === 'circle' || frame === 'arch');
             return (
               <div
                 key={el.id}
@@ -444,46 +483,50 @@ export const DesignPreviewCard: React.FC<DesignPreviewCardProps> = ({
                   }
                 }}
                 onPointerDown={(e) => onPointerDownElement?.(e, el.id)}
-                className={`absolute overflow-hidden ${clipRadiusClass} ${interactive ? 'cursor-move touch-none' : ''} ${
+                className={`absolute ${clipRadiusClass} ${interactive ? 'cursor-move touch-none' : ''} ${
                   isSelected ? 'ring-2 ring-amber-400 ring-offset-1' : ''
                 }`}
                 style={{
                   left: `${el.xPct}%`,
                   top: `${el.yPct}%`,
                   width: `${el.widthPct}%`,
-                  border:
-                    el.photoSettings?.frameBorder !== false
-                      ? `1.5px solid ${borderColor}`
-                      : undefined,
+                  padding: isPolaroid ? '4px 4px 12px 4px' : undefined,
+                  backgroundColor: isPolaroid ? '#FAF8F5' : undefined,
+                  border: showBorder ? `1.5px solid ${borderColor}` : undefined,
+                  outline: hasDoubleRing ? `1px solid ${borderColor}` : undefined,
+                  outlineOffset: hasDoubleRing ? '2.5px' : undefined,
+                  boxShadow: '0 8px 22px rgba(15, 12, 10, 0.22)',
                 }}
               >
-                <img
-                  src={el.imageUrl}
-                  alt={el.label}
-                  className={`block w-full ${radiusClass}`}
-                  style={{
-                    filter: buildPhotoFilterCss(el.photoSettings),
-                    objectPosition: `50% ${posY}%`,
-                    transform: zoom > 1 ? `scale(${zoom})` : undefined,
-                    transformOrigin: `50% ${posY}%`,
-                  }}
-                />
-                {vignettePct > 0.01 && (
-                  <div
-                    className="pointer-events-none absolute inset-0"
+                <div className={`relative overflow-hidden ${isPolaroid ? 'rounded-sm' : clipRadiusClass}`}>
+                  <img
+                    src={el.imageUrl}
+                    alt={el.label}
+                    className={`block w-full ${radiusClass}`}
                     style={{
-                      background: `radial-gradient(circle at center, rgba(0,0,0,0) 42%, rgba(15,12,10,${(vignettePct * 0.95).toFixed(2)}) 100%)`,
+                      filter: buildPhotoFilterCss(el.photoSettings),
+                      objectPosition: `50% ${posY}%`,
+                      transform: zoom > 1 ? `scale(${zoom})` : undefined,
+                      transformOrigin: `50% ${posY}%`,
                     }}
                   />
-                )}
-                {glowPct > 0.02 && (
-                  <div
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background: `radial-gradient(circle at 50% 35%, rgba(255,244,224,${(glowPct * 0.45).toFixed(2)}) 0%, rgba(255,244,224,0) 72%)`,
-                    }}
-                  />
-                )}
+                  {vignettePct > 0.01 && (
+                    <div
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        background: `radial-gradient(circle at center, rgba(0,0,0,0) 42%, rgba(15,12,10,${(vignettePct * 0.95).toFixed(2)}) 100%)`,
+                      }}
+                    />
+                  )}
+                  {glowPct > 0.02 && (
+                    <div
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        background: `radial-gradient(circle at 50% 35%, rgba(255,244,224,${(glowPct * 0.45).toFixed(2)}) 0%, rgba(255,244,224,0) 72%)`,
+                      }}
+                    />
+                  )}
+                </div>
               </div>
             );
           }

@@ -39,6 +39,7 @@ import {
   requestStudioDesignAssistant,
   type StudioProposition,
 } from '../utils/studioComposer.ts';
+import { MEDIA_LAYOUT_OPTIONS } from '../utils/smartMediaLayout.ts';
 import { DesignPreviewCard } from './DesignPreviewCard.tsx';
 import { ColorStudioPanel } from './ColorStudioPanel.tsx';
 
@@ -194,15 +195,18 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
     setBrief((prev) => ({
       ...prev,
       photoSettings: res.settings,
+      mediaLayout: res.recommendedLayout ?? prev.mediaLayout ?? 'auto',
       dressCode: prev.dressCode?.trim() ? prev.dressCode : res.dressCodeLine,
-      aiPalettes:
-        res.matchedPalette && !prev.aiPalettes?.length
-          ? [res.matchedPalette, ...(prev.aiPalettes || [])]
-          : prev.aiPalettes,
+      aiPalettes: res.matchedPalette
+        ? [
+            res.matchedPalette,
+            ...(prev.aiPalettes || []).filter((p) => p.name !== res.matchedPalette?.name),
+          ].slice(0, 5)
+        : prev.aiPalettes,
     }));
     setPhotoAiNote(
       [res.retouchSummary, res.attireAdvice].filter(Boolean).join(' · ') ||
-        'Retouche et conseils d’élégance appliqués.'
+        'Retouche, placement et conseils d’élégance appliqués.'
     );
   };
 
@@ -610,9 +614,96 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                 </label>
               </div>
 
+              {(brief.photoDataUrl || brief.logoDataUrl) && (
+                <div className="space-y-2 rounded-xl border border-white/15 bg-black/25 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#F6DA91]">
+                      Placement automatique sur vos cartes
+                    </span>
+                    <div className="flex items-center gap-3 text-[11px]">
+                      {brief.photoDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBrief((prev) => ({
+                              ...prev,
+                              photoDataUrl: undefined,
+                              photoWidthPx: undefined,
+                              photoHeightPx: undefined,
+                            }))
+                          }
+                          className="text-rose-300 hover:underline"
+                        >
+                          Retirer photo
+                        </button>
+                      )}
+                      {brief.logoDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBrief((prev) => ({
+                              ...prev,
+                              logoDataUrl: undefined,
+                              logoWidthPx: undefined,
+                              logoHeightPx: undefined,
+                            }))
+                          }
+                          className="text-rose-300 hover:underline"
+                        >
+                          Retirer logo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                    {MEDIA_LAYOUT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.description}
+                        onClick={() => setBrief((prev) => ({ ...prev, mediaLayout: opt.id }))}
+                        className={`min-h-[34px] rounded-lg border px-2 text-[11px] font-semibold transition ${
+                          (brief.mediaLayout ?? 'auto') === opt.id
+                            ? 'border-[#D9A441] bg-[#D9A441]/25 text-[#F6DA91]'
+                            : 'border-white/15 bg-white/5 text-stone-200 hover:bg-white/10'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {brief.logoDataUrl && (
+                <div className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-3 text-xs">
+                  <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/95 p-1.5">
+                    <img
+                      src={brief.logoDataUrl}
+                      alt="Aperçu logo"
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-[#F6DA91]">Logo prêt (proportions préservées)</div>
+                    <div className="text-[11px] text-stone-300">
+                      Intégré sans recadrage dans la zone libre de chaque proposition.
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {brief.photoDataUrl && (
                 <div className="flex flex-col gap-3 rounded-xl border border-white/15 bg-white/5 p-3.5 sm:flex-row sm:items-center">
-                  <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-t-full border border-[#D9A441]/60 bg-black/40">
+                  <div
+                    className={`relative h-24 w-24 shrink-0 overflow-hidden border border-[#D9A441]/60 bg-black/40 ${
+                      (brief.photoSettings?.frame ?? eventProfile.recommendedFrame) === 'circle'
+                        ? 'rounded-full'
+                        : (brief.photoSettings?.frame ?? eventProfile.recommendedFrame) === 'arch'
+                          ? 'rounded-t-full'
+                          : 'rounded-lg'
+                    }`}
+                  >
                     <img
                       src={brief.photoDataUrl}
                       alt="Aperçu portrait"
@@ -625,7 +716,7 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
                   </div>
                   <div className="flex-1 space-y-1.5 text-xs">
                     <div className="font-bold text-[#F6DA91]">
-                      Retouche élégance : {eventProfile.presetName} ({eventProfile.label[lang]})
+                      Retouche élégance : {brief.photoSettings?.preset ? brief.photoSettings.preset.replace(/_/g, ' ') : eventProfile.presetName} ({eventProfile.label[lang]})
                     </div>
                     <div className="text-stone-300">
                       Tenue conseillée : {eventProfile.attireSummary}

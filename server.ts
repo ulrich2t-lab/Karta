@@ -146,17 +146,28 @@ export function createApiApp(): express.Express {
     return `${proto}://${host}`;
   }
 
+  function resolveFedapayConfig(): { key: string; env: 'live' | 'sandbox'; apiBase: string } {
+    const key = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
+    const rawEnv = (process.env.FEDAPAY_ENV ?? '').trim().toLowerCase();
+    const env: 'live' | 'sandbox' =
+      rawEnv === 'live' || (!rawEnv && key.startsWith('sk_live_')) || (key.startsWith('sk_live_') && rawEnv !== 'sandbox')
+        ? 'live'
+        : 'sandbox';
+    const apiBase = env === 'live' ? 'https://api.fedapay.com' : 'https://sandbox-api.fedapay.com';
+    return { key, env, apiBase };
+  }
+
   app.get('/api/payments/config', (_req: Request, res: Response) => {
-    const fedapayKey = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
+    const fp = resolveFedapayConfig();
     res.json({
-      fedapayConfigured: fedapayKey.length > 10,
-      fedapayEnv: process.env.FEDAPAY_ENV === 'live' ? 'live' : 'sandbox',
+      fedapayConfigured: fp.key.length > 10,
+      fedapayEnv: fp.env,
     });
   });
 
   // ---- FedaPay Checkout (Mobile Money & Visa/Mastercard) ----
   app.post('/api/payments/fedapay/checkout', async (req: Request, res: Response) => {
-    const fedapayKey = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
+    const { key: fedapayKey, apiBase } = resolveFedapayConfig();
     if (!fedapayKey) {
       res.status(503).json({
         error: 'Le paiement sécurisé n’est pas encore disponible.',
@@ -179,10 +190,6 @@ export function createApiApp(): express.Express {
     }
 
     const amountXof = convertFromEur(meta.eur, 'XOF');
-    const apiBase =
-      process.env.FEDAPAY_ENV === 'live'
-        ? 'https://api.fedapay.com'
-        : 'https://sandbox-api.fedapay.com';
     const baseUrl = resolveSafeBaseUrl(req);
 
     try {
@@ -233,7 +240,7 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/payments/fedapay/verify', async (req: Request, res: Response) => {
-    const fedapayKey = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
+    const { key: fedapayKey, apiBase } = resolveFedapayConfig();
     if (!fedapayKey) {
       res.status(503).json({ error: 'Le paiement sécurisé n’est pas disponible.' });
       return;
@@ -244,10 +251,6 @@ export function createApiApp(): express.Express {
       res.status(400).json({ error: 'Identifiant de transaction invalide.' });
       return;
     }
-    const apiBase =
-      process.env.FEDAPAY_ENV === 'live'
-        ? 'https://api.fedapay.com'
-        : 'https://sandbox-api.fedapay.com';
     try {
       const response = await fetch(`${apiBase}/v1/transactions/${idStr}`, {
         headers: { Authorization: `Bearer ${fedapayKey}` },
@@ -282,6 +285,42 @@ export function createApiApp(): express.Express {
     }
   });
 
+  function extractJsonObject(raw: string): Record<string, unknown> {
+    const cleaned = raw
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '')
+      .trim();
+    const direct = (() => {
+      try {
+        return JSON.parse(cleaned) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    })();
+    if (direct && typeof direct === 'object') return direct;
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+    }
+    throw new Error('JSON invalide retourné par le modèle.');
+  }
+
+  function formatGeminiError(err: unknown, fallbackMsg: string): string {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg)) {
+      return 'Clé API invalide ou non autorisée. Vérifiez Settings > Secrets.';
+    }
+    if (/RESOURCE_EXHAUSTED|429/i.test(msg)) {
+      return 'Quota temporairement atteint. Réessayez dans quelques instants.';
+    }
+    if (/timeout|aborted/i.test(msg)) {
+      return 'L’analyse a pris trop de temps. Réessayez avec une image plus légère.';
+    }
+    return fallbackMsg;
+  }
+
   // Global multicultural copywriting assistant via @google/genai Interactions API
   app.post('/api/gemini/copywriting', async (req: Request, res: Response) => {
     const ai = getGeminiClient();
@@ -314,10 +353,11 @@ export function createApiApp(): express.Express {
 
     try {
       const interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-helium',
         input: prompt,
         system_instruction:
           'Tu es directeur éditorial d’un atelier international de papeterie fine. Tu réponds uniquement en JSON valide.',
+        generation_config: { thinking_level: 'low' },
         store: false,
         response_format: {
           type: 'text',
@@ -334,8 +374,7 @@ export function createApiApp(): express.Express {
         },
       });
 
-      const rawText = interaction.output_text ?? '';
-      const parsed = JSON.parse(rawText) as {
+      const parsed = extractJsonObject(interaction.output_text ?? '') as {
         formel?: string;
         chaleureux?: string;
         familial?: string;
@@ -355,7 +394,7 @@ export function createApiApp(): express.Express {
     } catch (err) {
       console.error('Gemini copywriting error:', err);
       res.status(502).json({
-        error: 'Le service de rédaction est momentanément indisponible.',
+        error: formatGeminiError(err, 'Le service de rédaction est momentanément indisponible.'),
       });
     }
   });
@@ -403,6 +442,7 @@ export function createApiApp(): express.Express {
         input: prompt,
         system_instruction:
           'Tu es directeur artistique d’un atelier de papeterie fine et de design événementiel. Réponds uniquement en JSON valide respectant strictement le schéma.',
+        generation_config: { thinking_level: 'low' },
         store: false,
         response_format: {
           type: 'text',
@@ -436,8 +476,7 @@ export function createApiApp(): express.Express {
         },
       });
 
-      const rawText = interaction.output_text ?? '';
-      const parsed = JSON.parse(rawText) as {
+      const parsed = extractJsonObject(interaction.output_text ?? '') as {
         palettes?: Array<{
           name?: string;
           background?: string;
@@ -510,7 +549,10 @@ export function createApiApp(): express.Express {
     } catch (err) {
       console.error('Gemini design assistant error:', err);
       res.status(502).json({
-        error: 'L’assistant de création automatique est momentanément indisponible.',
+        error: formatGeminiError(
+          err,
+          'L’assistant de création automatique est momentanément indisponible.'
+        ),
       });
     }
   });
@@ -532,13 +574,14 @@ export function createApiApp(): express.Express {
     const instructionText = [
       `Analyse cette occasion (${String(occasion || 'célébration')}) ${
         photoDataUrl ? 'et cette photo portrait ' : ''
-      }pour recommander une retouche photo d’une grande élégance, un cadrage flatteur et un habillage / harmonie vestimentaire en ${targetLang}.`,
+      }pour recommander une retouche photo d’une grande élégance, un cadrage flatteur, une mise en page optimale et un habillage / harmonie vestimentaire en ${targetLang}.`,
       preferredColorsText
         ? `Préférences couleurs du client : ${String(preferredColorsText).slice(0, 180)}.`
         : '',
       'Contraintes :',
       '- retouchPreset parmi: elegance_royal, radiant_skin, evening_glam, heritage_warm, portrait, golden, vivid, soft_pastel, bw_cinema.',
       '- frame parmi: circle, arch, rounded, polaroid, rect.',
+      '- recommendedLayout parmi: arch_hero, circle_medallion, editorial_split.',
       '- brightness (85 à 120), contrast (85 à 125), saturation (0 à 135), warmth (0 à 28), vignette (0 à 35), softGlow (0 à 26), objectPositionY (0 à 45, bas pour bien cadrer la tête).',
       '- matchedPalette: propose une palette de carte (#RRGGBB) assortie aux tenues visibles ou à l’événement (bon contraste texte/fond >= 4.5:1).',
       '- dressCodeLine: courte mention élégante pour la carte (max 10 mots).',
@@ -555,7 +598,7 @@ export function createApiApp(): express.Express {
 
     if (typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/')) {
       const match = photoDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-      if (match && match[2].length < 4_500_000) {
+      if (match && match[2].length < 6_000_000) {
         inputParts.push({
           type: 'image',
           data: match[2],
@@ -570,6 +613,7 @@ export function createApiApp(): express.Express {
         input: inputParts.length === 1 ? instructionText : inputParts,
         system_instruction:
           'Tu es directeur photo et styliste éditorial pour invitations de prestige. Réponds uniquement en JSON valide respectant strictement le schéma.',
+        generation_config: { thinking_level: 'low' },
         store: false,
         response_format: {
           type: 'text',
@@ -577,8 +621,28 @@ export function createApiApp(): express.Express {
           schema: {
             type: 'object',
             properties: {
-              retouchPreset: { type: 'string' },
-              frame: { type: 'string' },
+              retouchPreset: {
+                type: 'string',
+                enum: [
+                  'elegance_royal',
+                  'radiant_skin',
+                  'evening_glam',
+                  'heritage_warm',
+                  'portrait',
+                  'golden',
+                  'vivid',
+                  'soft_pastel',
+                  'bw_cinema',
+                ],
+              },
+              frame: {
+                type: 'string',
+                enum: ['circle', 'arch', 'rounded', 'polaroid', 'rect'],
+              },
+              recommendedLayout: {
+                type: 'string',
+                enum: ['arch_hero', 'circle_medallion', 'editorial_split'],
+              },
               brightness: { type: 'number' },
               contrast: { type: 'number' },
               saturation: { type: 'number' },
@@ -604,6 +668,7 @@ export function createApiApp(): express.Express {
             required: [
               'retouchPreset',
               'frame',
+              'recommendedLayout',
               'brightness',
               'contrast',
               'saturation',
@@ -620,9 +685,10 @@ export function createApiApp(): express.Express {
         },
       });
 
-      const parsed = JSON.parse(interaction.output_text ?? '{}') as {
+      const parsed = extractJsonObject(interaction.output_text ?? '') as {
         retouchPreset?: string;
         frame?: string;
+        recommendedLayout?: string;
         brightness?: number;
         contrast?: number;
         saturation?: number;
@@ -655,6 +721,7 @@ export function createApiApp(): express.Express {
         'auto',
       ]);
       const allowedFrames = new Set(['circle', 'arch', 'rounded', 'polaroid', 'rect']);
+      const allowedLayouts = new Set(['arch_hero', 'circle_medallion', 'editorial_split']);
       const clamp = (v: unknown, min: number, max: number, def: number) =>
         typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def;
       const hexRe = /^#[0-9a-fA-F]{6}$/;
@@ -693,6 +760,9 @@ export function createApiApp(): express.Express {
           objectPositionY: clamp(parsed.objectPositionY, 0, 45, 22),
           frameBorder: true,
         },
+        recommendedLayout: allowedLayouts.has(String(parsed.recommendedLayout))
+          ? String(parsed.recommendedLayout)
+          : 'arch_hero',
         retouchSummary: String(parsed.retouchSummary || '').trim().slice(0, 220),
         attireAdvice: String(parsed.attireAdvice || '').trim().slice(0, 260),
         dressCodeLine: String(parsed.dressCodeLine || '').trim().slice(0, 120),
@@ -701,7 +771,10 @@ export function createApiApp(): express.Express {
     } catch (err) {
       console.error('Gemini photo styling error:', err);
       res.status(502).json({
-        error: 'L’assistant photo & élégance est momentanément indisponible.',
+        error: formatGeminiError(
+          err,
+          'L’assistant photo & élégance est momentanément indisponible.'
+        ),
       });
     }
   });

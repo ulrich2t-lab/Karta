@@ -267,6 +267,13 @@ export interface StudioBrief {
   photoWidthPx?: number;
   photoHeightPx?: number;
   photoSettings?: PhotoRetouchSettings;
+  mediaLayout?:
+    | 'auto'
+    | 'arch_hero'
+    | 'circle_medallion'
+    | 'editorial_split'
+    | 'logo_top_center'
+    | 'corner_crest';
 }
 
 export interface DesignProject {

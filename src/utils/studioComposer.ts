@@ -26,7 +26,8 @@ import {
   normalizeHex,
   suggestHighContrastText,
 } from './colorUtils.ts';
-import { generateQualityCertificate } from './canvasRenderer.ts';
+import { createAiThumbnailDataUrl, generateQualityCertificate } from './canvasRenderer.ts';
+import { applySmartMediaLayout, type MediaLayoutPreset } from './smartMediaLayout.ts';
 
 export interface StudioProposition {
   id: string;
@@ -929,11 +930,16 @@ export function generateStudioPropositions(
       updatedAt: now,
     };
 
+    const laidOutProject =
+      brief.photoDataUrl || brief.logoDataUrl
+        ? applySmartMediaLayout(project, brief.mediaLayout ?? 'auto')
+        : project;
+
     propositions.push({
       id: `prop_${comp.id}_${variationOffset}_${i}`,
       compositionName: comp.name,
-      project,
-      certificate: generateQualityCertificate(project),
+      project: laidOutProject,
+      certificate: generateQualityCertificate(laidOutProject),
       palettes: palettePool,
     });
   }
@@ -1337,6 +1343,7 @@ export async function requestStudioDesignAssistant(params: {
 export interface PhotoStylingAssistantResult {
   ok: true;
   settings: PhotoRetouchSettings;
+  recommendedLayout?: MediaLayoutPreset;
   retouchSummary: string;
   attireAdvice: string;
   dressCodeLine: string;
@@ -1350,14 +1357,23 @@ export async function requestPhotoStylingAssistant(params: {
   preferredColorsText?: string;
 }): Promise<PhotoStylingAssistantResult | { ok: false; error: string }> {
   try {
+    const compactPhoto = params.photoDataUrl
+      ? await createAiThumbnailDataUrl(params.photoDataUrl, 640)
+      : undefined;
     const res = await fetch('/api/gemini/photo-styling', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
+      body: JSON.stringify({
+        occasion: params.occasion,
+        language: params.language,
+        photoDataUrl: compactPhoto,
+        preferredColorsText: params.preferredColorsText,
+      }),
     });
     const data = (await res.json()) as {
       error?: string;
       settings?: PhotoRetouchSettings;
+      recommendedLayout?: MediaLayoutPreset;
       retouchSummary?: string;
       attireAdvice?: string;
       dressCodeLine?: string;
@@ -1379,6 +1395,7 @@ export async function requestPhotoStylingAssistant(params: {
     return {
       ok: true,
       settings: data.settings,
+      recommendedLayout: data.recommendedLayout,
       retouchSummary: data.retouchSummary || '',
       attireAdvice: data.attireAdvice || '',
       dressCodeLine: data.dressCodeLine || '',

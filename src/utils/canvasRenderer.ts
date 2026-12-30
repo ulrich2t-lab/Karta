@@ -93,6 +93,37 @@ export async function compressImageFor300Dpi(
   }
 }
 
+export async function createAiThumbnailDataUrl(
+  dataUrl: string,
+  maxDim = 640
+): Promise<string> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return dataUrl;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('load'));
+      el.src = dataUrl;
+    });
+    const origW = img.naturalWidth || img.width || 1;
+    const origH = img.naturalHeight || img.height || 1;
+    const scale = Math.min(1, maxDim / Math.max(origW, origH));
+    const targetW = Math.max(1, Math.round(origW * scale));
+    const targetH = Math.max(1, Math.round(origH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } catch {
+    return dataUrl;
+  }
+}
+
 export function buildPhotoFilterCss(settings?: PhotoRetouchSettings): string {
   if (!settings || settings.preset === 'original') return 'none';
   const presetMap: Record<string, { b: number; c: number; s: number; sep: number }> = {
@@ -981,6 +1012,37 @@ export async function renderProjectToCanvas(
       if (!img) continue;
       const drawW = (el.widthPct / 100) * trimW;
       const aspect = (img.naturalHeight || 1) / (img.naturalWidth || 1);
+      const drawX = bleedPx + (el.xPct / 100) * trimW;
+      const drawY = bleedPx + (el.yPct / 100) * trimH;
+
+      // Logos: always proportional object-contain with clean transparent background
+      if (el.role === 'logo') {
+        const drawH = Math.min(trimH * 0.22, drawW * aspect);
+        const natRatio = (img.naturalWidth || 1) / (img.naturalHeight || 1);
+        const boxRatio = drawW / (drawH || 1);
+        let lw = drawW;
+        let lh = drawH;
+        if (natRatio > boxRatio) {
+          lh = lw / natRatio;
+        } else {
+          lw = lh * natRatio;
+        }
+        const lx = drawX + (drawW - lw) / 2;
+        const ly = drawY;
+        ctx.save();
+        ctx.filter = buildPhotoFilterCss(el.photoSettings);
+        ctx.drawImage(img, lx, ly, lw, lh);
+        ctx.restore();
+        if (el.photoSettings?.frameBorder === true) {
+          ctx.save();
+          ctx.strokeStyle = options?.groupColorOverride || project.palette.borderColor || project.palette.accent;
+          ctx.lineWidth = Math.max(1.5, dpi / 140);
+          ctx.strokeRect(lx - 4, ly - 4, lw + 8, lh + 8);
+          ctx.restore();
+        }
+        continue;
+      }
+
       const frame = el.photoSettings?.frame ?? 'rounded';
       const drawH =
         frame === 'circle'
@@ -988,26 +1050,46 @@ export async function renderProjectToCanvas(
           : frame === 'arch'
             ? drawW * 1.15
             : Math.min(trimH * 0.48, drawW * aspect);
-      const drawX = bleedPx + (el.xPct / 100) * trimW;
-      const drawY = bleedPx + (el.yPct / 100) * trimH;
+      const isPolaroid = frame === 'polaroid';
+      const padSide = isPolaroid ? drawW * 0.055 : 0;
+      const padBottom = isPolaroid ? drawW * 0.14 : 0;
+      const traceFramePath = (x: number, y: number, w: number, h: number) => {
+        ctx.beginPath();
+        if (frame === 'circle') {
+          const radius = Math.min(w, h) / 2;
+          ctx.arc(x + w / 2, y + h / 2, radius, 0, Math.PI * 2);
+        } else if (frame === 'arch') {
+          const r = w / 2;
+          ctx.moveTo(x, y + h);
+          ctx.lineTo(x, y + r);
+          ctx.arc(x + r, y + r, r, Math.PI, 0);
+          ctx.lineTo(x + w, y + h);
+        } else if (frame === 'rounded' || frame === 'polaroid') {
+          ctx.roundRect(x, y, w, h, Math.max(8, w * 0.06));
+        } else {
+          ctx.rect(x, y, w, h);
+        }
+        ctx.closePath();
+      };
+
+      // Luxury soft drop shadow behind photo frame
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 12, 10, 0.22)';
+      ctx.shadowBlur = Math.max(8, dpi * 0.045);
+      ctx.shadowOffsetY = Math.max(4, dpi * 0.018);
+      ctx.fillStyle = isPolaroid ? '#FAF8F5' : 'rgba(255,255,255,0.01)';
+      if (isPolaroid) {
+        ctx.beginPath();
+        ctx.roundRect(drawX - padSide, drawY - padSide, drawW + padSide * 2, drawH + padSide + padBottom, Math.max(6, drawW * 0.03));
+        ctx.fill();
+      } else {
+        traceFramePath(drawX, drawY, drawW, drawH);
+        ctx.fill();
+      }
+      ctx.restore();
 
       ctx.save();
-      ctx.beginPath();
-      if (frame === 'circle') {
-        const radius = Math.min(drawW, drawH) / 2;
-        ctx.arc(drawX + drawW / 2, drawY + drawH / 2, radius, 0, Math.PI * 2);
-      } else if (frame === 'arch') {
-        const r = drawW / 2;
-        ctx.moveTo(drawX, drawY + drawH);
-        ctx.lineTo(drawX, drawY + r);
-        ctx.arc(drawX + r, drawY + r, r, Math.PI, 0);
-        ctx.lineTo(drawX + drawW, drawY + drawH);
-      } else if (frame === 'rounded' || frame === 'polaroid') {
-        ctx.roundRect(drawX, drawY, drawW, drawH, Math.max(8, drawW * 0.06));
-      } else {
-        ctx.rect(drawX, drawY, drawW, drawH);
-      }
-      ctx.closePath();
+      traceFramePath(drawX, drawY, drawW, drawH);
       ctx.clip();
 
       ctx.filter = buildPhotoFilterCss(el.photoSettings);
@@ -1072,24 +1154,24 @@ export async function renderProjectToCanvas(
       }
       ctx.restore();
 
-      if (el.photoSettings?.frameBorder !== false) {
+      if (el.photoSettings?.frameBorder !== false && !isPolaroid) {
+        const strokeCol =
+          options?.groupColorOverride || project.palette.borderColor || project.palette.accent;
+        const lw = Math.max(2, dpi / 95);
         ctx.save();
-        ctx.strokeStyle = options?.groupColorOverride || project.palette.borderColor || project.palette.accent;
-        ctx.lineWidth = Math.max(2, dpi / 90);
-        ctx.beginPath();
-        if (frame === 'circle') {
-          ctx.arc(drawX + drawW / 2, drawY + drawH / 2, Math.min(drawW, drawH) / 2, 0, Math.PI * 2);
-        } else if (frame === 'arch') {
-          const r = drawW / 2;
-          ctx.moveTo(drawX, drawY + drawH);
-          ctx.lineTo(drawX, drawY + r);
-          ctx.arc(drawX + r, drawY + r, r, Math.PI, 0);
-          ctx.lineTo(drawX + drawW, drawY + drawH);
-          ctx.closePath();
-        } else {
-          ctx.roundRect(drawX, drawY, drawW, drawH, Math.max(8, drawW * 0.06));
-        }
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = lw;
+        traceFramePath(drawX, drawY, drawW, drawH);
         ctx.stroke();
+
+        // Delicate outer hairline ring on arch & circle portraits
+        if (frame === 'circle' || frame === 'arch') {
+          const gap = Math.max(4, dpi * 0.014);
+          ctx.globalAlpha = 0.55;
+          ctx.lineWidth = Math.max(1, lw * 0.45);
+          traceFramePath(drawX - gap, drawY - gap, drawW + gap * 2, drawH + gap * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
