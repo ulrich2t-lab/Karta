@@ -315,8 +315,8 @@ export function App() {
 
   // Boot Firebase auth & Firestore connectivity
   useEffect(() => {
-    void testFirestoreConnection();
-    void dataRepository.getPricingConfig().then(setPricing);
+    void testFirestoreConnection().catch(() => false);
+    void dataRepository.getPricingConfig().then(setPricing).catch(() => undefined);
 
     let active = true;
     let unsub: (() => void) | null = null;

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Karta Services — Invitations & Tickets · Karta Studio",
-  "short_name": "Karta Services",
-  "description": "Karta Services : créez vos invitations et tickets avec QR scannables (connexion internet requise).",
+  "name": "Karta Services — Invitations & Tickets",
+  "short_name": "Karta",
+  "description": "Créez vos invitations Haute Papeterie, packs événementiels et tickets QR — accessible même sans forfait internet.",
   "theme_color": "#0D0C10",
   "background_color": "#0F0E12",
   "display": "standalone",

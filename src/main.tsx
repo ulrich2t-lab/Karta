@@ -1,33 +1,16 @@
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-// Purge any previously registered service worker and offline caches so Karta stays strictly online-only.
-if (typeof window !== 'undefined') {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker
-      .getRegistrations()
-      .then((registrations) => {
-        registrations.forEach((registration) => {
-          void registration.unregister();
-        });
-      })
-      .catch(() => {
-        // Ignore browser restrictions
-      });
-  }
-  if ('caches' in window) {
-    window.caches
-      .keys()
-      .then((keys) => {
-        keys.forEach((key) => {
-          void window.caches.delete(key);
-        });
-      })
-      .catch(() => {
-        // Ignore browser restrictions
-      });
-  }
+// Register the offline-ready service worker so Karta opens without mobile data / Wi-Fi after first visit.
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  registerSW({
+    immediate: true,
+    onRegisterError() {
+      // Ignore registration errors in restricted preview sandboxes
+    },
+  });
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
