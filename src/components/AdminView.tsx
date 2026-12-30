@@ -184,7 +184,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             ? envLabel === 'live'
               ? 'Actif en mode réel (live)'
               : `Configuré en mode test (${envLabel}) — passez en clé live pour encaisser`
-            : 'En attente : ajoutez FEDAPAY_SECRET_KEY (et APP_URL) dans vos Secrets',
+            : 'En attente : ajoutez FEDAPAY_SECRET_KEY (et APP_URL) dans Vercel / Secrets puis redéployez',
         });
       } else {
         next.push({
@@ -216,9 +216,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
           id: 'bootstrap',
           label: 'Catalogue serveur & rédaction assistée',
           status: data.geminiConfigured ? 'ok' : 'warn',
-          detail: `${srvCount} modèle(s) synchronisés · rédaction assistée ${
-            data.geminiConfigured ? 'active' : 'non configurée (clé manquante)'
-          }`,
+          detail: data.geminiConfigured
+            ? `${srvCount} modèle(s) synchronisés · rédaction assistée active`
+            : `${srvCount} modèle(s) synchronisés · ajoutez GEMINI_API_KEY (différente de FedaPay) dans Vercel / Secrets puis redéployez`,
         });
       } else {
         next.push({
