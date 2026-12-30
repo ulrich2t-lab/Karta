@@ -969,6 +969,7 @@ export function App() {
             templates={templates}
             onPricingUpdated={setPricing}
             onOpenCatalog={() => navigateTo('catalog')}
+            onSignOut={handleSignOut}
           />
         )}
       </main>

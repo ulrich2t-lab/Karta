@@ -6,6 +6,7 @@ import {
   Download,
   Globe,
   LayoutGrid,
+  LogOut,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -25,6 +26,7 @@ interface AdminViewProps {
   templates: TemplateItem[];
   onPricingUpdated: (next: PricingConfig) => void;
   onOpenCatalog?: () => void;
+  onSignOut?: () => Promise<void> | void;
 }
 
 type AdminTab = 'checks' | 'pricing' | 'users' | 'templates';
@@ -44,6 +46,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   templates,
   onPricingUpdated,
   onOpenCatalog,
+  onSignOut,
 }) => {
   const allowed = isVerifiedAdmin(user);
   const [activeTab, setActiveTab] = useState<AdminTab>('checks');
@@ -57,6 +60,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingPricing, setSavingPricing] = useState(false);
   const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
   const [tplFilter, setTplFilter] = useState<'all' | 'invitation' | 'ticket' | 'remerciement'>('all');
   const [tplSearch, setTplSearch] = useState('');
@@ -415,11 +419,29 @@ export const AdminView: React.FC<AdminViewProps> = ({
             Vérification globale en direct et pilotage des tarifs, limites, comptes et modèles.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-stone-500">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800">
             <CheckCircle2 className="h-3.5 w-3.5" />
             {user?.email}
           </span>
+          {onSignOut && (
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={async () => {
+                setSigningOut(true);
+                try {
+                  await onSignOut();
+                } finally {
+                  setSigningOut(false);
+                }
+              }}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{signingOut ? 'Déconnexion…' : 'Déconnexion'}</span>
+            </button>
+          )}
         </div>
       </div>
 
