@@ -159,15 +159,21 @@ export function createApiApp(): express.Express {
   function resolveFedapayConfig(): { key: string; env: 'live' | 'sandbox'; apiBase: string } {
     const key = (process.env.FEDAPAY_SECRET_KEY ?? '').trim();
     const rawEnv = (process.env.FEDAPAY_ENV ?? '').trim().toLowerCase();
-    const env: 'live' | 'sandbox' =
-      rawEnv === 'live' || (!rawEnv && key.startsWith('sk_live_')) || (key.startsWith('sk_live_') && rawEnv !== 'sandbox')
-        ? 'live'
-        : 'sandbox';
+    const env: 'live' | 'sandbox' = key.startsWith('sk_live_')
+      ? 'live'
+      : key.startsWith('sk_sandbox_')
+        ? 'sandbox'
+        : rawEnv === 'live'
+          ? 'live'
+          : 'sandbox';
     const apiBase = env === 'live' ? 'https://api.fedapay.com' : 'https://sandbox-api.fedapay.com';
     return { key, env, apiBase };
   }
 
   app.get('/api/payments/config', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     const fp = resolveFedapayConfig();
     res.json({
       fedapayConfigured: fp.key.length > 10,
@@ -177,7 +183,7 @@ export function createApiApp(): express.Express {
 
   // ---- FedaPay Checkout (Mobile Money & Visa/Mastercard) ----
   app.post('/api/payments/fedapay/checkout', async (req: Request, res: Response) => {
-    const { key: fedapayKey, apiBase } = resolveFedapayConfig();
+    const { key: fedapayKey, apiBase, env } = resolveFedapayConfig();
     if (!fedapayKey) {
       res.status(503).json({
         error: 'Le paiement sécurisé n’est pas encore disponible.',
@@ -227,6 +233,7 @@ export function createApiApp(): express.Express {
       };
       const txId = txData['v1/transaction']?.id;
       if (!txRes.ok || !txId) {
+        console.error(`FedaPay checkout failed (${env}, HTTP ${txRes.status}):`, txData?.message ?? 'missing txId');
         res.status(502).json({
           error: 'Impossible d’initialiser le paiement sécurisé.',
         });
@@ -237,14 +244,16 @@ export function createApiApp(): express.Express {
         method: 'POST',
         headers: { Authorization: `Bearer ${fedapayKey}` },
       });
-      const tokenData = (await tokenRes.json()) as { url?: string };
+      const tokenData = (await tokenRes.json()) as { url?: string; message?: string };
       if (!tokenRes.ok || !tokenData.url) {
+        console.error(`FedaPay token failed (${env}, HTTP ${tokenRes.status}):`, tokenData?.message ?? 'missing url');
         res.status(502).json({ error: 'Impossible d’obtenir le lien de paiement sécurisé.' });
         return;
       }
 
       res.json({ transactionId: String(txId), url: tokenData.url });
-    } catch {
+    } catch (err) {
+      console.error(`FedaPay checkout exception (${env}):`, err instanceof Error ? err.message : err);
       res.status(502).json({ error: 'Erreur de communication avec le service de paiement.' });
     }
   });

@@ -36,23 +36,35 @@ export const PricingView: React.FC<PricingViewProps> = ({
   const [selectedPlan, setSelectedPlan] = useState<
     'pro_evenement' | 'pro_mensuel' | 'pro_annuel' | null
   >(null);
-  const [paymentReady, setPaymentReady] = useState(false);
+  const [configState, setConfigState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const paymentReady = configState === 'ready';
+
+  const checkPaymentConfig = React.useCallback(async () => {
+    try {
+      const r = await fetch('/api/payments/config', { cache: 'no-store' });
+      if (!r.ok) {
+        setConfigState('unavailable');
+        return;
+      }
+      const data = (await r.json()) as PaymentStatus;
+      setConfigState(data.fedapayConfigured ? 'ready' : 'unavailable');
+    } catch {
+      setConfigState('unavailable');
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    void fetch('/api/payments/config')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: PaymentStatus | null) => {
-        if (!active || !data) return;
-        setPaymentReady(Boolean(data.fedapayConfigured));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
+    void checkPaymentConfig();
+  }, [checkPaymentConfig]);
+
+  useEffect(() => {
+    if (selectedPlan && configState !== 'ready') {
+      setConfigState('loading');
+      void checkPaymentConfig();
+    }
+  }, [selectedPlan]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const eventPrice = convertFromEur(pricing.proEventEur, currency);
   const monthlyPrice = convertFromEur(pricing.proMonthlyEur, currency);
@@ -314,9 +326,11 @@ export const PricingView: React.FC<PricingViewProps> = ({
               >
                 {processing
                   ? 'Ouverture du paiement...'
-                  : paymentReady
-                    ? 'Payer maintenant'
-                    : 'Paiement momentanément indisponible'}
+                  : configState === 'loading'
+                    ? 'Vérification du paiement...'
+                    : paymentReady
+                      ? 'Payer maintenant'
+                      : 'Paiement momentanément indisponible'}
               </button>
             </div>
           </div>
