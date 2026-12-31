@@ -36,12 +36,30 @@
       "headers": [
         { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, proxy-revalidate" }
       ]
+    },
+    {
+      "source": "/api/payments/:path*",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, proxy-revalidate" }
+      ]
     }
   ],
   "rewrites": [
     {
       "source": "/api/ping",
       "destination": "/api/ping"
+    },
+    {
+      "source": "/api/payments/config",
+      "destination": "/api/payments/config"
+    },
+    {
+      "source": "/api/payments/fedapay/checkout",
+      "destination": "/api/payments/fedapay/checkout"
+    },
+    {
+      "source": "/api/payments/fedapay/verify",
+      "destination": "/api/payments/fedapay/verify"
     },
     {
       "source": "/api/:path*",

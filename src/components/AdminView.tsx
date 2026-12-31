@@ -169,7 +169,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
     // 5. FedaPay readiness
     try {
-      const res = await fetch('/api/payments/config');
+      const res = await fetch('/api/payments/config', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as {
           fedapayConfigured?: boolean;
@@ -205,7 +205,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
     // 6. Bootstrap / rédaction assistée
     try {
-      const res = await fetch('/api/bootstrap');
+      const res = await fetch('/api/bootstrap', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as {
           templates?: unknown[];

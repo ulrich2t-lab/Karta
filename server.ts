@@ -121,6 +121,9 @@ export function createApiApp(): express.Express {
   });
 
   app.get('/api/bootstrap', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.json({
       templates: db.templates.filter((t) => t.published),
       pricing: db.pricing,
