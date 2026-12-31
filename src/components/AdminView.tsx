@@ -170,22 +170,34 @@ export const AdminView: React.FC<AdminViewProps> = ({
     // 5. FedaPay readiness
     try {
       const res = await fetch('/api/payments/config', { cache: 'no-store' });
+      const rawText = await res.text();
       if (res.ok) {
-        const data = (await res.json()) as {
-          fedapayConfigured?: boolean;
-          fedapayEnv?: string;
-        };
-        const envLabel = data.fedapayEnv || 'sandbox';
-        next.push({
-          id: 'fedapay',
-          label: 'Paiement FedaPay (Mobile Money & Cartes)',
-          status: data.fedapayConfigured ? (envLabel === 'live' ? 'ok' : 'warn') : 'warn',
-          detail: data.fedapayConfigured
-            ? envLabel === 'live'
-              ? 'Actif en mode réel (live)'
-              : `Configuré en mode test (${envLabel}) — passez en clé live pour encaisser`
-            : 'En attente : ajoutez FEDAPAY_SECRET_KEY (et APP_URL) dans Vercel / Secrets puis redéployez',
-        });
+        let data: { fedapayConfigured?: boolean; fedapayEnv?: string } | null = null;
+        try {
+          data = JSON.parse(rawText) as { fedapayConfigured?: boolean; fedapayEnv?: string };
+        } catch {
+          data = null;
+        }
+        if (!data) {
+          next.push({
+            id: 'fedapay',
+            label: 'Paiement FedaPay (Mobile Money & Cartes)',
+            status: 'error',
+            detail: 'Réponse non-JSON sur /api/payments/config (vérifiez le déploiement /api sur Vercel)',
+          });
+        } else {
+          const envLabel = data.fedapayEnv || 'sandbox';
+          next.push({
+            id: 'fedapay',
+            label: 'Paiement FedaPay (Mobile Money & Cartes)',
+            status: data.fedapayConfigured ? (envLabel === 'live' ? 'ok' : 'warn') : 'warn',
+            detail: data.fedapayConfigured
+              ? envLabel === 'live'
+                ? 'Actif en mode réel (live)'
+                : `Configuré en mode test (${envLabel}) — passez en clé live pour encaisser`
+              : 'En attente : ajoutez FEDAPAY_SECRET_KEY (et APP_URL) dans Vercel / Secrets puis redéployez',
+          });
+        }
       } else {
         next.push({
           id: 'fedapay',
@@ -206,20 +218,32 @@ export const AdminView: React.FC<AdminViewProps> = ({
     // 6. Bootstrap / rédaction assistée
     try {
       const res = await fetch('/api/bootstrap', { cache: 'no-store' });
+      const rawText = await res.text();
       if (res.ok) {
-        const data = (await res.json()) as {
-          templates?: unknown[];
-          geminiConfigured?: boolean;
-        };
-        const srvCount = Array.isArray(data.templates) ? data.templates.length : 0;
-        next.push({
-          id: 'bootstrap',
-          label: 'Catalogue serveur & rédaction assistée',
-          status: data.geminiConfigured ? 'ok' : 'warn',
-          detail: data.geminiConfigured
-            ? `${srvCount} modèle(s) synchronisés · rédaction assistée active`
-            : `${srvCount} modèle(s) synchronisés · ajoutez GEMINI_API_KEY (différente de FedaPay) dans Vercel / Secrets puis redéployez`,
-        });
+        let data: { templates?: unknown[]; geminiConfigured?: boolean } | null = null;
+        try {
+          data = JSON.parse(rawText) as { templates?: unknown[]; geminiConfigured?: boolean };
+        } catch {
+          data = null;
+        }
+        if (!data) {
+          next.push({
+            id: 'bootstrap',
+            label: 'Catalogue serveur & rédaction assistée',
+            status: 'error',
+            detail: 'Réponse non-JSON sur /api/bootstrap (vérifiez le déploiement /api sur Vercel)',
+          });
+        } else {
+          const srvCount = Array.isArray(data.templates) ? data.templates.length : 0;
+          next.push({
+            id: 'bootstrap',
+            label: 'Catalogue serveur & rédaction assistée',
+            status: data.geminiConfigured ? 'ok' : 'warn',
+            detail: data.geminiConfigured
+              ? `${srvCount} modèle(s) synchronisés · rédaction assistée active`
+              : `${srvCount} modèle(s) synchronisés · ajoutez GEMINI_API_KEY (différente de FedaPay) dans Vercel / Secrets puis redéployez`,
+          });
+        }
       } else {
         next.push({
           id: 'bootstrap',

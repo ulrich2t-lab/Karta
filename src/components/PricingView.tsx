@@ -8,6 +8,7 @@ import type {
   UserProfile,
 } from '../types/karta.ts';
 import { OFFER_COMPARISON, convertFromEur, formatMoney } from '../data/offers.ts';
+import { ADMIN_EMAIL } from '../utils/firebase.ts';
 
 interface PaymentStatus {
   fedapayConfigured: boolean;
@@ -37,20 +38,42 @@ export const PricingView: React.FC<PricingViewProps> = ({
     'pro_evenement' | 'pro_mensuel' | 'pro_annuel' | null
   >(null);
   const [configState, setConfigState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const paymentReady = configState === 'ready';
+  const isAdminUser = Boolean(
+    user?.email && user.email.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase()
+  );
 
   const checkPaymentConfig = React.useCallback(async () => {
     try {
       const r = await fetch('/api/payments/config', { cache: 'no-store' });
+      const text = await r.text();
       if (!r.ok) {
+        setUnavailableReason(`Réponse serveur HTTP ${r.status} sur /api/payments/config.`);
         setConfigState('unavailable');
         return;
       }
-      const data = (await r.json()) as PaymentStatus;
-      setConfigState(data.fedapayConfigured ? 'ready' : 'unavailable');
+      let data: PaymentStatus;
+      try {
+        data = JSON.parse(text) as PaymentStatus;
+      } catch {
+        setUnavailableReason('Réponse non-JSON sur /api/payments/config (vérifiez le routage Vercel).');
+        setConfigState('unavailable');
+        return;
+      }
+      if (!data.fedapayConfigured) {
+        setUnavailableReason(
+          'Clé FEDAPAY_SECRET_KEY absente ou trop courte sur ce domaine (ajoutez-la puis redéployez).'
+        );
+        setConfigState('unavailable');
+        return;
+      }
+      setUnavailableReason(null);
+      setConfigState('ready');
     } catch {
+      setUnavailableReason('Serveur injoignable (/api/payments/config). Vérifiez votre connexion.');
       setConfigState('unavailable');
     }
   }, []);
@@ -113,7 +136,13 @@ export const PricingView: React.FC<PricingViewProps> = ({
           firstName: user.firstName,
         }),
       });
-      const data = (await res.json()) as { url?: string; error?: string };
+      const rawText = await res.text();
+      let data: { url?: string; error?: string } = {};
+      try {
+        data = JSON.parse(rawText) as { url?: string; error?: string };
+      } catch {
+        throw new Error('Le service de paiement ne répond pas correctement pour le moment.');
+      }
       if (!res.ok || !data.url || !data.url.startsWith('https://')) {
         throw new Error(data.error || 'Impossible d’ouvrir la page de paiement pour le moment.');
       }
@@ -332,6 +361,11 @@ export const PricingView: React.FC<PricingViewProps> = ({
                       ? 'Payer maintenant'
                       : 'Paiement momentanément indisponible'}
               </button>
+              {isAdminUser && configState === 'unavailable' && unavailableReason && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-950">
+                  Diagnostic admin : {unavailableReason}
+                </div>
+              )}
             </div>
           </div>
         </div>
